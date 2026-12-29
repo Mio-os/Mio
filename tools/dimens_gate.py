@@ -27,7 +27,7 @@ CODE_ROOTS = ("android/app", "android/client", "android/feature", "android/platf
 EXEMPT_PREFIXES = (
     "android/client/renderengine/src/main/java/org/intellij/markdown/",
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/imagevector/",
-    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
+    "android/client/color/src/main/java/com/mine/mio/core/designsystem/theme/color/",
 )
 EXEMPT_FILES = frozenset(
     {

@@ -14,3 +14,4 @@
 | [ADR-0008](0008-tool-execution-occupancy-and-ten-state-lifecycle.md) | 工具前后台占用语义、10 态生命周期与流式入参契约 | Accepted | 2026-12-21 |
 | [ADR-0009](0009-android-workspace-isolation-and-legacy-core-purge.md) | Android 独立工程隔离、历史 `:core:*` 彻底清退与四层架构收口 | Accepted | 2026-12-28 |
 | [ADR-0010](0010-core-directory-unification-and-desktop-host-consolidation.md) | `core/` 根目录统一、桌面宿主 Rust 收口与核心边界提纯 | Accepted | 2026-12-28 |
+| [ADR-0011](0011-color-engine-stylepack-three-tier-decoupling.md) | 独立色彩引擎与全局风格包三层无环解耦及零静默兜底 | Accepted | 2026-12-29 |

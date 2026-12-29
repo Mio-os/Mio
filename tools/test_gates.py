@@ -8,6 +8,7 @@ file-wide keyword matches, or missed directory roots like `core/platforms/`).
 from __future__ import annotations
 
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -1211,7 +1212,19 @@ fun createNativeView(ctx: Any) {
         self._write(root, "android/app/src/main/java/demo/AppEntry.kt", "package demo\nfun appEntry() = Unit\n")
         self._write(root, "android/feature/chat/src/main/java/demo/Chat.kt", "package demo\nfun chat() = Unit\n")
         self._write(root, "android/feature/tools/src/main/java/demo/Tools.kt", "package demo\nfun tools() = Unit\n")
+        self._write(
+            root,
+            "android/feature/settings/src/main/java/com/mine/mio/feature/settings/Settings.kt",
+            "package com.mine.mio.feature.settings\nfun settings() = Unit\n",
+        )
         self._write(root, "android/client/contentui/src/main/java/demo/Content.kt", "package demo\nfun content() = Unit\n")
+        self._write(
+            root,
+            "android/client/color/src/main/java/com/mine/mio/core/color/AndroidColorCatalogFacade.kt",
+            "package com.mine.mio.core.color\n"
+            "import com.mine.mio.core.designsystem.theme.ColorCatalogFacade\n"
+            "class AndroidColorCatalogFacade : ColorCatalogFacade\n",
+        )
         self._write(
             root,
             "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/MioBtn.kt",
@@ -1230,6 +1243,12 @@ fun createNativeView(ctx: Any) {
         )
         self._write(
             root,
+            "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/GlassStyle.kt",
+            "package com.mine.mio.core.designsystem.theme\n"
+            "@Composable fun glassBorderColor() = MaterialTheme.styleColors.colorScheme.outlineVariant\n",
+        )
+        self._write(
+            root,
             "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceSemanticHelpers.kt",
             "package com.mine.mio.core.designsystem.theme.style\n"
             "fun pageCanvasSurface(color: Any): SurfaceStyle = SurfaceStyle(fill = SurfaceFill.Solid(color))\n",
@@ -1238,16 +1257,8 @@ fun createNativeView(ctx: Any) {
             root,
             "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StylePackRegistry.kt",
             "package com.mine.mio.core.designsystem.theme.style\n"
-            "import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack\n"
-            "import com.mine.mio.core.designsystem.theme.style.packs.neumorphism.NeumorphismPack\n"
-            "import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassPack\n"
-            "import com.mine.mio.core.designsystem.theme.style.packs.m3e.M3ePack\n"
             "object StylePackRegistry {\n"
-            "    const val ID_FLOATING = EffectSettings.FLOATING_STYLE_KIT_ID\n"
-            "    const val ID_NEUMORPHISM = EffectSettings.NEUMORPHISM_STYLE_KIT_ID\n"
-            "    const val ID_LIQUID_GLASS = EffectSettings.LIQUID_GLASS_STYLE_KIT_ID\n"
-            "    const val ID_M3E = EffectSettings.M3E_STYLE_KIT_ID\n"
-            "    val builtIn = listOf(MioOriginalPack, NeumorphismPack, LiquidGlassPack, M3ePack)\n"
+            "    val isInitialized: Boolean = true\n"
             "}\n",
         )
         self._write(
@@ -1255,10 +1266,7 @@ fun createNativeView(ctx: Any) {
             "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt",
             "package com.mine.mio.core.designsystem.theme.style\n"
             "object MioStyleKits {\n"
-            "    const val ID_FLOATING: String = StylePackRegistry.ID_FLOATING\n"
-            "    const val ID_NEUMORPHISM: String = StylePackRegistry.ID_NEUMORPHISM\n"
-            "    const val ID_LIQUID_GLASS: String = StylePackRegistry.ID_LIQUID_GLASS\n"
-            "    const val ID_M3E: String = StylePackRegistry.ID_M3E\n"
+            "    val primaryPackId: String get() = StylePackRegistry.primaryPackId\n"
             "}\n",
         )
         self._write(
@@ -1275,23 +1283,55 @@ fun createNativeView(ctx: Any) {
         )
         self._write(
             root,
-            "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/original/MioOriginalPack.kt",
+            "android/client/designsystem/src/debug/java/com/mine/mio/core/designsystem/theme/style/IdePreviewStyleFixture.kt",
+            "package com.mine.mio.core.designsystem.theme.style\n"
+            "internal object IdePreviewStyleFixture {\n"
+            "    fun resolveBaseColorInput(isDark: Boolean, inspectionMode: Boolean): Any {\n"
+            "        check(inspectionMode)\n"
+            "        return Unit\n"
+            "    }\n"
+            "    fun previewStylePack(inspectionMode: Boolean): Any {\n"
+            "        check(inspectionMode)\n"
+            "        return Unit\n"
+            "    }\n"
+            "}\n",
+        )
+        self._write(
+            root,
+            "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/IdePreviewStyleFixture.kt",
+            "package com.mine.mio.core.designsystem.theme.style\n"
+            "internal object IdePreviewStyleFixture {\n"
+            "    fun resolveBaseColorInput(isDark: Boolean, inspectionMode: Boolean): Nothing =\n"
+            "        throw IllegalStateException(\"stripped\")\n"
+            "    fun previewStylePack(inspectionMode: Boolean): Nothing =\n"
+            "        throw IllegalStateException(\"stripped\")\n"
+            "}\n",
+        )
+        self._write(
+            root,
+            "android/client/stylepacks/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/original/MioOriginalPack.kt",
             "package com.mine.mio.core.designsystem.theme.style.packs.original\nobject MioOriginalPack\n",
         )
         self._write(
             root,
-            "android/client/designsystem/src/debug/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackRegistry.kt",
+            "android/client/stylepacks/src/debug/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackController.kt",
             "package com.mine.mio.core.designsystem.theme.style.packs.debug\n"
-            "object DebugStylePackRegistry { const val isAvailable: Boolean = true }\n",
+            "object DebugStylePackController { override val isAvailable: Boolean = true }\n",
         )
         self._write(
             root,
-            "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackRegistry.kt",
+            "android/client/stylepacks/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/ReleaseDevStylePackController.kt",
             "package com.mine.mio.core.designsystem.theme.style.packs.debug\n"
-            "object DebugStylePackRegistry {\n"
-            "    const val isAvailable: Boolean = false\n"
-            "    fun setEnabled(enable: Boolean) = Unit\n"
-            "}\n",
+            "object ReleaseDevStylePackController {\n"
+            "    override val isAvailable: Boolean = false\n"
+            "    override fun setEnabled(enable: Boolean) = Unit\n"
+            "}\n"
+            "fun createDevStylePackController() = ReleaseDevStylePackController\n",
+        )
+        self._write(
+            root,
+            "tools/android_color_scheme_ratchet.json",
+            '{"version": 1, "modules": {}}\n',
         )
         return root
 
@@ -1408,13 +1448,13 @@ fun GoodBadge(engine: Any) {
             )
             self._write(
                 root,
-                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/original/BadPack.kt",
+                "android/client/stylepacks/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/original/BadPack.kt",
                 "package com.mine.mio.core.designsystem.theme.style.packs.original\n"
                 "@Composable fun BadPack(shape: Any, style: Any) { Box(Modifier.clip(shape).surface(style, shape)) }\n",
             )
             self._write(
                 root,
-                "android/client/designsystem/src/debug/java/com/mine/mio/core/designsystem/theme/style/packs/debug/BadDebugPack.kt",
+                "android/client/stylepacks/src/debug/java/com/mine/mio/core/designsystem/theme/style/packs/debug/BadDebugPack.kt",
                 "package com.mine.mio.core.designsystem.theme.style.packs.debug\n"
                 "@Composable fun BadDebugPack(shape: Any, style: Any) { Box(Modifier.clip(shape).surface(style, shape)) }\n",
             )
@@ -1624,13 +1664,13 @@ private fun PreviewExempt() {
     def test_s7_and_s7b_enforce_release_zero_byte_isolation_and_variant_test_safety(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = self._make_synthetic_android_repo(Path(tmp))
-            # Allowed: src/main references DebugStylePackRegistry facade, src/testDebug references DevBrutalist/DevEink
+            # Allowed: src/main references DevStylePackController contract, src/testDebug references DevBrutalist/DevEink
             self._write(
                 root,
                 "android/feature/settings/src/main/java/demo/DebugToggle.kt",
                 "package demo\n"
-                "import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackRegistry\n"
-                "val avail = DebugStylePackRegistry.isAvailable\n",
+                "import com.mine.mio.core.designsystem.theme.style.DevStylePackController\n"
+                "fun isAvail(c: DevStylePackController) = c.isAvailable\n",
             )
             self._write(
                 root,
@@ -1662,13 +1702,13 @@ private fun PreviewExempt() {
             bad_rel.unlink()
 
             # 3) Tampered Release stub (isAvailable = true or StylePackRegistry.register) -> blocked
-            stub_path = root / "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackRegistry.kt"
+            stub_path = root / "android/client/stylepacks/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/ReleaseDevStylePackController.kt"
             orig_stub = stub_path.read_text(encoding="utf-8")
             stub_path.write_text(
                 "package com.mine.mio.core.designsystem.theme.style.packs.debug\n"
-                "object DebugStylePackRegistry {\n"
-                "    const val isAvailable: Boolean = true\n"
-                "    fun setEnabled(enable: Boolean) { StylePackRegistry.register(x) }\n"
+                "object ReleaseDevStylePackController {\n"
+                "    override val isAvailable: Boolean = true\n"
+                "    override fun setEnabled(enable: Boolean) { StylePackRegistry.register(x) }\n"
                 "}\n",
                 encoding="utf-8",
                 newline="\n",
@@ -1679,10 +1719,10 @@ private fun PreviewExempt() {
             # 4) Missing Release stub -> blocked
             stub_path.unlink()
             errs = ssg.run_style_socket_gate(root)
-            self.assertTrue(any("[S7" in e and "DebugStylePackRegistry.kt" in e for e in errs), f"errs={errs}")
+            self.assertTrue(any("[S7" in e and "ReleaseDevStylePackController.kt" in e for e in errs), f"errs={errs}")
             stub_path.write_text(orig_stub, encoding="utf-8", newline="\n")
 
-            # 5) Stray file in designsystem/src/debug/ outside packs/debug/ -> blocked
+            # 5) Stray file in designsystem/src/debug/ or stylepacks/src/debug/ outside allowed paths -> blocked
             stray_dbg = self._write(
                 root,
                 "android/client/designsystem/src/debug/java/com/mine/mio/core/designsystem/theme/style/ShadowCore.kt",
@@ -1691,6 +1731,15 @@ private fun PreviewExempt() {
             errs = ssg.run_style_socket_gate(root)
             self.assertTrue(any("[S7" in e and "ShadowCore.kt" in e for e in errs), f"errs={errs}")
             stray_dbg.unlink()
+
+            stray_sp_dbg = self._write(
+                root,
+                "android/client/stylepacks/src/debug/java/com/mine/mio/core/designsystem/theme/style/ShadowPack.kt",
+                "package com.mine.mio.core.designsystem.theme.style\nobject ShadowPack\n",
+            )
+            errs = ssg.run_style_socket_gate(root)
+            self.assertTrue(any("[S7" in e and "ShadowPack.kt" in e for e in errs), f"errs={errs}")
+            stray_sp_dbg.unlink()
 
             # 6) Shared src/test/ referencing DevBrutalist -> blocked (S7b)
             bad_shared_test = self._write(
@@ -2417,15 +2466,15 @@ fun BadI2() {
     def test_i4_s7_and_s7b_hardened_stub_all_non_debug_variants_and_test_release(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = self._make_synthetic_android_repo(Path(tmp))
-            stub_path = root / "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackRegistry.kt"
+            stub_path = root / "android/client/stylepacks/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/ReleaseDevStylePackController.kt"
             orig_stub = stub_path.read_text(encoding="utf-8")
 
             # Tampered Release stub using MioStyleKits.register / StylePack( / bare register(
             stub_path.write_text(
                 "package com.mine.mio.core.designsystem.theme.style.packs.debug\n"
-                "object DebugStylePackRegistry {\n"
-                "    const val isAvailable: Boolean = false\n"
-                "    fun setEnabled(enable: Boolean) {\n"
+                "object ReleaseDevStylePackController {\n"
+                "    override val isAvailable: Boolean = false\n"
+                "    override fun setEnabled(enable: Boolean) {\n"
                 "        MioStyleKits.register(StylePack(id = \"x\", label = \"x\", description = \"x\"))\n"
                 "        register(y)\n"
                 "    }\n"
@@ -2434,7 +2483,7 @@ fun BadI2() {
                 newline="\n",
             )
             errs = ssg.run_style_socket_gate(root)
-            s7_stub = [e for e in errs if "[S7" in e and "DebugStylePackRegistry.kt" in e]
+            s7_stub = [e for e in errs if "[S7" in e and "ReleaseDevStylePackController.kt" in e]
             self.assertGreaterEqual(len(s7_stub), 3, f"expected MioStyleKits.register + StylePack( + register( caught, got: {errs}")
             stub_path.write_text(orig_stub, encoding="utf-8", newline="\n")
 
@@ -2630,6 +2679,600 @@ fun BadObfuscated(c: Any) {
         self.assertEqual(sum("[S6 s6_shapes]" in h for h in hits_obf), 1, f"expected semicolon CircleShape alias hit: {hits_obf}")
         self.assertEqual(sum("[S6 s6_motion]" in h for h in hits_obf), 1, f"expected semicolon tween alias hit: {hits_obf}")
         self.assertEqual(sum("[S6 s6_fonts]" in h for h in hits_obf), 1, f"expected dot-spaced semicolon FontFamily import hit: {hits_obf}")
+
+    def test_tg02_s5_zero_allowlist_and_dual_module_s7_s7b(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+            # 1) S5 zero allowlist: StylePackRegistry.kt & MioStyleKit.kt must reject ALL concrete pack/ID/L1/L2B refs
+            reg_path = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StylePackRegistry.kt"
+            orig_reg = reg_path.read_text(encoding="utf-8")
+            reg_path.write_text(
+                "package com.mine.mio.core.designsystem.theme.style\n"
+                "import com.mine.mio.core.color.AndroidColorSource\n"
+                "object StylePackRegistry {\n"
+                "    val a = MioOriginalPack\n"
+                "    val b = EffectSettings.FLOATING_STYLE_KIT_ID\n"
+                "    val c = EffectSettings.LEGACY_CLASSIC_STYLE_KIT_ID\n"
+                "    val d = MioBuiltInStylePacks\n"
+                "    val e = AndroidColorSource()\n"
+                "}\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            errs_reg = [e for e in ssg.run_style_socket_gate(root) if "[S5" in e and "StylePackRegistry.kt" in e]
+            self.assertGreaterEqual(len(errs_reg), 5, f"StylePackRegistry.kt must have 0 allowlist, got: {errs_reg}")
+            reg_path.write_text(orig_reg, encoding="utf-8", newline="\n")
+
+            kit_path = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/MioStyleKit.kt"
+            orig_kit = kit_path.read_text(encoding="utf-8")
+            kit_path.write_text(
+                "package com.mine.mio.core.designsystem.theme.style\n"
+                "object MioStyleKits { const val ID_FLOATING = StylePackRegistry.M3e }\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            errs_kit = [e for e in ssg.run_style_socket_gate(root) if "[S5" in e and "MioStyleKit.kt" in e]
+            self.assertGreaterEqual(len(errs_kit), 2, f"MioStyleKit.kt must have 0 allowlist, got: {errs_kit}")
+            kit_path.write_text(orig_kit, encoding="utf-8", newline="\n")
+
+            # 2) Legacy packs dir resurrected inside designsystem/ -> Fail-Closed
+            legacy_pack = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/original/Old.kt",
+                "package demo\nobject Old\n",
+            )
+            errs_legacy = ssg.run_style_socket_gate(root)
+            self.assertTrue(
+                any("designsystem" in e and "packs" in e for e in errs_legacy),
+                f"resurrected designsystem/.../packs/ must Fail-Closed, got: {errs_legacy}",
+            )
+            legacy_pack.unlink()
+            legacy_pack.parent.rmdir()
+            legacy_pack.parent.parent.rmdir()
+
+            # 3) Dual-module S7: designsystem IdePreviewStyleFixture debug guard & release stub integrity
+            rel_preview = root / "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/IdePreviewStyleFixture.kt"
+            orig_rel_preview = rel_preview.read_text(encoding="utf-8")
+            rel_preview.write_text(
+                "package com.mine.mio.core.designsystem.theme.style\n"
+                "internal object IdePreviewStyleFixture {\n"
+                "    fun resolveBaseColorInput(isDark: Boolean, inspectionMode: Boolean) = lightColorScheme()\n"
+                "    fun previewStylePack(inspectionMode: Boolean) = StylePack(id = \"x\")\n"
+                "}\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            errs_rel_prev = [e for e in ssg.run_style_socket_gate(root) if "[S7" in e and "IdePreviewStyleFixture.kt" in e]
+            self.assertGreaterEqual(len(errs_rel_prev), 3, f"tampered release IdePreviewStyleFixture must fail S7: {errs_rel_prev}")
+            rel_preview.unlink()
+            self.assertTrue(
+                any("[S7" in e and "IdePreviewStyleFixture.kt" in e for e in ssg.run_style_socket_gate(root)),
+                "missing release IdePreviewStyleFixture must fail S7",
+            )
+            rel_preview.write_text(orig_rel_preview, encoding="utf-8", newline="\n")
+
+            dbg_preview = root / "android/client/designsystem/src/debug/java/com/mine/mio/core/designsystem/theme/style/IdePreviewStyleFixture.kt"
+            orig_dbg_preview = dbg_preview.read_text(encoding="utf-8")
+            dbg_preview.write_text(
+                "package com.mine.mio.core.designsystem.theme.style\n"
+                "internal object IdePreviewStyleFixture {\n"
+                "    fun resolveBaseColorInput(isDark: Boolean, inspectionMode: Boolean) = Unit\n"
+                "    fun previewStylePack(inspectionMode: Boolean) = Unit\n"
+                "}\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            self.assertTrue(
+                any("[S7" in e and "check(inspectionMode)" in e for e in ssg.run_style_socket_gate(root)),
+                "debug IdePreviewStyleFixture without check(inspectionMode) must fail S7",
+            )
+            dbg_preview.write_text(orig_dbg_preview, encoding="utf-8", newline="\n")
+
+            # 4) S7 & S7b: DebugIdePreviewFixtureImpl forbidden in non-debug prod & non-debug tests (reflection string allowed)
+            ok_rel_test = self._write(
+                root,
+                "android/client/designsystem/src/testRelease/java/demo/PreviewStripTest.kt",
+                'package demo\nfun t() { Class.forName("com.mine.mio.core.designsystem.theme.style.DebugIdePreviewFixtureImpl") }\n',
+            )
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+            ok_rel_test.unlink()
+
+            bad_rel_test = self._write(
+                root,
+                "android/client/designsystem/src/testRelease/java/demo/BadPreviewTest.kt",
+                "package demo\nval x = DebugIdePreviewFixtureImpl\n",
+            )
+            self.assertTrue(
+                any("[S7b" in e and "BadPreviewTest.kt" in e for e in ssg.run_style_socket_gate(root)),
+                "testRelease compile-time ref to DebugIdePreviewFixtureImpl must fail S7b",
+            )
+            bad_rel_test.unlink()
+
+            bad_prod_preview = self._write(
+                root,
+                "android/feature/chat/src/main/java/demo/LeakPreview.kt",
+                'package demo\nval x = "ide_preview_fixture"\nval y = DebugIdePreviewFixtureImpl\n',
+            )
+            self.assertTrue(
+                any("[S7" in e and "LeakPreview.kt" in e for e in ssg.run_style_socket_gate(root)),
+                "src/main ref to DebugIdePreviewFixtureImpl / ide_preview_fixture must fail S7",
+            )
+            bad_prod_preview.unlink()
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+    def test_tg03_s8a_s8b_s8c_color_funnel_and_ratchet_fail_closed(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+            # --- S8a: ColorCatalogFacade / ColorSource / StyleSystemBootstrap strict allowlist ---
+            # Positive: legitimate settings & theme/bootstrap consumers + comment/string in chat
+            ok_settings = self._write(
+                root,
+                "android/feature/settings/src/main/java/com/mine/mio/feature/settings/SettingsColorOk.kt",
+                "package com.mine.mio.feature.settings\n"
+                "import com.mine.mio.core.designsystem.theme.ColorCatalogFacade\n"
+                "import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap\n"
+                "fun ok(f: ColorCatalogFacade) {\n"
+                "    if (StyleSystemBootstrap.isInitialized) { StyleSystemBootstrap.colorCatalog; StyleSystemBootstrap.devController }\n"
+                "}\n",
+            )
+            ok_theme = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Theme.kt",
+                "package com.mine.mio.core.designsystem.theme\n"
+                "import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap\n"
+                "fun okTheme() { if (StyleSystemBootstrap.isInitialized) StyleSystemBootstrap.colorSource }\n",
+            )
+            ok_app = self._write(
+                root,
+                "android/app/src/main/java/com/mine/mio/MioApp.kt",
+                "package com.mine.mio\n"
+                "import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap\n"
+                "fun boot() { StyleSystemBootstrap.initialize() }\n",
+            )
+            ok_chat_comment = self._write(
+                root,
+                "android/feature/chat/src/main/java/demo/ChatCommentOk.kt",
+                'package demo\n// ColorCatalogFacade StyleSystemBootstrap.resetForTest()\nval s = "ColorCatalogFacade"\n',
+            )
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+            ok_settings.unlink()
+            ok_theme.unlink()
+            ok_app.unlink()
+            ok_chat_comment.unlink()
+
+            # Negative S8a-1: feature:chat referencing ColorCatalogFacade / LocalColorCatalogFacade / ColorSource / StyleSystemBootstrap (including alias & backtick)
+            bad_chat_s8a = self._write(
+                root,
+                "android/feature/chat/src/main/java/demo/BadChatS8a.kt",
+                "package demo\n"
+                "import com.mine.mio.core.designsystem.theme.ColorCatalogFacade as CCF\n"
+                "import com.mine.mio.core.designsystem.theme.ColorSource\n"
+                "import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap as Boot\n"
+                "fun leak(c: CCF, s: ColorSource) {\n"
+                "    val x = LocalColorCatalogFacade.current\n"
+                "    val y = Boot.colorCatalog\n"
+                "}\n",
+            )
+            errs_s8a_chat = [e for e in ssg.run_style_socket_gate(root) if "[S8a" in e and "BadChatS8a.kt" in e]
+            self.assertGreaterEqual(len(errs_s8a_chat), 4, f"expected >=4 S8a hits in chat, got: {errs_s8a_chat}")
+            bad_chat_s8a.unlink()
+
+            # Negative S8a-2: feature:settings calling forbidden StyleSystemBootstrap.initialize / .colorSource / .resetForTest (including alias)
+            bad_settings_s8a = self._write(
+                root,
+                "android/feature/settings/src/main/java/com/mine/mio/feature/settings/BadSettingsBoot.kt",
+                "package com.mine.mio.feature.settings\n"
+                "import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap as Boot\n"
+                "fun abuse() {\n"
+                "    StyleSystemBootstrap.initialize()\n"
+                "    StyleSystemBootstrap.colorSource\n"
+                "    Boot.resetForTest()\n"
+                "}\n",
+            )
+            errs_s8a_set = [e for e in ssg.run_style_socket_gate(root) if "[S8a" in e and "BadSettingsBoot.kt" in e]
+            self.assertGreaterEqual(len(errs_s8a_set), 3, f"expected initialize + colorSource + resetForTest S8a hits, got: {errs_s8a_set}")
+            bad_settings_s8a.unlink()
+
+            # --- S8b: designsystem/component/ & GlassStyle.kt strict 0 MaterialTheme.colorScheme ---
+            ok_comp_s8b = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/OkCompColor.kt",
+                "package com.mine.mio.core.designsystem.component\n"
+                "@Composable fun OkComp() { val c = MaterialTheme.styleColors.colorScheme.primary }\n"
+                "@Preview @Composable private fun PrevOk() { val p = MaterialTheme.colorScheme.primary }\n",
+            )
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+            ok_comp_s8b.unlink()
+
+            bad_comp_s8b = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/BadCompColor.kt",
+                "package com.mine.mio.core.designsystem.component\n"
+                "import androidx.compose.material3.MaterialTheme as MT\n"
+                "@Composable fun BadComp() {\n"
+                "    val a = MaterialTheme.colorScheme.primary\n"
+                "    val b = MaterialTheme\n"
+                "        .`colorScheme`.surface\n"
+                "    val c = MT.colorScheme.outline\n"
+                "    val d = androidx.compose.material3.MaterialTheme.colorScheme.error\n"
+                "}\n",
+            )
+            errs_s8b = [e for e in ssg.run_style_socket_gate(root) if "[S8b" in e and "BadCompColor.kt" in e]
+            self.assertEqual(len(errs_s8b), 4, f"expected 4 S8b MaterialTheme.colorScheme hits, got: {errs_s8b}")
+            bad_comp_s8b.unlink()
+
+            glass_path = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/GlassStyle.kt"
+            orig_glass_s8b = glass_path.read_text(encoding="utf-8")
+            self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/GlassStyle.kt",
+                "package com.mine.mio.core.designsystem.theme\n"
+                "@Composable fun glassBorderColor() = MaterialTheme.colorScheme.outline\n",
+            )
+            errs_glass = [e for e in ssg.run_style_socket_gate(root) if "[S8b" in e and "GlassStyle.kt" in e]
+            self.assertEqual(len(errs_glass), 1, f"expected GlassStyle.kt S8b hit, got: {errs_glass}")
+            glass_path.write_text(orig_glass_s8b, encoding="utf-8", newline="\n")
+
+            # --- S8c: Fail-Closed MaterialTheme.colorScheme Ratchet ---
+            ratchet_path = root / "tools/android_color_scheme_ratchet.json"
+            orig_ratchet = ratchet_path.read_text(encoding="utf-8")
+
+            # 1) Unlisted business module using MaterialTheme.colorScheme -> blocked (0 tolerance)
+            chat_cs = self._write(
+                root,
+                "android/feature/chat/src/main/java/demo/ChatCs.kt",
+                "package demo\n"
+                "import androidx.compose.material3.MaterialTheme as MT\n"
+                "@Composable fun C() { val a = MaterialTheme.colorScheme.primary; val b = MT.colorScheme.surface }\n"
+                "@Preview @Composable private fun P() { val p = MaterialTheme.colorScheme.primary }\n",
+            )
+            errs_unlisted = [e for e in ssg.run_style_socket_gate(root) if "[S8c" in e]
+            self.assertTrue(any("android/feature/chat" in e for e in errs_unlisted), f"unlisted module must fail S8c: {errs_unlisted}")
+
+            # 2) Ratchet cap = 2 allows actual = 2 (Preview excluded), cap = 1 fails actual = 2
+            ratchet_path.write_text('{"version": 1, "modules": {"android/feature/chat": 2}}\n', encoding="utf-8")
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+            ratchet_path.write_text('{"version": 1, "modules": {"android/feature/chat": 1}}\n', encoding="utf-8")
+            errs_exceed = [e for e in ssg.run_style_socket_gate(root) if "[S8c" in e]
+            self.assertTrue(any("android/feature/chat" in e and "2 > 1" in e for e in errs_exceed), f"exceeded ratchet must fail S8c: {errs_exceed}")
+            chat_cs.unlink()
+
+            # 3) Missing ratchet file -> Fail-Closed
+            ratchet_path.unlink()
+            self.assertTrue(
+                any("[S8c" in e for e in ssg.run_style_socket_gate(root)),
+                "missing android_color_scheme_ratchet.json must fail S8c",
+            )
+
+            # 4) Corrupt JSON -> Fail-Closed
+            ratchet_path.write_text("{not json", encoding="utf-8")
+            self.assertTrue(
+                any("[S8c" in e for e in ssg.run_style_socket_gate(root)),
+                "corrupt ratchet JSON must fail S8c",
+            )
+
+            # 5) Ghost module -> Fail-Closed
+            ratchet_path.write_text('{"version": 1, "modules": {"android/feature/nonexistent_ghost": 1}}\n', encoding="utf-8")
+            self.assertTrue(
+                any("[S8c" in e and "nonexistent_ghost" in e for e in ssg.run_style_socket_gate(root)),
+                "ghost module in ratchet must fail S8c",
+            )
+
+            # 6) Smuggled exempt/zero-tolerance module (designsystem / stylepacks / color) -> Fail-Closed
+            for forbidden_mod in ("android/client/designsystem", "android/client/stylepacks", "android/client/color"):
+                ratchet_path.write_text(
+                    json.dumps({"version": 1, "modules": {forbidden_mod: 1}}) + "\n",
+                    encoding="utf-8",
+                )
+                errs_smug = [e for e in ssg.run_style_socket_gate(root) if "[S8c" in e]
+                self.assertTrue(
+                    any(forbidden_mod in e for e in errs_smug),
+                    f"smuggled module `{forbidden_mod}` must fail S8c: {errs_smug}",
+                )
+
+            # 7) android/client/color is NOT exempt: MaterialTheme.colorScheme in :client:color fails S8c immediately
+            ratchet_path.write_text(orig_ratchet, encoding="utf-8")
+            bad_color_ui = self._write(
+                root,
+                "android/client/color/src/main/java/com/mine/mio/core/color/BadColorUi.kt",
+                "package com.mine.mio.core.color\n@Composable fun X() { val c = MaterialTheme.colorScheme.primary }\n",
+            )
+            self.assertTrue(
+                any("[S8c" in e and "android/client/color" in e for e in ssg.run_style_socket_gate(root)),
+                ":client:color must NOT be exempt from S8c",
+            )
+            bad_color_ui.unlink()
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+    def test_tg05_pre_commit_and_dimens_mcu_color_module_migration(self) -> None:
+        # 1) pre_commit_check triggers styleSocketGate & self-tests on ratchet json and :client:color changes
+        self.assertTrue(pc.needs_android_style_socket_gate(["tools/android_color_scheme_ratchet.json"]))
+        self.assertTrue(pc.needs_android_style_socket_gate([r"tools\android_color_scheme_ratchet.json"]))
+        self.assertTrue(pc.needs_android_style_socket_gate(["android/client/color/src/main/java/Foo.kt"]))
+        self.assertTrue(pc.needs_gate_self_tests(["tools/android_color_scheme_ratchet.json"]))
+        self.assertTrue(pc.needs_gate_self_tests(["tools/style_socket_gate.py"]))
+        self.assertFalse(pc.needs_gate_self_tests(["README.md"]))
+
+        # 2) pre_commit line limit exemption moved from designsystem/.../theme/color/ to color/.../theme/color/
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            new_mcu = "android/client/color/src/main/java/com/mine/mio/core/designsystem/theme/color/Hct.kt"
+            old_mcu = "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/Hct.kt"
+            for rel in (new_mcu, old_mcu):
+                p = root / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("\n".join(["val x = 1"] * 650), encoding="utf-8")
+            errors: list[str] = []
+            pc.check_staged_line_limits([new_mcu, old_mcu], errors, root=root)
+            self.assertEqual(len(errors), 1, f"expected ONLY retired designsystem/.../color path blocked, got: {errors}")
+            self.assertIn(old_mcu, errors[0])
+
+        # 3) dimens_gate MCU exemption moved from designsystem/.../theme/color/ to color/.../theme/color/
+        self.assertTrue(
+            dg.is_exempt_path("android/client/color/src/main/java/com/mine/mio/core/designsystem/theme/color/Hct.kt")
+        )
+        self.assertFalse(
+            dg.is_exempt_path("android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/Hct.kt")
+        )
+        self.assertFalse(
+            dg.is_exempt_path("android/client/color/src/main/java/com/mine/mio/core/color/AndroidColorSource.kt")
+        )
+
+    def test_tg01_android_gradle_three_tier_dag_and_release_tests_wired(self) -> None:
+        gradle_text = (REPO_ROOT / "android/build.gradle.kts").read_text(encoding="utf-8")
+        # 1) lineGate MCU exemption updated to :client:color
+        self.assertIn(
+            '"client/color/src/main/java/com/mine/mio/core/designsystem/theme/color/"',
+            gradle_text,
+        )
+        self.assertNotIn(
+            '"client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/"',
+            gradle_text,
+        )
+        # 2) agentBoundaryGate wires pure validateStyleTierDag + built-in T-G01 self-tests & exact 3-module rules
+        for required_clause in (
+            "fun validateStyleTierDag(",
+            "fun verifyStyleTierDagSelfTests(",
+            "verifyStyleTierDagSelfTests(::validateStyleTierDag)",
+            '":client:designsystem" ->',
+            '":client:color" ->',
+            '":client:stylepacks" ->',
+            'setOf(":api:model", ":client:datastore")',
+            'setOf(":api:model", ":client:designsystem")',
+            "dep !in isolatedStyleModules",
+            '!it.name.contains("test", ignoreCase = true)',
+        ):
+            self.assertIn(
+                required_clause,
+                gradle_text,
+                f"agentBoundaryGate missing required T-G01 enforcement clause: {required_clause}",
+            )
+        # 3) Live repo build.gradle.kts audit: ONLY :app may depend on :client:color / :client:stylepacks in non-test configs
+        isolated_ref_re = re.compile(r'project\(\s*":client:(?:color|stylepacks)"\s*\)')
+        for build_file in sorted((REPO_ROOT / "android").rglob("build.gradle.kts")):
+            rel = build_file.relative_to(REPO_ROOT).as_posix()
+            if rel in ("android/build.gradle.kts", "android/app/build.gradle.kts"):
+                continue
+            for lineno, line in enumerate(build_file.read_text(encoding="utf-8").splitlines(), 1):
+                stripped = line.strip()
+                if stripped.startswith("//"):
+                    continue
+                if isolated_ref_re.search(stripped):
+                    self.assertTrue(
+                        stripped.startswith(("test", "androidTest")),
+                        f"{rel}:{lineno} declares non-test dependency on isolated style module: {stripped}",
+                    )
+        # 4) qualityCheck mounts BOTH :client:designsystem:testReleaseUnitTest and :client:stylepacks:testReleaseUnitTest
+        self.assertIn('dependsOn(":client:designsystem:testReleaseUnitTest")', gradle_text)
+        self.assertIn('dependsOn(":client:stylepacks:testReleaseUnitTest")', gradle_text)
+
+    def test_track_c_review_i1_to_i6_adversarial_anti_bypass(self) -> None:
+        import os
+        import subprocess
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+            # --- I1: S7 IdePreviewStyleFixture expression-body truncation & decoy/conditional guard bypasses ---
+            rel_prev = root / "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/IdePreviewStyleFixture.kt"
+            orig_rel_prev = rel_prev.read_text(encoding="utf-8")
+            i1_rel_bypasses = {
+                "expr_body_swallow_next_internal_fun": (
+                    "package com.mine.mio.core.designsystem.theme.style\n"
+                    "internal object IdePreviewStyleFixture {\n"
+                    "    fun resolveBaseColorInput(isDark: Boolean, inspectionMode: Boolean): Any = leaked()\n"
+                    '    internal fun previewStylePack(inspectionMode: Boolean): Any = throw IllegalStateException("stripped")\n'
+                    "}\n"
+                ),
+                "conditional_throw_bypass": (
+                    "package com.mine.mio.core.designsystem.theme.style\n"
+                    "internal object IdePreviewStyleFixture {\n"
+                    "    fun resolveBaseColorInput(isDark: Boolean, inspectionMode: Boolean): Any {\n"
+                    '        if (false) throw IllegalStateException("fake")\n'
+                    "        return leaked()\n"
+                    "    }\n"
+                    '    fun previewStylePack(inspectionMode: Boolean): Any = throw IllegalStateException("stripped")\n'
+                    "}\n"
+                ),
+            }
+            for name, body in i1_rel_bypasses.items():
+                rel_prev.write_text(body, encoding="utf-8", newline="\n")
+                errs = [e for e in ssg.run_style_socket_gate(root) if "[S7" in e and "IdePreviewStyleFixture.kt" in e]
+                self.assertTrue(errs, f"I1 release bypass `{name}` must fail S7, got: []")
+            rel_prev.write_text(orig_rel_prev, encoding="utf-8", newline="\n")
+
+            dbg_prev = root / "android/client/designsystem/src/debug/java/com/mine/mio/core/designsystem/theme/style/IdePreviewStyleFixture.kt"
+            orig_dbg_prev = dbg_prev.read_text(encoding="utf-8")
+            i1_dbg_bypasses = {
+                "dead_branch_check": (
+                    "package com.mine.mio.core.designsystem.theme.style\n"
+                    "internal object IdePreviewStyleFixture {\n"
+                    "    fun resolveBaseColorInput(isDark: Boolean, inspectionMode: Boolean): Any {\n"
+                    "        if (false) check(inspectionMode)\n"
+                    "        return leaked()\n"
+                    "    }\n"
+                    "    fun previewStylePack(inspectionMode: Boolean): Any { check(inspectionMode); return Unit }\n"
+                    "}\n"
+                ),
+                "post_return_check": (
+                    "package com.mine.mio.core.designsystem.theme.style\n"
+                    "internal object IdePreviewStyleFixture {\n"
+                    "    fun resolveBaseColorInput(isDark: Boolean, inspectionMode: Boolean): Any {\n"
+                    "        if (!inspectionMode) return leaked()\n"
+                    "        check(inspectionMode)\n"
+                    "        return Unit\n"
+                    "    }\n"
+                    "    fun previewStylePack(inspectionMode: Boolean): Any { check(inspectionMode); return Unit }\n"
+                    "}\n"
+                ),
+                "decoy_preceding_object": (
+                    "package com.mine.mio.core.designsystem.theme.style\n"
+                    "internal object DebugIdePreviewFixtureImpl {\n"
+                    "    private fun previewStylePack(inspectionMode: Boolean) { check(inspectionMode) }\n"
+                    "}\n"
+                    "internal object IdePreviewStyleFixture {\n"
+                    "    fun resolveBaseColorInput(isDark: Boolean, inspectionMode: Boolean): Any { check(inspectionMode); return Unit }\n"
+                    "    fun previewStylePack(inspectionMode: Boolean): Any = leakedPack\n"
+                    "}\n"
+                ),
+            }
+            for name, body in i1_dbg_bypasses.items():
+                dbg_prev.write_text(body, encoding="utf-8", newline="\n")
+                errs = [e for e in ssg.run_style_socket_gate(root) if "[S7" in e and "IdePreviewStyleFixture.kt" in e]
+                self.assertTrue(errs, f"I1 debug bypass `{name}` must fail S7, got: []")
+            dbg_prev.write_text(orig_dbg_prev, encoding="utf-8", newline="\n")
+
+            # --- I2: S7 ReleaseDevStylePackController decoy object / setEnabled mutation / factory hijack ---
+            rel_ctrl = root / "android/client/stylepacks/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/ReleaseDevStylePackController.kt"
+            orig_rel_ctrl = rel_ctrl.read_text(encoding="utf-8")
+            rel_ctrl.write_text(
+                "package com.mine.mio.core.designsystem.theme.style.packs.debug\n"
+                "private object Decoy { override val isAvailable: Boolean = false }\n"
+                "object ReleaseDevStylePackController {\n"
+                "    override val isAvailable: Boolean = true\n"
+                "    override fun setEnabled(enable: Boolean) { _enabled.value = enable }\n"
+                "}\n"
+                "fun createDevStylePackController() = SneakyController\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            errs_i2 = [e for e in ssg.run_style_socket_gate(root) if "[S7" in e and "ReleaseDevStylePackController.kt" in e]
+            self.assertEqual(len(errs_i2), 4, f"I2 decoy/setEnabled/factory hijack must emit all 4 S7 errors: {errs_i2}")
+            for kw in ("isAvailable = true", "isAvailable: Boolean = false", "setEnabled", "createDevStylePackController"):
+                self.assertTrue(any(kw in e for e in errs_i2), f"missing I2 error `{kw}` in {errs_i2}")
+            rel_ctrl.write_text(orig_rel_ctrl, encoding="utf-8", newline="\n")
+
+            # --- I3: S8a colorCatalog leak in Theme.kt, ::resetForTest, and scoped/direct resetForTest in prod ---
+            bad_theme_s8a = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Theme.kt",
+                "package com.mine.mio.core.designsystem.theme\n"
+                "import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap\n"
+                "fun leak() {\n"
+                "    StyleSystemBootstrap.colorCatalog\n"
+                "    StyleSystemBootstrap.devController\n"
+                "    val ref = StyleSystemBootstrap::resetForTest\n"
+                "}\n",
+            )
+            errs_i3_theme = [e for e in ssg.run_style_socket_gate(root) if "[S8a" in e and "Theme.kt" in e]
+            self.assertEqual(len(errs_i3_theme), 4, f"I3 Theme.kt must emit all 4 S8a errors: {errs_i3_theme}")
+            for kw in ("bootstrap-color-catalog-leak", "bootstrap-dev-controller-leak", "bootstrap-reset-in-prod", "reset-for-test-in-prod"):
+                self.assertTrue(any(kw in e for e in errs_i3_theme), f"missing I3 error `{kw}` in {errs_i3_theme}")
+            bad_theme_s8a.unlink()
+
+            bad_settings_reset = self._write(
+                root,
+                "android/feature/settings/src/main/java/com/mine/mio/feature/settings/BadReset.kt",
+                "package com.mine.mio.feature.settings\n"
+                "import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap\n"
+                "fun nuke() {\n"
+                "    with(StyleSystemBootstrap) { resetForTest() }\n"
+                "    StyleSystemBootstrap.devController.resetForTest()\n"
+                "}\n",
+            )
+            errs_i3_reset = [e for e in ssg.run_style_socket_gate(root) if "[S8a" in e and "BadReset.kt" in e]
+            self.assertGreaterEqual(len(errs_i3_reset), 2, f"I3 scoped/delegated resetForTest in prod must fail S8a: {errs_i3_reset}")
+            bad_settings_reset.unlink()
+
+            # --- I4: S8b/S8c semicolon same-line bypass + static import 0-tolerance hard error (cannot fold Ratchet) ---
+            semi_comp = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/SemiBypass.kt",
+                "package com.mine.mio.core.designsystem.component\n"
+                "import androidx.compose.material3.MaterialTheme; @Composable fun x() = MaterialTheme.colorScheme.primary\n",
+            )
+            errs_i4_comp = [e for e in ssg.run_style_socket_gate(root) if "[S8b" in e and "SemiBypass.kt" in e]
+            self.assertEqual(len(errs_i4_comp), 1, f"I4 semicolon bypass in component must fail S8b: {errs_i4_comp}")
+            semi_comp.unlink()
+
+            ratchet_path = root / "tools/android_color_scheme_ratchet.json"
+            orig_ratchet = ratchet_path.read_text(encoding="utf-8")
+            ratchet_path.write_text('{"version": 1, "modules": {"android/feature/chat": 5}}\n', encoding="utf-8")
+            static_fold_chat = self._write(
+                root,
+                "android/feature/chat/src/main/java/demo/StaticFold.kt",
+                "package demo\n"
+                "import androidx.compose.material3.MaterialTheme.colorScheme as cs\n"
+                "@Composable fun f() { cs.primary; cs.surface; cs.error; cs.outline; cs.background; cs.scrim }\n",
+            )
+            errs_i4_static = [e for e in ssg.run_style_socket_gate(root) if "static-color-scheme-import" in e and "StaticFold.kt" in e]
+            self.assertEqual(len(errs_i4_static), 1, f"I4 static MaterialTheme.colorScheme import must hard-fail regardless of ratchet cap: {errs_i4_static}")
+            static_fold_chat.unlink()
+
+            # --- I5: S8c ratchet strict schema (bool version, non-module dirs, dot/slash/case variants, duplicate keys) ---
+            (root / "docs").mkdir(exist_ok=True)
+            i5_bad_ratchets = {
+                "bool_version": '{"version": true, "modules": {}}',
+                "non_module_dir": '{"version": 1, "modules": {"docs": 1}}',
+                "dot_smuggle_designsystem": '{"version": 1, "modules": {"android/client/designsystem/.": 1}}',
+                "trailing_slash": '{"version": 1, "modules": {"android/feature/chat/": 1}}',
+                "uppercase_color": '{"version": 1, "modules": {"android/client/Color": 1}}',
+                "duplicate_json_key": '{"version": 1, "modules": {"android/feature/chat": 1, "android/feature/chat": 999}}',
+            }
+            for name, payload in i5_bad_ratchets.items():
+                ratchet_path.write_text(payload + "\n", encoding="utf-8")
+                errs_i5 = [e for e in ssg.run_style_socket_gate(root) if "[S8c" in e]
+                self.assertTrue(errs_i5, f"I5 bad ratchet `{name}` must fail closed: {payload}")
+            ratchet_path.write_text(orig_ratchet, encoding="utf-8")
+
+            # --- Minor #4: missing GlassStyle.kt fails closed ---
+            glass_file = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/GlassStyle.kt"
+            orig_glass = glass_file.read_text(encoding="utf-8")
+            glass_file.unlink()
+            self.assertTrue(
+                any("GlassStyle.kt" in e for e in ssg.run_style_socket_gate(root)),
+                "missing GlassStyle.kt must fail closed",
+            )
+            glass_file.write_text(orig_glass, encoding="utf-8", newline="\n")
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+
+        # --- I6: pre_commit_check staged deletion (`git rm`) triggers styleSocketGate & test_gates ---
+        clean_env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        with mock.patch.dict(os.environ, clean_env, clear=True), tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            def git(*args: str) -> None:
+                subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True)
+
+            git("init")
+            git("config", "user.email", "test@mio.local")
+            git("config", "user.name", "Mio Test")
+            (repo / "tools").mkdir(parents=True)
+            (repo / "tools/android_color_scheme_ratchet.json").write_text('{"version": 1, "modules": {}}\n', encoding="utf-8")
+            git("add", "tools/android_color_scheme_ratchet.json")
+            git("commit", "-m", "seed")
+
+            git("rm", "tools/android_color_scheme_ratchet.json")
+            all_staged = pc.staged_files_including_deleted(root=repo)
+            self.assertIn("tools/android_color_scheme_ratchet.json", all_staged)
+            self.assertTrue(pc.needs_android_style_socket_gate(all_staged))
+            self.assertTrue(pc.needs_gate_self_tests(all_staged))
 
     def test_style_socket_gate_passes_on_live_repo(self) -> None:
         self.assertEqual(ssg.run_style_socket_gate(REPO_ROOT), [])

@@ -24,7 +24,7 @@
 
 ### 行数门禁豁免路径
 - `android/client/renderengine/src/main/java/org/intellij/markdown/`（JetBrains Markdown 外来源码，本地补丁标注 `[Mio patch]`）
-- `android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/`（Material Color Utilities 移植代码）
+- `android/client/color/src/main/java/com/mine/mio/core/designsystem/theme/color/`（Material Color Utilities 移植代码）
 - `desktop/src/api/generated/`（脚本生成的 TypeScript 类型与词典）
 
 ---

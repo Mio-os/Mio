@@ -45,8 +45,8 @@ flowchart LR
 ## 3. 模块依赖边界（由静态门禁校验）
 
 - **Rust 核心**：`core/crates/*` 不包含 OS 特判；宿主机能力在 `core/platforms/{android,desktop,windows}/` 实现并经 `PlatformAdapters` 注入。
-- **Android / Kotlin**（`cd android; .\gradlew.bat architectureBoundaryGate`）：四层单向依赖且禁止 `:core:*` 复辟（见 [ADR-0009](docs/adr/0009-android-workspace-isolation-and-legacy-core-purge.md)）——`:api:*`（`model`/`contract`/`protocol`/`remote`）纯 JVM 无头零 `android.*`/UI，`:api:model` 零内部依赖；`:client:*` 仅依 `:api:{model,contract}` 与同层；`:platform:*`（`rustcore`/`browser`/`mobile`/`workenv`/`tools`）仅服从 3 层无环 DAG 供 Rust 9 域 JNI 回调且禁依 `:client:*`；`:feature:*` 互不依赖且禁依 `:api:{remote,protocol}`、`:app` 与白名单外 `:platform:*`（仅白名单 `:feature:browser → :platform:browser`）。
-- **Desktop / Web**（`cd desktop; pnpm.cmd check`）：`src/designsystem/` 不依赖业务、状态与宿主层；`src/shared/` 不反向依赖 `shell/` 或 `features/`；`src/features/<A>` 不跨模块引用 `features/<B>`；后端请求统一走 `MioBackendClient`。
+- **Android / Kotlin**（`cd android; .\gradlew.bat architectureBoundaryGate styleSocketGate`）：四层单向依赖且禁止 `:core:*` 复辟（见 [ADR-0009](docs/adr/0009-android-workspace-isolation-and-legacy-core-purge.md)），并实施色彩引擎与风格包三层无环插件拆分（见 [ADR-0011](docs/adr/0011-color-engine-stylepack-three-tier-decoupling.md)）——`:api:*`（`model`/`contract`/`protocol`/`remote`）纯 JVM 无头零 `android.*`/UI，`:api:model` 零内部依赖；`:client:*` 仅依 `:api:{model,contract}` 与同层，其中 `:client:designsystem`（L2A 契约核心，零静默兜底）禁依 `:client:color`（L1 色彩引擎）与 `:client:stylepacks`（L2B 风格包插件），L1 与 L2B 互不可见且仅由唯一装配根 `:app` 组装；`:platform:*`（`rustcore`/`browser`/`mobile`/`workenv`/`tools`）仅服从 3 层无环 DAG 供 Rust 9 域 JNI 回调且禁依 `:client:*`；`:feature:*` 互不依赖、禁依 `:api:{remote,protocol}`、`:app`、生产配置禁依 `:client:{color,stylepacks}` 与白名单外 `:platform:*`（仅白名单 `:feature:browser → :platform:browser`）。
+- **Desktop / Web**（`cd desktop; pnpm.cmd check`）：`src/designsystem/` 不依赖业务、状态与宿主层，内部按 `color/`（L1）· `core/`（L2A，零静态色板兜底）· `packs/`（L2B）三层无环拆分并由 `src/bootstrapStyleSystem.ts` 唯一装配（Gate #28 强校验，见 [ADR-0011](docs/adr/0011-color-engine-stylepack-three-tier-decoupling.md)）；`src/shared/` 不反向依赖 `shell/` 或 `features/`；`src/features/<A>` 不跨模块引用 `features/<B>`；后端请求统一走 `MioBackendClient`。
 
 ## 4. 关键入口
 

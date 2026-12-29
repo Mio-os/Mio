@@ -1,38 +1,25 @@
 #!/usr/bin/env python3
-"""Android CPU-Socket StyleKit mechanical gate (`styleSocketGate`, S1-S7b, strict zero-baseline).
+"""Android CPU-Socket StyleKit & 3-Tier Color Funnel mechanical gate (`styleSocketGate`, S1-S8c).
 
-Enforces Mio's StylePack socket architecture across ALL Android modules with strict 0 tolerance
-(zero baseline exemptions; legacy `tools/style_socket_baseline.json` is physically retired and
-Fail-Closed rejected if ever resurrected):
-  - S1 (48 Raw M3 Controls + `androidx.compose.ui.window.Dialog`):
-      * Unified strict 0 tolerance across all non-exempt production UI modules
-        (supports `as` alias, backticks, wildcard import, and fully-qualified calls;
-        `MaterialShapes` explicitly allowed).
-  - S2 (Concrete Style & Private Primitive Leaks): strict 0 tolerance across all non-exempt
-    production UI modules AND `designsystem/component/` (style IDs, retired pseudo-capability
-    enums, liquid glass nav primitives, direct `SurfaceSlot.UserBubble/AssistantBubble`,
-    `badgeContentColor(*onPrimary*)`).
-  - S3 (`solidStyle(` & `SurfaceStyle(...SurfaceFill.Solid(...))` Bypass): strict 0 tolerance
-    across all non-exempt production UI modules AND `designsystem/component/` (explicitly
-    allows `SurfaceFill.Gradient(...)` and `theme/style/` semantic helpers).
-  - S4 (`.clip` Before `.surface`): strict 0 tolerance across all business modules,
-    `designsystem/component/`, and `theme/style/packs/` (including `src/debug/.../packs/`).
-  - S5 (Style Core Purity): strict 0 tolerance in `theme/style/` (excluding `packs/`) and
-    `theme/*.kt` for concrete style IDs/palettes/pack refs (minimal exact allowlist for
-    `StylePackRegistry.kt` and `MioStyleKit.kt`), retired pseudo-capability enums, and
-    `@Composable` interface default method bodies across all style-core files.
-  - S6 (Visual Primitive Purity): strict 0 tolerance across ALL business modules AND
-    `designsystem/component/` (`s6_shapes`, `s6_motion`, `s6_icons`, `s6_fonts`,
-    `s6_animated_visibility`).
-  - S7 & S7b (Release 0-Byte Physical Isolation & Variant Test Safety): strict 0 tolerance for
-    touchstone pack references across all non-debug production sourceSets (`src/main/`,
-    `src/release/`, `src/baseline/`, etc.) and non-debug test sourceSets (`src/test/`,
-    `src/testRelease/`, `src/androidTest/`, `src/androidTestRelease/`), Release stub
-    integrity check, and `designsystem/src/debug/` strict containment under `packs/debug/`.
+Enforces Mio's StylePack socket & 3-tier color decoupling architecture across ALL Android modules:
+  - S1-S6: strict 0 tolerance (legacy `tools/style_socket_baseline.json` is physically retired and
+    Fail-Closed rejected if ever resurrected); `:client:color/` is NOT exempt so L1 stays UI-free.
+  - S5 (Style Core Purity): strict 0 allowlist in `:client:designsystem` `theme/style/` and
+    `theme/*.kt` (zero concrete style IDs/packs/L1/L2B refs, zero `@Composable` interface default bodies).
+  - S7 & S7b (Dual-Module Release 0-Byte Isolation): guards BOTH `:client:stylepacks` (touchstones +
+    `ReleaseDevStylePackController.kt`) AND `:client:designsystem` (Debug `IdePreviewStyleFixture.kt`
+    strictly `check(inspectionMode)` + Release stub unconditionally throwing).
+  - S8a (Color Funnel & Bootstrap Allowlist): restricts `ColorCatalogFacade`/`LocalColorCatalogFacade`,
+    `ColorSource`, and `StyleSystemBootstrap.*` (`resetForTest` 0 tolerance across all production code).
+  - S8b (`designsystem/component/` & `GlassStyle.kt`): strict 0 tolerance for `MaterialTheme.colorScheme`.
+  - S8c (Business `MaterialTheme.colorScheme` Fail-Closed Ratchet): locks legacy non-designsystem
+    counts via `tools/android_color_scheme_ratchet.json` (rejects missing/corrupt/ghost/smuggled modules;
+    0 tolerance for unlisted modules and `:client:color`).
 """
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import sys
@@ -46,13 +33,27 @@ if str(TOOLS_DIR) not in sys.path:
 import style_socket_rules as rules  # noqa: E402
 
 CODE_ROOTS = ("android/app", "android/feature", "android/client")
+S8A_CODE_ROOTS = ("android/app", "android/feature", "android/client", "android/platform", "android/api")
 EXEMPT_PREFIXES = (
     "android/client/designsystem/",
+    "android/client/stylepacks/",
     "android/client/datastore/",
     "android/client/renderengine/",
 )
+RATCHET_FORBIDDEN_MODULES = frozenset(
+    {
+        "android/client/designsystem",
+        "android/client/stylepacks",
+        "android/client/color",
+        "android/client/datastore",
+        "android/client/renderengine",
+    }
+)
 COMPONENT_PREFIX = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/"
+)
+GLASS_STYLE_REL = (
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/GlassStyle.kt"
 )
 THEME_ROOT_PREFIX = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/"
@@ -60,17 +61,28 @@ THEME_ROOT_PREFIX = (
 STYLE_CORE_PREFIX = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/"
 )
-STYLE_PACKS_PREFIX = (
+LEGACY_DESIGNSYSTEM_PACKS_PREFIX = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/"
 )
-DEBUG_ROOT_PREFIX = "android/client/designsystem/src/debug/"
+STYLE_PACKS_PREFIX = (
+    "android/client/stylepacks/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/"
+)
+DESIGNSYSTEM_DEBUG_ROOT_PREFIX = "android/client/designsystem/src/debug/"
+DESIGNSYSTEM_DEBUG_PREVIEW_FIXTURE_REL = (
+    "android/client/designsystem/src/debug/java/com/mine/mio/core/designsystem/theme/style/IdePreviewStyleFixture.kt"
+)
+DESIGNSYSTEM_RELEASE_PREVIEW_STUB_REL = (
+    "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/IdePreviewStyleFixture.kt"
+)
+STYLEPACKS_DEBUG_ROOT_PREFIX = "android/client/stylepacks/src/debug/"
 DEBUG_PACKS_PREFIX = (
-    "android/client/designsystem/src/debug/java/com/mine/mio/core/designsystem/theme/style/packs/debug/"
+    "android/client/stylepacks/src/debug/java/com/mine/mio/core/designsystem/theme/style/packs/debug/"
 )
 RELEASE_STUB_REL = (
-    "android/client/designsystem/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackRegistry.kt"
+    "android/client/stylepacks/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/ReleaseDevStylePackController.kt"
 )
 BASELINE_REL = "tools/style_socket_baseline.json"
+COLOR_SCHEME_RATCHET_REL = "tools/android_color_scheme_ratchet.json"
 SRC_VARIANT_RE = re.compile(r"(?:^|/)src/([^/]+)/")
 TEST_SOURCE_DIR_RE = re.compile(
     r"(^|/)src/(?:test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/"
@@ -136,14 +148,84 @@ def _iter_kt_files(directory: Path, root: Path) -> list[tuple[Path, str]]:
     return out
 
 
+RATCHET_MODULE_KEY_RE = re.compile(r"\Aandroid/(?:app|(?:feature|client)/[a-z][a-z0-9_-]*)\Z")
+
+
+def _load_json_reject_duplicate_keys(raw_text: str) -> object:
+    def _pairs_hook(pairs: list[tuple[str, object]]) -> dict[str, object]:
+        obj: dict[str, object] = {}
+        for k, v in pairs:
+            if k in obj:
+                raise ValueError(f"duplicate JSON key `{k}`")
+            obj[k] = v
+        return obj
+
+    return json.loads(raw_text, object_pairs_hook=_pairs_hook)
+
+
+def _load_and_validate_color_scheme_ratchet(root: Path) -> tuple[dict[str, int] | None, list[str]]:
+    """Fail-Closed loader for `tools/android_color_scheme_ratchet.json`."""
+    path = root / COLOR_SCHEME_RATCHET_REL
+    if not path.is_file():
+        return None, [
+            f"[S8c color-scheme-ratchet] 缺失必需基线文件 `{COLOR_SCHEME_RATCHET_REL}`（Fail-Closed）"
+        ]
+    try:
+        data = _load_json_reject_duplicate_keys(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError, ValueError) as exc:
+        return None, [
+            f"[S8c color-scheme-ratchet] 基线文件 `{COLOR_SCHEME_RATCHET_REL}` JSON 损坏或存在重复键（Fail-Closed）: {exc}"
+        ]
+    if (
+        not isinstance(data, dict)
+        or type(data.get("version")) is not int
+        or data.get("version") != 1
+        or not isinstance(data.get("modules"), dict)
+    ):
+        return None, [
+            f"[S8c color-scheme-ratchet] `{COLOR_SCHEME_RATCHET_REL}` schema 非法（必须包含整数 version=1 与 modules 对象）"
+        ]
+    errs: list[str] = []
+    caps: dict[str, int] = {}
+    for mod, raw_cap in data["modules"].items():
+        if not isinstance(mod, str) or not RATCHET_MODULE_KEY_RE.match(mod):
+            errs.append(
+                f"[S8c color-scheme-ratchet] 非法模块键 `{mod!r}`（必须严格匹配 canonical Android 模块路径 `android/(app|(feature|client)/<name>)`）"
+            )
+            continue
+        if mod in RATCHET_FORBIDDEN_MODULES:
+            errs.append(
+                f"[S8c color-scheme-ratchet] 禁止将零容忍/豁免模块 `{mod}` 偷渡写入 `{COLOR_SCHEME_RATCHET_REL}`"
+            )
+            continue
+        if type(raw_cap) is not int or raw_cap < 0:
+            errs.append(
+                f"[S8c color-scheme-ratchet] 模块 `{mod}` 上限必须为非负整数，实际为 `{raw_cap!r}`"
+            )
+            continue
+        if not (root / mod).is_dir():
+            errs.append(
+                f"[S8c color-scheme-ratchet] 幽灵模块 `{mod}` 在工作区中不存在（Fail-Closed）"
+            )
+            continue
+        caps[mod] = raw_cap
+    return (None if errs else caps), errs
+
+
 def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]:
-    """Run full S1-S7b strict zero-baseline gate and return `(errors, [])`."""
+    """Run full S1-S8c gate and return `(errors, [])`."""
     errors: list[str] = []
 
-    # 0. Fail-Closed guard against legacy baseline resurrection
+    # 0. Fail-Closed guards against legacy baseline or legacy designsystem/.../packs resurrection
     errors.extend(check_no_legacy_baseline(root))
+    legacy_packs_dir = root / LEGACY_DESIGNSYSTEM_PACKS_PREFIX
+    if os.path.lexists(legacy_packs_dir):
+        errors.append(
+            f"[S5 legacy-packs-resurrected] `{LEGACY_DESIGNSYSTEM_PACKS_PREFIX}` 已迁至 `:client:stylepacks`，严禁在 `:client:designsystem` 复辟"
+        )
 
-    # 1. Fail-closed check for Android code roots & scan ALL non-exempt business modules (strict 0 tolerance)
+    # 1. Fail-closed check for Android code roots & scan ALL non-exempt business modules (S1-S4, S6 + S8c count)
+    s8c_hits_by_module: dict[str, list[str]] = {}
     for top in CODE_ROOTS:
         top_dir = root / top
         if not top_dir.is_dir():
@@ -159,8 +241,16 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
             errors.extend(hard)
             for dim in S6_DIMENSIONS:
                 errors.extend(s6_hits[dim])
+            for ln in rules.find_static_material_theme_color_scheme_imports(src):
+                errors.append(
+                    f"[S8c static-color-scheme-import] {rel}:{ln} (static import of MaterialTheme.colorScheme/* is strictly forbidden — prevents folding Ratchet count)"
+                )
+            cs_lines = rules.find_material_theme_color_scheme_lines(src)
+            if cs_lines:
+                mod = module_of(rel)
+                s8c_hits_by_module.setdefault(mod, []).extend(f"{rel}:{ln}" for ln in cs_lines)
 
-    # 2. Scan `designsystem/component/` for S2 + S3 + S4 + S6 (strict 0 tolerance; S1 skipped for M3 wrappers)
+    # 2. Scan `designsystem/component/` for S2 + S3 + S4 + S6 + S8b (strict 0 tolerance; S1 skipped for M3 wrappers)
     comp_dir = root / COMPONENT_PREFIX
     if not comp_dir.is_dir():
         errors.append(f"styleSocketGate: 扫描目录缺失 `{COMPONENT_PREFIX}`（fail-closed）")
@@ -173,13 +263,40 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
             errors.extend(hard)
             for dim in S6_DIMENSIONS:
                 errors.extend(s6_hits[dim])
+            for ln in rules.find_static_material_theme_color_scheme_imports(src):
+                errors.append(
+                    f"[S8b static-color-scheme-import] {rel}:{ln} (static import of MaterialTheme.colorScheme/* forbidden in designsystem/component/)"
+                )
+            for ln in rules.find_material_theme_color_scheme_lines(src):
+                errors.append(
+                    f"[S8b component-color-scheme] {rel}:{ln} (MaterialTheme.colorScheme forbidden in designsystem/component/ — use MaterialTheme.styleColors.colorScheme)"
+                )
 
-    # 3. Scan `theme/style/packs/` & `src/debug/.../packs/` for S4
-    for packs_prefix in (STYLE_PACKS_PREFIX, DEBUG_PACKS_PREFIX):
-        for kt_file, rel in _iter_kt_files(root / packs_prefix, root):
+    glass_style_file = root / GLASS_STYLE_REL
+    if not glass_style_file.is_file():
+        errors.append(f"[S8b component-color-scheme] 缺失必检文件 `{GLASS_STYLE_REL}`（Fail-Closed）")
+    else:
+        glass_src = glass_style_file.read_text(encoding="utf-8")
+        for ln in rules.find_static_material_theme_color_scheme_imports(glass_src):
+            errors.append(
+                f"[S8b static-color-scheme-import] {GLASS_STYLE_REL}:{ln} (static import of MaterialTheme.colorScheme/* forbidden in GlassStyle.kt)"
+            )
+        for ln in rules.find_material_theme_color_scheme_lines(glass_src):
+            errors.append(
+                f"[S8b component-color-scheme] {GLASS_STYLE_REL}:{ln} (MaterialTheme.colorScheme forbidden in GlassStyle.kt — use MaterialTheme.styleColors.colorScheme)"
+            )
+
+    # 3. Scan `:client:stylepacks` `src/main/.../packs/` & `src/debug/.../packs/debug/` for S4 (Fail-Closed)
+    style_packs_dir = root / STYLE_PACKS_PREFIX
+    if not style_packs_dir.is_dir() or not _iter_kt_files(style_packs_dir, root):
+        errors.append(f"styleSocketGate[S4]: 风格包目录缺失或为空 `{STYLE_PACKS_PREFIX}`（fail-closed）")
+    else:
+        for kt_file, rel in _iter_kt_files(style_packs_dir, root):
             errors.extend(rules.scan_s4_only(kt_file.read_text(encoding="utf-8"), rel))
+    for kt_file, rel in _iter_kt_files(root / DEBUG_PACKS_PREFIX, root):
+        errors.extend(rules.scan_s4_only(kt_file.read_text(encoding="utf-8"), rel))
 
-    # 4. S5: Style core purity in `theme/style/` (excluding `packs/`) and direct `theme/*.kt`
+    # 4. S5: Style core purity in `:client:designsystem` `theme/style/` and direct `theme/*.kt` (strict 0 allowlist)
     theme_root_dir = root / THEME_ROOT_PREFIX
     if theme_root_dir.is_dir():
         for kt_file in sorted(theme_root_dir.glob("*.kt")):
@@ -190,25 +307,39 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
     if not style_core_dir.is_dir():
         errors.append(f"styleSocketGate[S5]: 风格内核目录缺失 `{STYLE_CORE_PREFIX}`（fail-closed）")
     else:
-        core_files = [
-            (f, rel)
-            for f, rel in _iter_kt_files(style_core_dir, root)
-            if not rel.startswith(STYLE_PACKS_PREFIX)
-        ]
+        core_files = _iter_kt_files(style_core_dir, root)
         if not core_files:
             errors.append(f"styleSocketGate[S5]: `{STYLE_CORE_PREFIX}` 未找到任何内核 `.kt` 文件（fail-closed）")
         for kt_file, rel in core_files:
             errors.extend(rules.scan_s5_style_core(kt_file.read_text(encoding="utf-8"), rel))
 
-    # 5. S7 & S7b: Release 0-byte isolation + debug containment + shared/release test safety
+    # 5. S7 & S7b: Dual-module Release 0-byte isolation (:client:stylepacks + :client:designsystem)
     errors.extend(rules.verify_s7_release_stub(root / RELEASE_STUB_REL, RELEASE_STUB_REL))
+    errors.extend(
+        rules.verify_s7_debug_preview_fixture(
+            root / DESIGNSYSTEM_DEBUG_PREVIEW_FIXTURE_REL, DESIGNSYSTEM_DEBUG_PREVIEW_FIXTURE_REL
+        )
+    )
+    errors.extend(
+        rules.verify_s7_release_preview_stub(
+            root / DESIGNSYSTEM_RELEASE_PREVIEW_STUB_REL, DESIGNSYSTEM_RELEASE_PREVIEW_STUB_REL
+        )
+    )
 
-    debug_dir = root / DEBUG_ROOT_PREFIX
-    if debug_dir.is_dir():
-        for _, rel in _iter_kt_files(debug_dir, root):
+    stylepacks_debug_dir = root / STYLEPACKS_DEBUG_ROOT_PREFIX
+    if stylepacks_debug_dir.is_dir():
+        for _, rel in _iter_kt_files(stylepacks_debug_dir, root):
             if not rel.startswith(DEBUG_PACKS_PREFIX):
                 errors.append(
-                    f"[S7 release-isolation] {rel} — designsystem/src/debug/ files must live exclusively under `{DEBUG_PACKS_PREFIX}`"
+                    f"[S7 release-isolation] {rel} — stylepacks/src/debug/ files must live exclusively under `{DEBUG_PACKS_PREFIX}`"
+                )
+
+    designsystem_debug_dir = root / DESIGNSYSTEM_DEBUG_ROOT_PREFIX
+    if designsystem_debug_dir.is_dir():
+        for _, rel in _iter_kt_files(designsystem_debug_dir, root):
+            if rel != DESIGNSYSTEM_DEBUG_PREVIEW_FIXTURE_REL:
+                errors.append(
+                    f"[S7 release-isolation] {rel} — designsystem/src/debug/ may ONLY contain `{DESIGNSYSTEM_DEBUG_PREVIEW_FIXTURE_REL}`"
                 )
 
     android_dir = root / "android"
@@ -236,6 +367,34 @@ def evaluate_style_socket_gate(root: Path = ROOT) -> tuple[list[str], list[str]]
             else:
                 errors.extend(rules.scan_s7_prod_source(kt_file.read_text(encoding="utf-8"), rel))
 
+    # 6. S8a: Strict production allowlist for ColorCatalogFacade, ColorSource, and StyleSystemBootstrap
+    for top in S8A_CODE_ROOTS:
+        top_dir = root / top
+        if not top_dir.is_dir():
+            continue
+        for kt_file, rel in _iter_kt_files(top_dir, root):
+            if TEST_SOURCE_DIR_RE.search(rel) or rel.startswith("android/app/baselineprofile/"):
+                continue
+            errors.extend(rules.scan_s8a_color_facade_and_bootstrap(kt_file.read_text(encoding="utf-8"), rel))
+
+    # 7. S8c: Fail-Closed Ratchet for legacy business MaterialTheme.colorScheme counts
+    ratchet_caps, ratchet_errs = _load_and_validate_color_scheme_ratchet(root)
+    errors.extend(ratchet_errs)
+    if ratchet_caps is not None:
+        for mod, hits in sorted(s8c_hits_by_module.items()):
+            actual = len(hits)
+            if mod not in ratchet_caps:
+                sample = ", ".join(hits[:5])
+                errors.append(
+                    f"[S8c color-scheme-ratchet] {mod} 未在 `{COLOR_SCHEME_RATCHET_REL}` 登记却出现 {actual} 处 MaterialTheme.colorScheme（新模块与 :client:color 严格 0 容忍，请改用 MaterialTheme.styleColors.colorScheme）: {sample}"
+                )
+            elif actual > ratchet_caps[mod]:
+                cap = ratchet_caps[mod]
+                sample = ", ".join(hits[:5])
+                errors.append(
+                    f"[S8c color-scheme-ratchet] {mod} 存量 MaterialTheme.colorScheme 超标 ({actual} > {cap})，严禁新增（请改用 MaterialTheme.styleColors.colorScheme）: {sample}"
+                )
+
     return errors, []
 
 
@@ -248,14 +407,14 @@ def main() -> int:
     errors, _ = evaluate_style_socket_gate(ROOT)
     if not errors:
         print(
-            "styleSocketGate ✓ 全仓 Android S1-S7b 风格插槽与零字节隔离门禁通过"
-            "（全仓所有业务模块与 designsystem/component 严格 0 容忍，零基线豁免）"
+            "styleSocketGate ✓ 全仓 Android S1-S8c 风格插槽、三层色彩漏斗与双模块零字节隔离门禁通过"
+            "（S1-S8b 严格 0 容忍，S8c Fail-Closed 存量棘轮合规）"
         )
         return 0
     for item in errors[:80]:
         print(f"styleSocketGate ✗ {item}", file=sys.stderr)
     print(
-        f"styleSocketGate：发现 {len(errors)} 处破坏 StylePack 插槽 / 内核纯度 / 视觉原语 / Release 隔离或基线复辟违规，"
+        f"styleSocketGate：发现 {len(errors)} 处破坏 StylePack 插槽 / 内核纯度 / 色彩漏斗 / Release 隔离或基线违规，"
         "参见 tools/style_socket_rules.py",
         file=sys.stderr,
     )

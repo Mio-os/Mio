@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-file Kotlin rule scanners (S1-S7b) for Mio's Android CPU-Socket StyleKit gate."""
+"""Per-file Kotlin rule scanners (S1-S8c) for Mio's Android CPU-Socket StyleKit & Color Funnel gate."""
 
 from __future__ import annotations
 
@@ -171,19 +171,10 @@ S5_FORBIDDEN_CORE_RE = re.compile(
     r"|DevBrutalist[A-Za-z0-9_]*|DevEink[A-Za-z0-9_]*)\b"
     r"|\bpacks\s*\.\s*debug\b"
 )
-S5_KIT_ALLOWED_IDS = frozenset({"ID_FLOATING", "ID_NEUMORPHISM", "ID_LIQUID_GLASS", "ID_M3E"})
-S5_REGISTRY_ALLOWED_IDS = frozenset(
-    {
-        "ID_FLOATING",
-        "ID_NEUMORPHISM",
-        "ID_LIQUID_GLASS",
-        "ID_M3E",
-        "FLOATING_STYLE_KIT_ID",
-        "NEUMORPHISM_STYLE_KIT_ID",
-        "LIQUID_GLASS_STYLE_KIT_ID",
-        "M3E_STYLE_KIT_ID",
-        "LEGACY_CLASSIC_STYLE_KIT_ID",
-    }
+S5_L1_L2B_LEAK_RE = re.compile(
+    r"\b(?:AndroidColorSource|AndroidColorCatalogFacade|MioBuiltInStylePacks"
+    r"|DebugStylePackController|ReleaseDevStylePackController)\b"
+    r"|\bcom\s*\.\s*mine\s*\.\s*mio\s*\.\s*core\s*\.\s*color\b"
 )
 
 # Interface @Composable default body parser tokens
@@ -255,24 +246,116 @@ S6_TRANSITION_CALL_RE = re.compile(
 S6_NAMED_ARG_RE = re.compile(r"^(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`)\s*=")
 S6_ANIMATION_SPEC_ARG_RE = re.compile(r"^animationSpec\s*=")
 GEOMETRIC_PRIMITIVE_RE = re.compile(r"//\s*geometric-primitive:\s*\S")
-S5_REGISTRY_SUFFIX = "theme/style/StylePackRegistry.kt"
-S5_KIT_SUFFIX = "theme/style/MioStyleKit.kt"
 
-# S7 / S7b isolation
+# S7 / S7b dual-module Release 0-byte isolation (:client:stylepacks + :client:designsystem)
 S7_PROD_FORBIDDEN_RE = re.compile(
-    r"\b(?:dev_brutalist|dev_eink|DevBrutalist[A-Za-z0-9_]*|DevEink[A-Za-z0-9_]*)\b"
+    r"\b(?:dev_brutalist|dev_eink|DevBrutalist[A-Za-z0-9_]*|DevEink[A-Za-z0-9_]*"
+    r"|DebugIdePreviewFixtureImpl|ide_preview_fixture)\b"
     r"|\bpacks\s*\.\s*debug\s*\.\s*Dev[A-Za-z0-9_]*"
 )
-S7_RELEASE_AVAILABLE_FALSE_RE = re.compile(r"\bconst\s+val\s+isAvailable\s*:\s*Boolean\s*=\s*false\b")
+S7_RELEASE_AVAILABLE_FALSE_RE = re.compile(
+    r"\boverride\s+val\s+isAvailable\s*:\s*Boolean\s*=\s*false\b"
+)
+S7_RELEASE_AVAILABLE_TRUE_RE = re.compile(
+    r"\bisAvailable\s*(?::\s*Boolean)?\s*=\s*true\b"
+)
 S7_RELEASE_FORBIDDEN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\bStylePackRegistry\s*\.\s*register\b"), "StylePackRegistry.register"),
     (re.compile(r"\bMioStyleKits\s*\.\s*register\b"), "MioStyleKits.register"),
     (re.compile(r"\bStylePack\s*\("), "StylePack(...)"),
     (re.compile(r"\bregister\s*\("), "register(...)"),
+    (re.compile(r"\b(?:DevBrutalist|DevEink)[A-Za-z0-9_]*\b"), "DevBrutalist*/DevEink*"),
+)
+S7_RELEASE_PREVIEW_FORBIDDEN_PATTERNS: tuple[tuple[re.Pattern[str], str], ...] = (
+    (re.compile(r"\bStylePack\s*\("), "StylePack(...)"),
+    (re.compile(r"\bDebugIdePreviewFixtureImpl\b"), "DebugIdePreviewFixtureImpl"),
+    (re.compile(r"\b(?:lightColorScheme|darkColorScheme)\s*\("), "lightColorScheme/darkColorScheme"),
+    (re.compile(r"\b(?:ExtendColors|CodeHighlightColors)\s*\("), "ExtendColors/CodeHighlightColors"),
+    (re.compile(r"(?<![A-Za-z0-9_])Color\s*\("), "Color(...)"),
+)
+S7_DEBUG_PREVIEW_LEADING_GUARD_RE = re.compile(r"^\{\s*check\s*\(\s*inspectionMode\s*\)")
+S7_RELEASE_PREVIEW_LEADING_THROW_RE = re.compile(r"^(?:=\s*|\{\s*)throw\s+IllegalStateException\s*\(")
+S7_RELEASE_NOOP_BODY_RE = re.compile(r"^(?:=\s*Unit|\{\s*(?:return\s*)?\})$")
+S7_RELEASE_FACTORY_BODY_RE = re.compile(
+    r"^(?:=\s*ReleaseDevStylePackController|\{\s*return\s+ReleaseDevStylePackController\s*\})$"
 )
 S7B_SHARED_TEST_FORBIDDEN_RE = re.compile(
-    r"\b(?:DevBrutalist[A-Za-z0-9_]*|DevEink[A-Za-z0-9_]*)\b"
+    r"\b(?:DevBrutalist[A-Za-z0-9_]*|DevEink[A-Za-z0-9_]*|DebugIdePreviewFixtureImpl)\b"
     r"|\bpacks\s*\.\s*debug\s*\.\s*Dev[A-Za-z0-9_]*"
+)
+
+# S8a / S8b / S8c color funnel & MaterialTheme.colorScheme guards
+S8A_RESET_FOR_TEST_DEF_ALLOW = frozenset(
+    {
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StyleSystemBootstrap.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StylePackRegistry.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/DevStylePackController.kt",
+        "android/client/stylepacks/src/debug/java/com/mine/mio/core/designsystem/theme/style/packs/debug/DebugStylePackController.kt",
+        "android/client/stylepacks/src/release/java/com/mine/mio/core/designsystem/theme/style/packs/debug/ReleaseDevStylePackController.kt",
+        "android/client/contentui/src/main/java/com/mine/mio/core/contentui/render/MarkdownImageAspectCache.kt",
+    }
+)
+S8A_RESET_FOR_TEST_RE = re.compile(r"\bresetForTest\b")
+S8_IMPORT_OR_PKG_STMT_RE = re.compile(
+    r"(?:^|(?<=;))[ \t]*(?:import|package)\s+[^;\n]+(?:\n[ \t]+as\s+" + _ALIAS_IDENT_PAT + r")?",
+    re.MULTILINE,
+)
+S8A_COLOR_CATALOG_EXACT_ALLOW = frozenset(
+    {
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/ColorCatalogFacade.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StyleSystemBootstrap.kt",
+        "android/client/color/src/main/java/com/mine/mio/core/color/AndroidColorCatalogFacade.kt",
+        "android/app/src/main/java/com/mine/mio/di/AppModules.kt",
+    }
+)
+S8A_SETTINGS_PREFIX = "android/feature/settings/src/main/java/com/mine/mio/feature/settings/"
+S8A_COLOR_SOURCE_EXACT_ALLOW = frozenset(
+    {
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/ColorSource.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StyleSystemBootstrap.kt",
+        "android/client/color/src/main/java/com/mine/mio/core/color/AndroidColorSource.kt",
+        "android/app/src/main/java/com/mine/mio/MioApp.kt",
+    }
+)
+S8A_BOOTSTRAP_DEF = (
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StyleSystemBootstrap.kt"
+)
+S8A_BOOTSTRAP_INIT_ALLOW = frozenset(
+    {
+        S8A_BOOTSTRAP_DEF,
+        "android/app/src/main/java/com/mine/mio/MioApp.kt",
+    }
+)
+S8A_BOOTSTRAP_COLOR_SOURCE_ALLOW = frozenset(
+    {
+        S8A_BOOTSTRAP_DEF,
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/Theme.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/ProvideMioStyleHost.kt",
+    }
+)
+S8A_BOOTSTRAP_ANY_EXACT_ALLOW = S8A_BOOTSTRAP_INIT_ALLOW | S8A_BOOTSTRAP_COLOR_SOURCE_ALLOW
+S8A_CATALOG_RE = re.compile(r"\b(?:ColorCatalogFacade|LocalColorCatalogFacade)\b")
+S8A_COLOR_SOURCE_RE = re.compile(r"\bColorSource\b")
+S8A_BOOTSTRAP_RE = re.compile(r"\bStyleSystemBootstrap\b")
+S8A_BOOTSTRAP_ALIAS_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*StyleSystemBootstrap\s+as\s+("
+    + _ALIAS_IDENT_PAT
+    + r")(?![A-Za-z0-9_])",
+    re.MULTILINE,
+)
+S8A_BOOTSTRAP_STATIC_IMPORT_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*StyleSystemBootstrap\s*\.\s*(\*|[A-Za-z_][A-Za-z0-9_]*)",
+    re.MULTILINE,
+)
+S8_MATERIAL_THEME_ALIAS_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*MaterialTheme\s+as\s+("
+    + _ALIAS_IDENT_PAT
+    + r")(?![A-Za-z0-9_])",
+    re.MULTILINE,
+)
+S8_MATERIAL_THEME_STATIC_CS_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*MaterialTheme\s*\.\s*(?:\*|colorScheme)(?![A-Za-z0-9_])",
+    re.MULTILINE,
 )
 
 
@@ -911,19 +994,10 @@ def _find_interface_composable_default_bodies(clean: str, rel: str) -> list[str]
 
 
 def scan_s5_style_core(src: str, rel: str) -> list[str]:
-    """Enforce S5 style core purity inside `theme/style/` (excluding `packs/`) and `theme/*.kt`."""
+    """Enforce S5 style core purity inside `:client:designsystem` `theme/style/` and `theme/*.kt` (strict 0 allowlist)."""
     src = normalize_newlines(src)
     clean = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(src))
     no_comments = strip_kotlin_comments_only(src)
-    rel_norm = rel.replace("\\", "/")
-    is_registry = (
-        rel_norm == S5_REGISTRY_SUFFIX
-        or (rel_norm.endswith("/" + S5_REGISTRY_SUFFIX) and rel_norm.count("/theme/style/") == 1)
-    )
-    is_kit = (
-        rel_norm == S5_KIT_SUFFIX
-        or (rel_norm.endswith("/" + S5_KIT_SUFFIX) and rel_norm.count("/theme/style/") == 1)
-    )
     errors: list[str] = []
 
     for m in S5_PSEUDO_ENUM_RE.finditer(clean):
@@ -936,28 +1010,24 @@ def scan_s5_style_core(src: str, rel: str) -> list[str]:
         errors.append(
             f"[S5 style-core-leak] {rel}:{lineno} ({' '.join(m.group(0).split())} — forbidden concrete palette or debug pack ref in style core)"
         )
-    if not is_registry:
-        for m in S5_BUILTIN_PACK_REF_RE.finditer(clean):
-            lineno = clean.count("\n", 0, m.start()) + 1
-            errors.append(
-                f"[S5 style-core-leak] {rel}:{lineno} ({' '.join(m.group(0).split())} — only StylePackRegistry.kt may reference built-in packs)"
-            )
+    for m in S5_L1_L2B_LEAK_RE.finditer(clean):
+        lineno = clean.count("\n", 0, m.start()) + 1
+        errors.append(
+            f"[S5 style-core-leak] {rel}:{lineno} ({' '.join(m.group(0).split())} — L2A designsystem core must remain blind to L1 color / L2B stylepacks implementations)"
+        )
+    for m in S5_BUILTIN_PACK_REF_RE.finditer(clean):
+        lineno = clean.count("\n", 0, m.start()) + 1
+        errors.append(
+            f"[S5 style-core-leak] {rel}:{lineno} ({' '.join(m.group(0).split())} — built-in packs live exclusively in :client:stylepacks, forbidden in L2A core)"
+        )
     for m in CONCRETE_PACK_PROP_RE.finditer(clean):
         tok = " ".join(m.group(0).split())
-        if is_registry:
-            continue
-        if is_kit and tok.startswith("StylePackRegistry"):
-            continue
         lineno = clean.count("\n", 0, m.start()) + 1
         errors.append(
             f"[S5 style-core-leak] {rel}:{lineno} ({tok} — concrete pack property forbidden in style core)"
         )
     for m in S5_CONCRETE_ID_CONST_RE.finditer(clean):
         tok = m.group(0)
-        if is_registry and tok in S5_REGISTRY_ALLOWED_IDS:
-            continue
-        if is_kit and tok in S5_KIT_ALLOWED_IDS:
-            continue
         lineno = clean.count("\n", 0, m.start()) + 1
         errors.append(
             f"[S5 style-core-leak] {rel}:{lineno} ({tok} — concrete style ID forbidden in style core)"
@@ -974,40 +1044,318 @@ def scan_s5_style_core(src: str, rel: str) -> list[str]:
 
 
 def scan_s7_prod_source(src: str, rel: str) -> list[str]:
-    """Enforce S7: zero touchstone pack references in non-debug/non-test source sets."""
+    """Enforce S7: zero touchstone pack or debug IDE preview impl references in non-debug/non-test source sets."""
     no_comments = strip_kotlin_comments_only(normalize_newlines(src))
     return [
-        f"[S7 release-isolation] {rel}:{no_comments.count(chr(10), 0, m.start()) + 1} ({' '.join(m.group(0).split())} — debug touchstone pack must never appear in non-debug source sets)"
+        f"[S7 release-isolation] {rel}:{no_comments.count(chr(10), 0, m.start()) + 1} ({' '.join(m.group(0).split())} — debug touchstone pack / IDE preview impl must never appear in non-debug source sets)"
         for m in S7_PROD_FORBIDDEN_RE.finditer(no_comments)
     ]
 
 
+def _extract_object_body(clean: str, obj_name: str) -> str | None:
+    """Extract the unique `{ ... }` body of a named Kotlin `object` declaration."""
+    matches = list(re.finditer(rf"\bobject\s+{re.escape(obj_name)}\b", clean))
+    if len(matches) != 1:
+        return None
+    j = matches[0].end()
+    n = len(clean)
+    while j < n:
+        ch = clean[j]
+        if ch == "{":
+            end = skip_balanced(clean, j, "{", "}")
+            return clean[j + 1 : end - 1] if end is not None else None
+        if ch == "(":
+            nxt = skip_balanced(clean, j, "(", ")")
+            if nxt is None:
+                return None
+            j = nxt
+            continue
+        if ch == "<":
+            nxt = skip_balanced(clean, j, "<", ">")
+            if nxt is None:
+                return None
+            j = nxt
+            continue
+        if ch in ";}":
+            return None
+        j += 1
+    return None
+
+
+_EXPR_NEXT_DECL_RE = re.compile(
+    r"[ \t]*(?:@|\}|(?:public|private|internal|protected|override|inline|suspend|open|final|abstract|operator|infix|tailrec|external|const|lateinit)\b|(?:fun|val|var|object|class|interface|companion|init)\b)"
+)
+
+
+def _extract_fun_body_span(scope: str, fun_name: str) -> str | None:
+    """Extract the unique body (block `{...}` or expression `= ...`) of a named top-level function within `scope`."""
+    # Find matches at brace depth 0 within `scope` to avoid matching nested local functions.
+    matches: list[re.Match[str]] = []
+    for m in re.finditer(rf"\bfun\s+{re.escape(fun_name)}\s*\(", scope):
+        prefix = scope[: m.start()]
+        if prefix.count("{") - prefix.count("}") == 0:
+            matches.append(m)
+    if len(matches) != 1:
+        return None
+    m = matches[0]
+    paren_end = skip_balanced(scope, m.end() - 1, "(", ")")
+    if paren_end is None:
+        return None
+    k = _skip_ws(scope, paren_end)
+    if k < len(scope) and scope[k] == ":":
+        k = _skip_kotlin_type(scope, k + 1)
+        k = _skip_ws(scope, k)
+    if k >= len(scope):
+        return None
+    if scope[k] == "{":
+        body_end = skip_balanced(scope, k, "{", "}")
+        return scope[k : body_end].strip() if body_end is not None else None
+    if scope[k] == "=":
+        p = k + 1
+        n = len(scope)
+        paren_d = brace_d = bracket_d = 0
+        while p < n:
+            ch = scope[p]
+            if ch == "(":
+                paren_d += 1
+            elif ch == ")":
+                paren_d = max(0, paren_d - 1)
+            elif ch == "{":
+                brace_d += 1
+            elif ch == "}":
+                if brace_d == 0 and paren_d == 0 and bracket_d == 0:
+                    break
+                brace_d = max(0, brace_d - 1)
+            elif ch == "[":
+                bracket_d += 1
+            elif ch == "]":
+                bracket_d = max(0, bracket_d - 1)
+            elif ch == "\n" and paren_d == 0 and brace_d == 0 and bracket_d == 0:
+                if _EXPR_NEXT_DECL_RE.match(scope, p + 1):
+                    break
+            p += 1
+        return scope[k:p].strip()
+    return None
+
+
 def verify_s7_release_stub(stub_path: Path, rel: str) -> list[str]:
-    """Verify the Release no-op `DebugStylePackRegistry.kt` stub exists and registers nothing."""
+    """Verify the `:client:stylepacks` Release no-op `ReleaseDevStylePackController.kt` stub exists, registers nothing, and exports only the no-op singleton."""
     if not stub_path.is_file():
         return [f"[S7 release-isolation] missing required Release stub `{rel}`"]
     clean = unwrap_simple_backtick_idents(
         dg.strip_kotlin_comments_and_strings(normalize_newlines(stub_path.read_text(encoding="utf-8")))
     )
     errors: list[str] = []
-    if not S7_RELEASE_AVAILABLE_FALSE_RE.search(clean):
-        errors.append(f"[S7 release-isolation] `{rel}` must declare `const val isAvailable: Boolean = false`")
+    if S7_RELEASE_AVAILABLE_TRUE_RE.search(clean):
+        errors.append(f"[S7 release-isolation] `{rel}` must never declare `isAvailable = true`")
+    obj_body = _extract_object_body(clean, "ReleaseDevStylePackController")
+    if obj_body is None:
+        errors.append(
+            f"[S7 release-isolation] `{rel}` must declare a unique `object ReleaseDevStylePackController`"
+        )
+    else:
+        if not S7_RELEASE_AVAILABLE_FALSE_RE.search(obj_body):
+            errors.append(
+                f"[S7 release-isolation] `{rel}` `ReleaseDevStylePackController` must declare `override val isAvailable: Boolean = false`"
+            )
+        set_body = _extract_fun_body_span(obj_body, "setEnabled")
+        if set_body is None or not S7_RELEASE_NOOP_BODY_RE.match(set_body):
+            errors.append(
+                f"[S7 release-isolation] `{rel}` `ReleaseDevStylePackController.setEnabled` must be a strict no-op (`= Unit` or `{{}}`)"
+            )
+    factory_body = _extract_fun_body_span(clean, "createDevStylePackController")
+    if factory_body is None or not S7_RELEASE_FACTORY_BODY_RE.match(factory_body):
+        errors.append(
+            f"[S7 release-isolation] `{rel}` `createDevStylePackController()` must unconditionally return `ReleaseDevStylePackController`"
+        )
     for pat, label in S7_RELEASE_FORBIDDEN_PATTERNS:
         if pat.search(clean):
             errors.append(f"[S7 release-isolation] `{rel}` must never invoke `{label}`")
     return errors
 
 
+def verify_s7_debug_preview_fixture(fixture_path: Path, rel: str) -> list[str]:
+    """Verify `:client:designsystem` Debug `IdePreviewStyleFixture.kt` guards both entrypoints as the leading statement with `check(inspectionMode)`."""
+    if not fixture_path.is_file():
+        return [f"[S7 release-isolation] missing required Debug IDE preview fixture `{rel}`"]
+    clean = unwrap_simple_backtick_idents(
+        dg.strip_kotlin_comments_and_strings(normalize_newlines(fixture_path.read_text(encoding="utf-8")))
+    )
+    obj_body = _extract_object_body(clean, "IdePreviewStyleFixture")
+    if obj_body is None:
+        return [
+            f"[S7 release-isolation] `{rel}` must declare a unique `object IdePreviewStyleFixture`"
+        ]
+    errors: list[str] = []
+    for fn_name in ("resolveBaseColorInput", "previewStylePack"):
+        body = _extract_fun_body_span(obj_body, fn_name)
+        if body is None or not S7_DEBUG_PREVIEW_LEADING_GUARD_RE.match(body):
+            errors.append(
+                f"[S7 release-isolation] `{rel}` `IdePreviewStyleFixture.{fn_name}` must start immediately with `check(inspectionMode)`"
+            )
+    return errors
+
+
+def verify_s7_release_preview_stub(stub_path: Path, rel: str) -> list[str]:
+    """Verify `:client:designsystem` Release `IdePreviewStyleFixture.kt` stub unconditionally throws as its leading statement and holds zero palette/pack code."""
+    if not stub_path.is_file():
+        return [f"[S7 release-isolation] missing required Release IDE preview stub `{rel}`"]
+    clean = unwrap_simple_backtick_idents(
+        dg.strip_kotlin_comments_and_strings(normalize_newlines(stub_path.read_text(encoding="utf-8")))
+    )
+    errors: list[str] = []
+    obj_body = _extract_object_body(clean, "IdePreviewStyleFixture")
+    if obj_body is None:
+        errors.append(
+            f"[S7 release-isolation] `{rel}` must declare a unique `object IdePreviewStyleFixture`"
+        )
+    else:
+        for fn_name in ("resolveBaseColorInput", "previewStylePack"):
+            body = _extract_fun_body_span(obj_body, fn_name)
+            if body is None or not S7_RELEASE_PREVIEW_LEADING_THROW_RE.match(body):
+                errors.append(
+                    f"[S7 release-isolation] `{rel}` `IdePreviewStyleFixture.{fn_name}` must unconditionally `throw IllegalStateException(...)` as its leading statement"
+                )
+    for pat, label in S7_RELEASE_PREVIEW_FORBIDDEN_PATTERNS:
+        if pat.search(clean):
+            errors.append(f"[S7 release-isolation] `{rel}` must never contain `{label}`")
+    return errors
+
+
 def scan_s7b_shared_test(src: str, rel: str) -> list[str]:
-    """Enforce S7b: non-debug test sourceSets (`src/test/`, `src/testRelease/`, `src/androidTest/`, `src/androidTestRelease/`) must never reference debug-only touchstone symbols.
+    """Enforce S7b: non-debug test sourceSets (`src/test/`, `src/testRelease/`, `src/androidTest/`, `src/androidTestRelease/`) must never reference debug-only touchstone or IDE preview impl symbols.
 
     Strips comments and string literals so runtime absence assertions like
-    `Class.forName("...DevBrutalistPackKt")` in `testRelease` remain allowed while
-    any compile-time symbol/import reference (`DevBrutalist*`, `DevEink*`, `packs.debug.Dev*`)
-    is rejected.
+    `Class.forName("...DevBrutalistPackKt")` or `Class.forName("...DebugIdePreviewFixtureImpl")`
+    in `testRelease` remain allowed while any compile-time symbol/import reference is rejected.
     """
     clean = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(normalize_newlines(src)))
     return [
-        f"[S7b shared-test-isolation] {rel}:{clean.count(chr(10), 0, m.start()) + 1} ({' '.join(m.group(0).split())} — move debug touchstone tests into src/testDebug/)"
+        f"[S7b shared-test-isolation] {rel}:{clean.count(chr(10), 0, m.start()) + 1} ({' '.join(m.group(0).split())} — move debug touchstone / IDE preview impl tests into src/testDebug/)"
         for m in S7B_SHARED_TEST_FORBIDDEN_RE.finditer(clean)
     ]
+
+
+def scan_s8a_color_facade_and_bootstrap(src: str, rel: str) -> list[str]:
+    """Enforce S8a: strict production allowlists for ColorCatalogFacade, ColorSource, StyleSystemBootstrap, and production-wide 0-tolerance for resetForTest."""
+    rel_norm = rel.replace("\\", "/")
+    clean = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(normalize_newlines(src)))
+    errors: list[str] = []
+
+    if rel_norm not in S8A_RESET_FOR_TEST_DEF_ALLOW:
+        for m in S8A_RESET_FOR_TEST_RE.finditer(clean):
+            lineno = clean.count("\n", 0, m.start()) + 1
+            errors.append(
+                f"[S8a reset-for-test-in-prod] {rel}:{lineno} (resetForTest is test-only and strictly forbidden in production code)"
+            )
+
+    if rel_norm not in S8A_COLOR_CATALOG_EXACT_ALLOW and not rel_norm.startswith(S8A_SETTINGS_PREFIX):
+        for m in S8A_CATALOG_RE.finditer(clean):
+            lineno = clean.count("\n", 0, m.start()) + 1
+            errors.append(
+                f"[S8a color-catalog-leak] {rel}:{lineno} ({m.group(0)} — ColorCatalogFacade is restricted to :feature:settings and :app DI)"
+            )
+
+    if rel_norm not in S8A_COLOR_SOURCE_EXACT_ALLOW:
+        for m in S8A_COLOR_SOURCE_RE.finditer(clean):
+            lineno = clean.count("\n", 0, m.start()) + 1
+            errors.append(
+                f"[S8a color-source-leak] {rel}:{lineno} ({m.group(0)} — ColorSource is restricted to L1/L2A contract and :app bootstrap)"
+            )
+
+    if rel_norm != S8A_BOOTSTRAP_DEF:
+        aliases = {m.group(1) for m in S8A_BOOTSTRAP_ALIAS_RE.finditer(clean)}
+        recv_parts = [r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))StyleSystemBootstrap"]
+        for alias in sorted(aliases):
+            recv_parts.append(r"(?<![A-Za-z0-9_.`])" + re.escape(alias))
+        recv_pat = "(?:" + "|".join(recv_parts) + ")"
+
+        in_any_allow = rel_norm in S8A_BOOTSTRAP_ANY_EXACT_ALLOW or rel_norm.startswith(S8A_SETTINGS_PREFIX)
+        if not in_any_allow:
+            for m in S8A_BOOTSTRAP_RE.finditer(clean):
+                lineno = clean.count("\n", 0, m.start()) + 1
+                errors.append(
+                    f"[S8a bootstrap-leak] {rel}:{lineno} (StyleSystemBootstrap — forbidden outside :app/Theme/ProvideMioStyleHost/:feature:settings)"
+                )
+        else:
+            for m in S8A_BOOTSTRAP_STATIC_IMPORT_RE.finditer(clean):
+                sym = m.group(1)
+                lineno = _import_lineno(clean, m)
+                if sym in ("*", "resetForTest"):
+                    errors.append(
+                        f"[S8a bootstrap-reset-in-prod] {rel}:{lineno} (StyleSystemBootstrap.{sym} static/wildcard import forbidden in production)"
+                    )
+                elif sym == "initialize" and rel_norm not in S8A_BOOTSTRAP_INIT_ALLOW:
+                    errors.append(
+                        f"[S8a bootstrap-init-leak] {rel}:{lineno} (StyleSystemBootstrap.initialize restricted to MioApp.kt)"
+                    )
+                elif sym == "colorSource" and rel_norm not in S8A_BOOTSTRAP_COLOR_SOURCE_ALLOW:
+                    errors.append(
+                        f"[S8a bootstrap-color-source-leak] {rel}:{lineno} (StyleSystemBootstrap.colorSource restricted to Theme.kt / ProvideMioStyleHost.kt)"
+                    )
+                elif sym == "colorCatalog" and not rel_norm.startswith(S8A_SETTINGS_PREFIX):
+                    errors.append(
+                        f"[S8a bootstrap-color-catalog-leak] {rel}:{lineno} (StyleSystemBootstrap.colorCatalog restricted to :feature:settings)"
+                    )
+                elif sym == "devController" and not rel_norm.startswith(S8A_SETTINGS_PREFIX):
+                    errors.append(
+                        f"[S8a bootstrap-dev-controller-leak] {rel}:{lineno} (StyleSystemBootstrap.devController restricted to :feature:settings)"
+                    )
+
+            member_re = re.compile(
+                recv_pat + r"\s*(?:\.|::)\s*(resetForTest|initialize|colorSource|colorCatalog|devController)\b"
+            )
+            for m in member_re.finditer(clean):
+                member = m.group(1)
+                lineno = clean.count("\n", 0, m.start()) + 1
+                if member == "resetForTest":
+                    errors.append(
+                        f"[S8a bootstrap-reset-in-prod] {rel}:{lineno} (StyleSystemBootstrap.{member} is test-only and strictly forbidden in production)"
+                    )
+                elif member == "initialize" and rel_norm not in S8A_BOOTSTRAP_INIT_ALLOW:
+                    errors.append(
+                        f"[S8a bootstrap-init-leak] {rel}:{lineno} (StyleSystemBootstrap.initialize is strictly restricted to MioApp.kt)"
+                    )
+                elif member == "colorSource" and rel_norm not in S8A_BOOTSTRAP_COLOR_SOURCE_ALLOW:
+                    errors.append(
+                        f"[S8a bootstrap-color-source-leak] {rel}:{lineno} (StyleSystemBootstrap.colorSource is strictly restricted to Theme.kt / ProvideMioStyleHost.kt)"
+                    )
+                elif member == "colorCatalog" and not rel_norm.startswith(S8A_SETTINGS_PREFIX):
+                    errors.append(
+                        f"[S8a bootstrap-color-catalog-leak] {rel}:{lineno} (StyleSystemBootstrap.colorCatalog is strictly restricted to :feature:settings)"
+                    )
+                elif member == "devController" and not rel_norm.startswith(S8A_SETTINGS_PREFIX):
+                    errors.append(
+                        f"[S8a bootstrap-dev-controller-leak] {rel}:{lineno} (StyleSystemBootstrap.devController is strictly restricted to :feature:settings)"
+                    )
+
+    return errors
+
+
+def find_static_material_theme_color_scheme_imports(src: str) -> list[int]:
+    """Return 1-based line numbers of forbidden static `MaterialTheme.colorScheme` / `MaterialTheme.*` imports (strict 0 tolerance)."""
+    clean_unwrapped = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(normalize_newlines(src)))
+    return [_import_lineno(clean_unwrapped, m) for m in S8_MATERIAL_THEME_STATIC_CS_RE.finditer(clean_unwrapped)]
+
+
+def find_material_theme_color_scheme_lines(src: str) -> list[int]:
+    """Find all non-@Preview production line numbers referencing `MaterialTheme.colorScheme` (incl. aliases, FQ, multiline, backticks, semicolon-separated statements)."""
+    clean_unwrapped = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(normalize_newlines(src)))
+    clean_lines = clean_unwrapped.splitlines()
+    preview_lines = compute_preview_lines(clean_lines)
+    import_stmt_spans = [(m.start(), m.end()) for m in S8_IMPORT_OR_PKG_STMT_RE.finditer(clean_unwrapped)]
+
+    aliases = {m.group(1) for m in S8_MATERIAL_THEME_ALIAS_RE.finditer(clean_unwrapped)}
+    recv_parts = [r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))MaterialTheme"]
+    for alias in sorted(aliases):
+        recv_parts.append(r"(?<![A-Za-z0-9_.`])" + re.escape(alias))
+    cs_re = re.compile("(?:" + "|".join(recv_parts) + r")\s*\.\s*colorScheme\b")
+
+    hits: list[int] = []
+    for m in cs_re.finditer(clean_unwrapped):
+        if any(s <= m.start() < e for s, e in import_stmt_spans):
+            continue
+        lineno = clean_unwrapped.count("\n", 0, m.start()) + 1
+        if (lineno - 1) not in preview_lines:
+            hits.append(lineno)
+    return hits

@@ -127,7 +127,7 @@ tasks.register("lineGate") {
         // ops.md §4.1 名册：renderengine vendored（保留上游原包名）
         "client/renderengine/src/main/java/org/intellij/markdown/",
         // ops.md §4.1 名册：MCU 色彩移植树（整树 43 文件，与上游 1:1 对应，不拆）
-        "client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
+        "client/color/src/main/java/com/mine/mio/core/designsystem/theme/color/",
     )
     val testSourceDirRegex = Regex("""(^|/)src/(test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/""")
     val rustTestDirRegex = Regex("""(^|/)tests/""")
@@ -314,9 +314,99 @@ tasks.register("agentBoundaryGate") {
         }
         apis.forEach { visitApi(it) }
 
-        // 2) L3A :client:* 仅允许依赖 :api:model、:api:contract 及同层 :client:*
+        // 2) L3A :client:* 仅允许依赖 :api:model、:api:contract 及同层 :client:*，
+        //    且锁死三层无环色彩/风格包插件 DAG（精确白名单 + 内置 T-G01 正反例自检）：
+        //    - :client:designsystem 仅允许 {:api:model, :client:datastore}（零依 color/stylepacks）；
+        //    - :client:color 与 :client:stylepacks 互不可见且仅允许 {:api:model, :client:designsystem}；
+        //    - 其余 :client:* 与全部 :feature:* 生产配置（含 debugImplementation 等所有非测试配置）严禁依赖 color/stylepacks；
+        //    - 仅 :app 允许且必须装配三者。
         val clients = subprojects.filter { it.path.startsWith(":client:") }
         check(clients.isNotEmpty()) { "未发现任何 :client:* 模块" }
+        val isolatedStyleModules = setOf(":client:color", ":client:stylepacks")
+
+        fun validateStyleTierDag(moduleProdDeps: Map<String, Set<String>>): List<String> {
+            val violations = mutableListOf<String>()
+            val requiredStyleTierModules = setOf(":client:color", ":client:designsystem", ":client:stylepacks")
+            val missing = requiredStyleTierModules - moduleProdDeps.keys
+            if (missing.isNotEmpty()) {
+                violations += "三层色彩/风格包架构核心模块缺失：$missing"
+                return violations
+            }
+            val designSystemAllowed = setOf(":api:model", ":client:datastore")
+            val pluginTierAllowed = setOf(":api:model", ":client:designsystem")
+            for ((mod, declared) in moduleProdDeps) {
+                when {
+                    mod == ":client:designsystem" -> {
+                        val illegal = declared - designSystemAllowed
+                        if (illegal.isNotEmpty()) {
+                            violations += "L2A 契约核心 :client:designsystem 越权依赖 $illegal（仅允许 $designSystemAllowed）"
+                        }
+                    }
+                    mod == ":client:color" -> {
+                        val illegal = declared - pluginTierAllowed
+                        if (illegal.isNotEmpty()) {
+                            violations += "L1 独立色彩引擎 :client:color 越权依赖 $illegal（仅允许 $pluginTierAllowed）"
+                        }
+                    }
+                    mod == ":client:stylepacks" -> {
+                        val illegal = declared - pluginTierAllowed
+                        if (illegal.isNotEmpty()) {
+                            violations += "L2B 风格包插件 :client:stylepacks 越权依赖 $illegal（仅允许 $pluginTierAllowed）"
+                        }
+                    }
+                    mod.startsWith(":client:") -> {
+                        val forbidden = declared.intersect(isolatedStyleModules)
+                        if (forbidden.isNotEmpty()) {
+                            violations += "消费端共享模块 $mod 生产配置严禁绕过 :client:designsystem 直依 $forbidden"
+                        }
+                    }
+                    mod.startsWith(":feature:") -> {
+                        val forbidden = declared.intersect(isolatedStyleModules)
+                        if (forbidden.isNotEmpty()) {
+                            violations += "功能页面 $mod 生产配置严禁直依 $forbidden"
+                        }
+                    }
+                }
+            }
+            val appDeps = moduleProdDeps[":app"].orEmpty()
+            val missingAppWiring = requiredStyleTierModules - appDeps
+            if (missingAppWiring.isNotEmpty()) {
+                violations += "唯一装配宿主 :app 缺失三层色彩/风格包模块装配依赖：$missingAppWiring"
+            }
+            return violations
+        }
+
+        fun verifyStyleTierDagSelfTests(validator: (Map<String, Set<String>>) -> List<String>) {
+            val validGraph = mapOf(
+                ":app" to setOf(":client:color", ":client:designsystem", ":client:stylepacks"),
+                ":client:designsystem" to setOf(":api:model", ":client:datastore"),
+                ":client:color" to setOf(":api:model", ":client:designsystem"),
+                ":client:stylepacks" to setOf(":api:model", ":client:designsystem"),
+                ":client:contentui" to setOf(":api:model", ":client:designsystem"),
+                ":feature:chat" to setOf(":api:model", ":client:designsystem"),
+            )
+            check(validator(validGraph).isEmpty()) {
+                "T-G01 自检失败：合法三层 DAG 应通过，实际报错=${validator(validGraph)}"
+            }
+            val negativeCases = listOf(
+                "feature_depends_on_color" to (validGraph + (":feature:chat" to setOf(":client:designsystem", ":client:color"))),
+                "feature_depends_on_stylepacks" to (validGraph + (":feature:chat" to setOf(":client:designsystem", ":client:stylepacks"))),
+                "designsystem_depends_on_color" to (validGraph + (":client:designsystem" to setOf(":api:model", ":client:datastore", ":client:color"))),
+                "designsystem_depends_on_stylepacks" to (validGraph + (":client:designsystem" to setOf(":api:model", ":client:datastore", ":client:stylepacks"))),
+                "color_depends_on_stylepacks" to (validGraph + (":client:color" to setOf(":api:model", ":client:designsystem", ":client:stylepacks"))),
+                "stylepacks_depends_on_color" to (validGraph + (":client:stylepacks" to setOf(":api:model", ":client:designsystem", ":client:color"))),
+                "sibling_client_depends_on_color" to (validGraph + (":client:contentui" to setOf(":client:designsystem", ":client:color"))),
+                "app_missing_wiring" to (validGraph + (":app" to setOf(":client:designsystem"))),
+            )
+            for ((label, mutated) in negativeCases) {
+                check(validator(mutated).isNotEmpty()) {
+                    "T-G01 自检失败：负向变异 `$label` 未被 validateStyleTierDag 拦截"
+                }
+            }
+        }
+
+        verifyStyleTierDagSelfTests(::validateStyleTierDag)
+
         for (client in clients) {
             val declared = client.declaredProdProjectDeps()
             val illegal = declared.filterNot { dep ->
@@ -325,6 +415,11 @@ tasks.register("agentBoundaryGate") {
             check(illegal.isEmpty()) {
                 "共享客户端层 ${client.path} 越权依赖：$illegal（严禁依赖 :api:remote/:api:protocol/:platform:*/:feature:*/:app）"
             }
+        }
+        val actualProdDeps = subprojects.associate { it.path to it.declaredProdProjectDeps() }
+        val styleDagViolations = validateStyleTierDag(actualProdDeps)
+        check(styleDagViolations.isEmpty()) {
+            "三层色彩/风格包 DAG 违规：\n" + styleDagViolations.joinToString("\n")
         }
 
         // 3) L3B :platform:* 严格 5 模块 + 3 层无环 DAG 白名单，严禁触碰 :client:* / :feature:* / :api:remote / :api:protocol / :app
@@ -365,11 +460,11 @@ tasks.register("agentBoundaryGate") {
             val illegal = declared.filterNot { dep ->
                 dep == ":api:model" ||
                     dep == ":api:contract" ||
-                    dep.startsWith(":client:") ||
+                    (dep.startsWith(":client:") && dep !in isolatedStyleModules) ||
                     dep in allowedPlatforms
             }
             check(illegal.isEmpty()) {
-                "功能页面 ${feature.path} 越权依赖：$illegal（严禁 feature 互依、直连 :api:remote/:api:protocol/:app 或白名单外 :platform:*）"
+                "功能页面 ${feature.path} 越权依赖：$illegal（严禁 feature 互依、直连 :api:remote/:api:protocol/:app、生产配置直连 :client:color/:client:stylepacks 或白名单外 :platform:*）"
             }
         }
 
@@ -473,5 +568,6 @@ gradle.projectsEvaluated {
         dependsOn(lintTasks)
         dependsOn(testTasks)
         dependsOn(":client:designsystem:testReleaseUnitTest")
+        dependsOn(":client:stylepacks:testReleaseUnitTest")
     }
 }

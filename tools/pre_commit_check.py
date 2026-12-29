@@ -45,14 +45,28 @@ PROD_RS_WARN_THRESHOLD = 680   # 85% of 800
 PROD_UI_WARN_THRESHOLD = 510   # 85% of 600
 LINE_EXEMPT_PREFIXES = (
     "android/client/renderengine/src/main/java/org/intellij/markdown/",
-    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/color/",
+    "android/client/color/src/main/java/com/mine/mio/core/designsystem/theme/color/",
     "desktop/src/api/generated/",
 )
+ANDROID_COLOR_RATCHET_REL = "tools/android_color_scheme_ratchet.json"
 
 
 def staged_files(root: Path = ROOT) -> list[str]:
     proc = subprocess.run(
         ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        check=True,
+    )
+    return [line.strip().replace("\\", "/") for line in proc.stdout.splitlines() if line.strip()]
+
+
+def staged_files_including_deleted(root: Path = ROOT) -> list[str]:
+    """Return all staged paths including deletions (`D`) and rename sources (`--no-renames`), so `git rm`/`git mv` of ratchet/stubs still triggers gates."""
+    proc = subprocess.run(
+        ["git", "diff", "--cached", "--no-renames", "--name-only", "--diff-filter=ACMRD"],
         cwd=root,
         capture_output=True,
         text=True,
@@ -144,9 +158,19 @@ def needs_desktop_gates(files: list[str]) -> bool:
     return False
 
 
+def needs_gate_self_tests(files: list[str]) -> bool:
+    for raw in files:
+        rel = raw.replace("\\", "/")
+        if (rel.startswith("tools/") and rel.endswith(".py")) or rel == ANDROID_COLOR_RATCHET_REL:
+            return True
+    return False
+
+
 def needs_android_style_socket_gate(files: list[str]) -> bool:
     for raw in files:
         rel = raw.replace("\\", "/")
+        if rel == ANDROID_COLOR_RATCHET_REL:
+            return True
         if rel.startswith("tools/style_socket_") and rel.endswith(".py"):
             return True
         if rel.endswith(".kt") and rel.startswith(
@@ -170,7 +194,8 @@ def needs_android_popover_gate(files: list[str]) -> bool:
 
 def main() -> int:
     files = staged_files()
-    if not files:
+    all_files = staged_files_including_deleted()
+    if not all_files:
         return 0
 
     errors: list[str] = []
@@ -194,8 +219,8 @@ def main() -> int:
     if res.returncode != 0:
         return res.returncode
 
-    # If any gate/tool script changed, run positive & negative gate self-tests (~0.2s)
-    if any(f.startswith("tools/") and f.endswith(".py") for f in files):
+    # If any gate/tool script or ratchet baseline changed/deleted, run positive & negative gate self-tests (~0.2s)
+    if needs_gate_self_tests(all_files):
         res_tests = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "test_gates.py")],
             cwd=ROOT,
@@ -203,8 +228,8 @@ def main() -> int:
         if res_tests.returncode != 0:
             return res_tests.returncode
 
-    # If desktop/src/ or desktop gate scripts changed, run Desktop architecture gates (~0.3s)
-    if needs_desktop_gates(files):
+    # If desktop/src/ or desktop gate scripts changed/deleted, run Desktop architecture gates (~0.3s)
+    if needs_desktop_gates(all_files):
         res_desk = subprocess.run(
             ["node", str(ROOT / "desktop" / "scripts" / "check-gates.mjs")],
             cwd=ROOT / "desktop",
@@ -212,8 +237,8 @@ def main() -> int:
         if res_desk.returncode != 0:
             return res_desk.returncode
 
-    # If Android Kotlin code changed, run CPU-socket style gate (~0.3s)
-    if needs_android_style_socket_gate(files):
+    # If Android Kotlin code or ratchet baseline changed/deleted, run CPU-socket style gate (~0.3s)
+    if needs_android_style_socket_gate(all_files):
         res_sock = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "style_socket_gate.py")],
             cwd=ROOT,
@@ -221,8 +246,8 @@ def main() -> int:
         if res_sock.returncode != 0:
             return res_sock.returncode
 
-    # If Android Kotlin code or popover gate changed, run popover adoption gate (~0.2s)
-    if needs_android_popover_gate(files):
+    # If Android Kotlin code or popover gate changed/deleted, run popover adoption gate (~0.2s)
+    if needs_android_popover_gate(all_files):
         res_pop = subprocess.run(
             [sys.executable, str(ROOT / "tools" / "popover_gate.py")],
             cwd=ROOT,
@@ -237,7 +262,7 @@ def main() -> int:
         check=False,
     )
 
-    print(f"pre-commit ✓ 已放行（{len(files)} 个暂存文件全部通过物理卡口）")
+    print(f"pre-commit ✓ 已放行（{len(all_files)} 个暂存文件全部通过物理卡口）")
     return 0
 
 
