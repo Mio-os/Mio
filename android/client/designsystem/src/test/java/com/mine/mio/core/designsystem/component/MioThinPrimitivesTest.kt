@@ -560,7 +560,7 @@ class MioThinPrimitivesTest {
 
     @Test
     fun t15_appSnackbarBadgeAndDetailChipMeetWcagContrastAcrossAllBuiltInPacksLightAndDark() {
-        val observedContrasts = mutableListOf<Triple<String, Double, Double>>()
+        val observedContrasts = linkedMapOf<String, Pair<Double, Double>>()
         val overflowMsg = "这是一条非常长的提示消息，用于触发两行截断并显示右侧查看操作芯片，验证全部内置风格包在亮暗双模式下徽标与芯片的高对比可读性。"
         var renderPackIndex by mutableIntStateOf(0)
         var renderDark by mutableStateOf(false)
@@ -601,32 +601,31 @@ class MioThinPrimitivesTest {
                                 }
                                 val badgeCr = wcagContrast(fg, badgeFill.color)
                                 val hostCr = wcagContrast(fg, hostColor)
-                                observedContrasts += Triple(
-                                    "${pack.id}/${preset.id}/dark=$isDark/$type",
-                                    badgeCr,
-                                    hostCr,
-                                )
+                                observedContrasts["${pack.id}/${preset.id}/dark=$isDark/$type"] =
+                                    badgeCr to hostCr
                             }
                         }
                     }
                 }
             }
-            val activePack = builtIns[renderPackIndex]
-            ProvideMioStyleHost(
-                themeSettings = ThemeSettings(
-                    colorMode = if (renderDark) ColorMode.Dark else ColorMode.Light,
-                    themeId = PresetThemes.first().id,
-                ),
-                effectSettings = EffectSettings(styleKitId = activePack.id),
-                isDark = renderDark,
-            ) {
-                MioScaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
-                    Box(modifier = Modifier.padding(inner).width(240.dp)) {
-                        AppSnackbarContent(
-                            message = overflowMsg,
-                            type = renderType,
-                            onOpenDetail = {},
-                        )
+            Box {
+                val activePack = builtIns[renderPackIndex]
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(
+                        colorMode = if (renderDark) ColorMode.Dark else ColorMode.Light,
+                        themeId = PresetThemes.first().id,
+                    ),
+                    effectSettings = EffectSettings(styleKitId = activePack.id),
+                    isDark = renderDark,
+                ) {
+                    MioScaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
+                        Box(modifier = Modifier.padding(inner).width(240.dp)) {
+                            AppSnackbarContent(
+                                message = overflowMsg,
+                                type = renderType,
+                                onOpenDetail = {},
+                            )
+                        }
                     }
                 }
             }
@@ -634,7 +633,8 @@ class MioThinPrimitivesTest {
         compose.waitForIdle()
 
         assertEquals(builtIns.size * PresetThemes.size * 2 * AppSnackbarType.entries.size, observedContrasts.size)
-        for ((label, badgeCr, hostCr) in observedContrasts) {
+        for ((label, ratios) in observedContrasts) {
+            val (badgeCr, hostCr) = ratios
             assertTrue("Expected badge/chip WCAG contrast >= 4.5 for $label, got $badgeCr", badgeCr >= 4.5)
             assertTrue("Expected snackbar host WCAG contrast >= 4.5 for $label, got $hostCr", hostCr >= 4.5)
         }

@@ -53,7 +53,6 @@ import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.codeHighlightColors
-import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
 import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -99,9 +98,6 @@ import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
-import kotlin.math.max
-import kotlin.math.min
-import kotlin.math.pow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -276,7 +272,7 @@ class ChatStageTouchstoneEndToEndTest {
     }
 
     @Test
-    fun t14_a2uiSliderGuardsNonFiniteValuesAndTouchstoneSnackbarBadgeContrastMeetsWcag() {
+    fun t14_a2uiSliderGuardsNonFiniteValues() {
         val (nanMin, nanMax, nanVal) = sanitizeA2uiSliderRange(Float.NaN, Float.NaN, Float.NaN)
         assertTrue(nanMin.isFinite() && nanMax.isFinite() && nanMax > nanMin && nanVal in nanMin..nanMax)
         val (infMin, infMax, infVal) = sanitizeA2uiSliderRange(Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY)
@@ -301,28 +297,11 @@ class ChatStageTouchstoneEndToEndTest {
                 </a2ui-json>
             """.trimIndent(),
         )
-        val contrastChecks = mutableListOf<Pair<String, Double>>()
         try {
             compose.setContent {
                 Column(Modifier.fillMaxSize()) {
                     MioTheme(styleKit = DevBrutalistPack, darkTheme = false) {
                         A2uiCard(part = nonFiniteSliderPayload, partIndex = 0, ordinal = 0, host = host, hazeState = null)
-                    }
-                    for (pack in listOf(DevBrutalistPack, DevEinkPack)) {
-                        for (dark in listOf(false, true)) {
-                            MioTheme(styleKit = pack, darkTheme = dark) {
-                                val engine = LocalSurfaceEngine.current
-                                val ext = MaterialTheme.extendColors
-                                val badgeBg = (engine.surface(SurfaceSlot.DialogInset, null).fill as SurfaceFill.Solid).color
-                                val okHost = (engine.surface(SurfaceSlot.SnackbarSuccess, null).fill as SurfaceFill.Solid).color
-                                val errHost = (engine.surface(SurfaceSlot.SnackbarError, null).fill as SurfaceFill.Solid).color
-                                assertEquals(1f, badgeBg.alpha, 0.001f)
-                                contrastChecks += "${pack.id}/dark=$dark/ok_badge" to wcagContrast(ext.green9, badgeBg)
-                                contrastChecks += "${pack.id}/dark=$dark/ok_host" to wcagContrast(ext.green9, okHost)
-                                contrastChecks += "${pack.id}/dark=$dark/err_badge" to wcagContrast(ext.red8, badgeBg)
-                                contrastChecks += "${pack.id}/dark=$dark/err_host" to wcagContrast(ext.red8, errHost)
-                            }
-                        }
                     }
                 }
             }
@@ -330,10 +309,6 @@ class ChatStageTouchstoneEndToEndTest {
                 compose.onAllNodesWithText("极值滑块", useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("极值滑块", useUnmergedTree = true).assertIsDisplayed()
-            assertEquals(16, contrastChecks.size)
-            for ((label, ratio) in contrastChecks) {
-                assertTrue("Expected $label WCAG contrast >= 4.5, got $ratio", ratio >= 4.5)
-            }
         } finally {
             host.dispose()
         }
@@ -652,19 +627,6 @@ class ChatStageTouchstoneEndToEndTest {
             }
             is Outline.Generic -> false
         }
-
-    private fun wcagContrast(a: Color, b: Color): Double {
-        fun lum(c: Color): Double {
-            fun ch(v: Float): Double {
-                val s = v.coerceIn(0f, 1f).toDouble()
-                return if (s <= 0.04045) s / 12.92 else ((s + 0.055) / 1.055).pow(2.4)
-            }
-            return 0.2126 * ch(c.red) + 0.7152 * ch(c.green) + 0.0722 * ch(c.blue)
-        }
-        val la = lum(a)
-        val lb = lum(b)
-        return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
-    }
 
     private class SpyControlRenderer(private val delegate: MioControlRenderer) : DefaultControlRenderer() {
         var buttonCalls = 0

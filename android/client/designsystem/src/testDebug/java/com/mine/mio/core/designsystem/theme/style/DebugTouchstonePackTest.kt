@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
@@ -19,6 +20,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -44,12 +46,16 @@ import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioChip
 import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.component.MioScaffold
 import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.MioTonalButton
 import com.mine.mio.core.designsystem.component.SegmentTabRow
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.SnackbarBadgeSurfaceSlot
 import com.mine.mio.core.designsystem.component.TopLevelPage
+import com.mine.mio.core.designsystem.component.snackbarAccentColor
+import com.mine.mio.core.designsystem.component.snackbarSurface
 import com.mine.mio.core.designsystem.theme.CodeHighlightColors
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.LocalBodyFonts
@@ -559,6 +565,89 @@ class DebugTouchstonePackTest {
             )
             for ((name, color) in slots) {
                 assertContrastAtLeast("DevBrutalistPack dark=$isDark CodeHighlightColors.$name vs CodeBlock bg", color, codeBg, 4.5)
+            }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun t15_touchstonePacksAppSnackbarBadgeAndDetailChipMeetWcagContrastLightAndDark() {
+        val touchstones = listOf(DevBrutalistPack, DevEinkPack)
+        val overflowMsg = "这是一条非常长的提示消息，用于触发两行截断并显示右侧查看操作芯片，验证试金石风格包在亮暗双模式下徽标与芯片的高对比可读性。"
+        val sampled = linkedMapOf<String, Triple<Color, Color, Color>>()
+        var renderPackIndex by mutableIntStateOf(0)
+        var renderDark by mutableStateOf(false)
+        var renderType by mutableStateOf(AppSnackbarType.Success)
+
+        compose.setContent {
+            for (pack in touchstones) {
+                for (isDark in listOf(false, true)) {
+                    ProvideMioStyleHost(
+                        themeSettings = ThemeSettings(
+                            colorMode = if (isDark) ColorMode.Dark else ColorMode.Light,
+                            themeId = PresetThemes.first().id,
+                        ),
+                        effectSettings = EffectSettings(styleKitId = pack.id),
+                        isDark = isDark,
+                    ) {
+                        val engine = LocalSurfaceEngine.current
+                        val badgeFill = requireNotNull(
+                            engine.surface(SnackbarBadgeSurfaceSlot, null).fill as? SurfaceFill.Solid,
+                        ) { "Touchstone ${pack.id}/dark=$isDark SnackbarBadgeSurfaceSlot must use Solid fill" }
+                        assertEquals(1f, badgeFill.color.alpha, 0.001f)
+                        for (type in AppSnackbarType.entries) {
+                            val fg = snackbarAccentColor(type)
+                            val hostColor = when (val fill = snackbarSurface(type).fill) {
+                                is SurfaceFill.Solid -> fill.color
+                                is SurfaceFill.Grain -> fill.color
+                                else -> error("Unexpected touchstone snackbar host fill $fill for ${pack.id}")
+                            }
+                            sampled["${pack.id}/dark=$isDark/$type"] = Triple(fg, badgeFill.color, hostColor)
+                        }
+                    }
+                }
+            }
+            Box {
+                val activePack = touchstones[renderPackIndex]
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(
+                        colorMode = if (renderDark) ColorMode.Dark else ColorMode.Light,
+                        themeId = PresetThemes.first().id,
+                    ),
+                    effectSettings = EffectSettings(styleKitId = activePack.id),
+                    isDark = renderDark,
+                ) {
+                    MioScaffold(containerColor = MaterialTheme.colorScheme.background) { inner ->
+                        Box(modifier = Modifier.padding(inner).width(240.dp)) {
+                            AppSnackbarContent(
+                                message = overflowMsg,
+                                type = renderType,
+                                onOpenDetail = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals(touchstones.size * 2 * AppSnackbarType.entries.size, sampled.size)
+        for ((label, colors) in sampled) {
+            val (fg, badgeBg, hostBg) = colors
+            assertContrastAtLeast("$label badge/chip fg vs bg", fg, badgeBg, 4.5)
+            assertContrastAtLeast("$label host fg vs bg", fg, hostBg, 4.5)
+        }
+        for (i in touchstones.indices) {
+            for (dark in listOf(false, true)) {
+                for (type in AppSnackbarType.entries) {
+                    compose.runOnIdle {
+                        renderPackIndex = i
+                        renderDark = dark
+                        renderType = type
+                    }
+                    compose.waitForIdle()
+                    compose.onNodeWithText("查看").assertIsDisplayed()
+                }
             }
         }
     }
