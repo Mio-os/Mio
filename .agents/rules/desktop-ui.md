@@ -6,7 +6,7 @@ description: 编写、修改或审查 Mio Desktop / Web 客户端（desktop/，T
 # Mio Desktop / Web 端红线（`desktop/`）
 
 ## 模块依赖边界（`cd desktop; pnpm.cmd check` 强校验）
-- `src/designsystem/` 不得依赖业务、状态或宿主层。
+- `src/designsystem/` 不得依赖业务、状态或宿主层，且内部按 `color/`（L1）· `core/`（L2A，零静态色板兜底）· `packs/`（L2B）三层无环拆分并由 `src/bootstrapStyleSystem.ts` 唯一装配（Gate #28 强校验）。
 - `src/shared/` 不得反向依赖 `shell/` 或 `features/`。
 - `src/features/<A>` 禁止跨模块直接引用 `features/<B>`。
 - 后端请求统一走 `MioBackendClient`，禁止在组件里散落裸 `fetch`。
@@ -21,3 +21,4 @@ description: 编写、修改或审查 Mio Desktop / Web 客户端（desktop/，T
 - 保活页面（如 `SettingsPage`）须防 `activeWorkspaceId` / `activeNodeId` 过期闭包、防窗口事件与 SSE 叠加触发重复刷新风暴，并在切换工作区/节点时立刻清零旧上下文数据。
 - `desktop/vite.config.ts` 与 `desktop/vitest.config.ts` 的 `define` 宏与插件配置必须保持一致；生产裁剪真验必须经 `cd desktop; pnpm.cmd build` 实扫真实 `dist/**/*` 产物。
 - Tauri Sidecar 在切换远端节点或未用时及时回收，原子临时文件含 PID + 序号防并发冲突，多实例启动必须防将正常并行实例误判为崩溃循环而误清理数据。
+- **V8 热路径与保活 DOM 验证**：流式时间线、长列表与大 Markdown 切片渲染严禁在渲染循环内重复编译正则、触发无界深拷贝或同步强制回流；UI/E2E 操作必须过滤保活隐藏节点，所有用户可见文案遵循 [ux-copy-and-strings.md](ux-copy-and-strings.md)。

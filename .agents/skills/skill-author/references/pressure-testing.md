@@ -5,7 +5,7 @@
 ## 一、按对象类型选测试方式
 
 - **纪律与门禁类**（如 `skill-router`、`code-tdd`、`code-subagent`、`check-review-ask`、`check-verify`）：做**叠加压力场景测试**，验证 Agent 在想抄近路时依然死守 `<HARD-GATE>`。
-- **路由与分类类**（如 `skill-author`）：做**多类别分流测试**，同时抛入 L0 门禁、L1 全局红线、L2 端/测试地雷、L3 流程技能、L4 ADR 需求，验证它能精准定层、只读对应子指南、绝不把静态约束塞进多个 Skill。
+- **路由与分类类**（如 `skill-author`）：做**多类别分流测试**，同时抛入 L0 门禁、L1 根宪法、L2 模块地图、L3 端/测试红线、L4 流程技能、L5 ADR 需求，验证它能精准定层、只读对应子指南、绝不把静态约束塞进多个 Skill。
 - **方法与清单类**（如 `plan-recon`、`plan-spec`、`code-debug`、`check-anti-faking`）：做**真实场景应用测试**，验证 Agent 能否按清单真正挖出遗漏旁路、挂死死锁或新型反掺假盲区。
 
 ## 二、RED → GREEN → REFACTOR 压力测试步骤

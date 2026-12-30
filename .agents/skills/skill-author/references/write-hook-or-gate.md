@@ -15,7 +15,8 @@
 1. **格式与契约**：顶层为具名 hook 对象，支持 `enabled` 与事件数组（`PreToolUse`/`PostToolUse` 需用 `matcher` 正则匹配工具名，如 `"run_command"`、`"write_file|edit_file"`）。
 2. **stdin/stdout 严格 camelCase protojson**：
    - 钩子脚本从 `stdin` 读 JSON（`PreToolUse`/`PostToolUse` 载荷工具字段为 `toolCall.{id,name,args}`），向 `stdout` 输出合法 JSON（未知顶层字段会导致反序列化失败）；
-   - **`PreToolUse` 硬阻断**：进程退出码必须为 **`0`** 且 `stdout` 输出 `{"decision": "deny", "reason": "清晰中文阻断原因与合规做法"}`（注意：工作区级 hook 报错或超时会 fail-open，因此脚本本身必须健壮且快速）；
+   - **`PreToolUse` 硬阻断（Antigravity 宿主实测）**：进程退出码必须为 **`0`** 且 `stdout` 输出 `{"decision": "deny", "reason": "清晰中文阻断原因与合规做法"}`（注意：工作区级 hook 返回非零退出码（含其他 CLI 如 Gemini CLI 的 `Exit 2`）或超时都会在 Antigravity 下静默 **fail-open**，严禁混用协议；因此脚本本身必须健壮快速并在 Antigravity 内恒走 `exit 0 + {"decision":"deny"}`）；
+   - **完整性指纹审计**：对启用的 Hook 条目按 `name + command` 计算 SHA-256 指纹追踪篡改风险；
    - **`PreInvocation` 防刷屏**：每次模型调用都会触发（不止每轮用户输入），必须按 `invocationNum == 0` 或状态文件去重；
    - **同步性能红线**：钩子同步阻塞 Agent 循环，必须控制在毫秒级（轻脚本检查参数/路径即可，重型构建与全量单测一律留在 `tools/` 与 `pre_commit_check.py`）。
 3. **本机兼容与工作目录（CWD）**：Antigravity 执行 `hooks.json` 时，子进程工作目录固定为 **`.agents/`**（非仓库根目录）；Windows 下经 `cmd /c` 执行，调用仓根脚本必须写 `python ../tools/<script>.py`（误写 `python tools/...` 会因找不到脚本而静默 fail-open）。

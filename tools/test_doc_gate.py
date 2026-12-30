@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit tests for docGate (root rules/AGENTS.md, .agents/rules, .agents/skills, sync, dead links, H20)."""
+"""Unit tests for docGate 3.0 (AGENTS/CLAUDE/GEMINI/REVIEW, module READMEs, .agents/rules, skills, anchors, paths, H20)."""
 
 from __future__ import annotations
 
@@ -22,8 +22,8 @@ import hygiene_gate as hg
 
 class LeanDocGateAndH20Tests(unittest.TestCase):
     def _seed_minimal_repo(self, root: Path) -> None:
-        (root / "CLAUDE.md").write_text("# AGENTS\n", encoding="utf-8")
-        (root / "AGENTS.md").write_text("CLAUDE.md\n", encoding="utf-8")
+        (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+        (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
         for rel in ("docs/specs", "docs/adr", "docs/guides"):
             (root / rel).mkdir(parents=True, exist_ok=True)
         for name in ("contracts.json", "provider_catalog.json", "sqlite_columns_golden.json"):
@@ -33,11 +33,13 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
 
     def _seed_full_agents_repo(self, root: Path) -> None:
         self._seed_minimal_repo(root)
-        (root / "CLAUDE.md").write_text(
+        (root / "AGENTS.md").write_text(
             "# AGENTS\n\n"
             "总控遵循 [skill-router](.agents/skills/skill-router/SKILL.md)，涵盖 `plan-*` / `code-*` / `check-*`。\n",
             encoding="utf-8",
         )
+        (root / "GEMINI.md").write_text("@AGENTS.md\n", encoding="utf-8")
+        (root / "REVIEW.md").write_text("# Review Charter\n\n- P0/P1/P2/P3\n", encoding="utf-8")
         rules_dir = root / ".agents/rules"
         rules_dir.mkdir(parents=True, exist_ok=True)
         (rules_dir / "global-redlines.md").write_text(
@@ -192,7 +194,7 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
             self.assertTrue(any("rust-core.md" in e and "not-here.md" in e for e in errs8), f"got: {errs8}")
             rust_rule.write_text(orig_rust, encoding="utf-8")
 
-            # (9) global-redlines.md 31 lines & L2 rule 61 lines -> rejected
+            # (9) global-redlines.md 31 lines & L3 domain rule 61 lines -> rejected
             global_rule.write_text(
                 "---\ntrigger: always_on\ndescription: x\n---\n" + ("line\n" * 27),
                 encoding="utf-8",
@@ -282,87 +284,91 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
                 f"got: {errs_no_rules}",
             )
 
-    def test_t03_root_agents_md_three_states_drift_and_claude_byte_cap(self) -> None:
+    def test_t03_root_agents_bridges_review_and_byte_cap(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            self._seed_minimal_repo(root)
+            self._seed_full_agents_repo(root)
             agents_md = root / "AGENTS.md"
             claude_md = root / "CLAUDE.md"
+            gemini_md = root / "GEMINI.md"
+            review_md = root / "REVIEW.md"
 
-            # (1) Missing AGENTS.md -> rejected
-            agents_md.unlink()
-            errs_missing = cdc.run_doc_gate(root)
-            self.assertTrue(any("AGENTS.md" in e for e in errs_missing), f"got: {errs_missing}")
+            # (1) Missing CLAUDE.md, GEMINI.md, REVIEW.md -> ALL reported (zero early return!)
+            claude_md.unlink()
+            gemini_md.unlink()
+            review_md.unlink()
+            errs_all_missing = cdc.run_doc_gate(root)
+            self.assertTrue(any("CLAUDE.md" in e for e in errs_all_missing), f"got: {errs_all_missing}")
+            self.assertTrue(any("GEMINI.md" in e for e in errs_all_missing), f"got: {errs_all_missing}")
+            self.assertTrue(any("REVIEW.md" in e for e in errs_all_missing), f"got: {errs_all_missing}")
+            claude_md.write_text("@AGENTS.md\n", encoding="utf-8")
+            gemini_md.write_text("@AGENTS.md\n", encoding="utf-8")
+            review_md.write_text("# Review\n", encoding="utf-8")
+            self.assertEqual(cdc.run_doc_gate(root), [])
 
-            # (2) Regular file drifting from CLAUDE.md -> rejected
-            agents_md.write_text("# DIFFERENT CONTENT\n", encoding="utf-8")
+            # (2) Regular bridge drifting from AGENTS.md -> rejected
+            claude_md.write_text("# DIFFERENT CONTENT\n", encoding="utf-8")
+            gemini_md.write_text("# DIFFERENT GEMINI\n", encoding="utf-8")
             errs_drift = cdc.run_doc_gate(root)
-            self.assertTrue(any("AGENTS.md" in e for e in errs_drift), f"got: {errs_drift}")
+            self.assertTrue(any("CLAUDE.md" in e for e in errs_drift), f"got: {errs_drift}")
+            self.assertTrue(any("GEMINI.md" in e for e in errs_drift), f"got: {errs_drift}")
 
-            # (3) Single-line "CLAUDE.md" text pointer -> accepted
-            agents_md.write_text("CLAUDE.md\n", encoding="utf-8")
+            # (3) Single-line "@AGENTS.md" or "AGENTS.md" text pointer -> accepted
+            claude_md.write_text("AGENTS.md\n", encoding="utf-8")
+            gemini_md.write_text("@AGENTS.md\n", encoding="utf-8")
             self.assertEqual(cdc.run_doc_gate(root), [])
 
-            # (4) Byte-identical regular copy of CLAUDE.md -> accepted
-            agents_md.write_bytes(claude_md.read_bytes())
+            # (4) Byte-identical regular copy of AGENTS.md -> accepted
+            claude_md.write_bytes(agents_md.read_bytes())
+            gemini_md.write_bytes(agents_md.read_bytes())
             self.assertEqual(cdc.run_doc_gate(root), [])
 
-            # (5) Real symlink (if OS permits creating symlinks)
-            agents_md.unlink()
-            try:
-                os.symlink("CLAUDE.md", agents_md)
-            except OSError:
-                agents_md.write_text("CLAUDE.md\n", encoding="utf-8")
-            else:
-                self.assertEqual(cdc.run_doc_gate(root), [])
-                # Wrong-target existing symlink -> rejected
-                (root / "OTHER.md").write_text("# OTHER\n", encoding="utf-8")
-                agents_md.unlink()
-                os.symlink("OTHER.md", agents_md)
-                errs_wrong_link = cdc.run_doc_gate(root)
-                self.assertTrue(any("AGENTS.md" in e for e in errs_wrong_link), f"got: {errs_wrong_link}")
-                (root / "OTHER.md").unlink()
-                # Dangling symlink -> rejected
-                agents_md.unlink()
-                os.symlink("MISSING.md", agents_md)
-                errs_dangling = cdc.run_doc_gate(root)
-                self.assertTrue(any("AGENTS.md" in e for e in errs_dangling), f"got: {errs_dangling}")
-                agents_md.unlink()
-                agents_md.write_text("CLAUDE.md\n", encoding="utf-8")
+            # (5) REVIEW.md > 140 lines -> rejected
+            review_md.write_text("line\n" * 141, encoding="utf-8")
+            errs_rev = cdc.run_doc_gate(root)
+            self.assertTrue(any("REVIEW.md" in e and "140" in e for e in errs_rev), f"got: {errs_rev}")
+            review_md.write_text("# Review\n", encoding="utf-8")
 
-            # (6) CLAUDE.md > 24,000 UTF-8 bytes (even under 100 lines) -> rejected
-            claude_md.write_text("# CLAUDE\n" + ("中" * 8100) + "\n", encoding="utf-8")
+            # (6) AGENTS.md > 24,000 UTF-8 bytes (even under 100 lines) -> rejected
+            orig_agents = agents_md.read_text(encoding="utf-8")
+            agents_md.write_text("# AGENTS\n" + ("中" * 8100) + "\n", encoding="utf-8")
+            claude_md.write_text("@AGENTS.md\n", encoding="utf-8")
+            gemini_md.write_text("@AGENTS.md\n", encoding="utf-8")
             errs_bytes = cdc.run_doc_gate(root)
-            self.assertTrue(any("CLAUDE.md" in e and "24,000" in e for e in errs_bytes), f"got: {errs_bytes}")
+            self.assertTrue(any("AGENTS.md" in e and "24,000" in e for e in errs_bytes), f"got: {errs_bytes}")
+            agents_md.write_text(orig_agents, encoding="utf-8")
 
     def test_t03_symlink_branches_deterministic_without_elevation(self) -> None:
-        """OS 符号链接特权边界隔离单测：在非提权 Windows 下同样确定性覆盖 4 条软链路径。"""
+        """OS 符号链接特权边界隔离单测：确定性覆盖 CLAUDE.md/GEMINI.md 软链路径且绝不早退跳过 REVIEW.md。"""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            self._seed_minimal_repo(root)
-            agents_md = root / "AGENTS.md"
+            self._seed_full_agents_repo(root)
+            claude_md = root / "CLAUDE.md"
+            gemini_md = root / "GEMINI.md"
+            review_md = root / "REVIEW.md"
             (root / "OTHER.md").write_text("# OTHER\n", encoding="utf-8")
-            current_target = ["CLAUDE.md"]
+            targets = {claude_md: "AGENTS.md", gemini_md: "AGENTS.md"}
 
             real_is_symlink = Path.is_symlink
             real_resolve = Path.resolve
             real_readlink = os.readlink
 
             def fake_is_symlink(self_path: Path) -> bool:
-                if self_path == agents_md:
+                if self_path in targets:
                     return True
                 return real_is_symlink(self_path)
 
             def fake_readlink(path: object, *args: object, **kwargs: object) -> str:
-                if Path(os.fspath(path)) == agents_md:  # type: ignore[arg-type]
-                    return current_target[0]
+                p = Path(os.fspath(path))  # type: ignore[arg-type]
+                if p in targets:
+                    return targets[p]
                 return real_readlink(path, *args, **kwargs)  # type: ignore[arg-type]
 
             def fake_resolve(self_path: Path, strict: bool = False) -> Path:
-                if self_path == agents_md:
-                    target_path = root / current_target[0]
+                if self_path in targets:
+                    target_path = root / targets[self_path]
                     if strict and not target_path.exists():
-                        raise FileNotFoundError(current_target[0])
+                        raise FileNotFoundError(targets[self_path])
                     return real_resolve(target_path, strict=strict)
                 return real_resolve(self_path, strict=strict)
 
@@ -371,32 +377,54 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
                 mock.patch.object(os, "readlink", fake_readlink),
                 mock.patch.object(Path, "resolve", fake_resolve),
             ):
-                # (1) Valid symlink -> "CLAUDE.md" passes
-                current_target[0] = "CLAUDE.md"
+                # (1) Valid symlinks -> "AGENTS.md" pass
                 self.assertEqual(cdc.run_doc_gate(root), [])
 
-                # (2) Wrong target -> "OTHER.md" rejected
-                current_target[0] = "OTHER.md"
-                errs_other = cdc.run_doc_gate(root)
+                # (2) Even when CLAUDE.md is a valid symlink, missing REVIEW.md & wrong GEMINI.md are STILL caught (no early return!)
+                targets[gemini_md] = "OTHER.md"
+                review_md.unlink()
+                errs_no_early_ret = cdc.run_doc_gate(root)
                 self.assertTrue(
-                    any("AGENTS.md" in e and "OTHER.md" in e for e in errs_other),
-                    f"got: {errs_other}",
+                    any("GEMINI.md" in e and "OTHER.md" in e for e in errs_no_early_ret),
+                    f"got: {errs_no_early_ret}",
                 )
+                self.assertTrue(
+                    any("REVIEW.md" in e for e in errs_no_early_ret),
+                    f"got: {errs_no_early_ret}",
+                )
+                review_md.write_text("# Review\n", encoding="utf-8")
+                targets[gemini_md] = "AGENTS.md"
 
                 # (3) Dangling target -> "MISSING.md" rejected
-                current_target[0] = "MISSING.md"
+                targets[claude_md] = "MISSING.md"
                 errs_missing = cdc.run_doc_gate(root)
                 self.assertTrue(
-                    any("AGENTS.md" in e and "MISSING.md" in e for e in errs_missing),
+                    any("CLAUDE.md" in e and "MISSING.md" in e for e in errs_missing),
                     f"got: {errs_missing}",
                 )
 
-                # (4) Case-drifted target -> "claude.md" rejected even on Windows NTFS
-                current_target[0] = "claude.md"
+                # (4) Case-drifted target -> "agents.md" rejected even on Windows NTFS
+                targets[claude_md] = "agents.md"
                 errs_case = cdc.run_doc_gate(root)
                 self.assertTrue(
-                    any("AGENTS.md" in e and "claude.md" in e for e in errs_case),
+                    any("CLAUDE.md" in e and "agents.md" in e for e in errs_case),
                     f"got: {errs_case}",
+                )
+                targets[claude_md] = "AGENTS.md"
+
+            # (5) AGENTS.md itself as symlink -> rejected
+            agents_md = root / "AGENTS.md"
+
+            def fake_agents_symlink(self_path: Path) -> bool:
+                if self_path == agents_md:
+                    return True
+                return real_is_symlink(self_path)
+
+            with mock.patch.object(Path, "is_symlink", fake_agents_symlink):
+                errs_agents_sym = cdc.run_doc_gate(root)
+                self.assertTrue(
+                    any("AGENTS.md" in e and "禁止设为符号链接" in e for e in errs_agents_sym),
+                    f"got: {errs_agents_sym}",
                 )
 
     def test_t04_workspace_skills_naming_prefix_line_cap_and_references(self) -> None:
@@ -406,16 +434,21 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
             skills_dir = root / ".agents/skills"
 
             def _sync_indexes(skill_names: list[str]) -> None:
-                bullets = "\n".join(f"- `{n}`" for n in skill_names)
-                (root / "CLAUDE.md").write_text(
-                    "# AGENTS\n\n"
-                    "遵循 [skill-router](.agents/skills/skill-router/SKILL.md)\n"
-                    + bullets
-                    + "\n",
+                bullets = "\n".join(
+                    f"- [{n}](.agents/skills/{n}/SKILL.md)" for n in skill_names
+                )
+                router_bullets = "\n".join(
+                    f"- `{n}`" if n == "skill-router" else f"- [{n}](../{n}/SKILL.md)"
+                    for n in skill_names
+                )
+                (root / "AGENTS.md").write_text(
+                    "# AGENTS\n\n" + bullets + "\n",
                     encoding="utf-8",
                 )
                 (skills_dir / "skill-router/SKILL.md").write_text(
-                    "---\nname: skill-router\ndescription: router\n---\n\n" + bullets + "\n",
+                    "---\nname: skill-router\ndescription: router\n---\n\n"
+                    + router_bullets
+                    + "\n",
                     encoding="utf-8",
                 )
 
@@ -431,17 +464,17 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
             (bad_char / "SKILL.md").unlink()
             bad_char.rmdir()
 
-            # (2) Illegal prefix misc-foo -> rejected by _check_skill_frontmatter ALLOWED_SKILL_PREFIXES
-            bad_prefix = skills_dir / "misc-foo"
-            bad_prefix.mkdir()
-            (bad_prefix / "SKILL.md").write_text("---\nname: misc-foo\ndescription: x\n---\n# Bad\n", encoding="utf-8")
-            errs_prefix = cdc.run_doc_gate(root)
-            self.assertTrue(
-                any("misc-foo/SKILL.md" in e and "必须以" in e for e in errs_prefix),
-                f"got: {errs_prefix}",
-            )
-            (bad_prefix / "SKILL.md").unlink()
-            bad_prefix.rmdir()
+            # (2) Vertical kebab-case skill (e.g. contract-sync) -> allowed when indexed, stray README.md rejected
+            vertical = skills_dir / "contract-sync"
+            vertical.mkdir()
+            (vertical / "SKILL.md").write_text("---\nname: contract-sync\ndescription: sync\n---\n# Sync\n", encoding="utf-8")
+            _sync_indexes(["skill-router", "contract-sync"])
+            self.assertEqual(cdc.run_doc_gate(root), [])
+            (vertical / "README.md").write_text("# Stray\n", encoding="utf-8")
+            errs_stray = cdc.run_doc_gate(root)
+            self.assertTrue(any("README.md" in e and "禁止多余条目" in e for e in errs_stray), f"got: {errs_stray}")
+            (vertical / "README.md").unlink()
+            shutil.rmtree(vertical)
 
             # (3) name != dir -> rejected
             demo = skills_dir / "plan-demo"
@@ -486,9 +519,15 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
             self.assertTrue(any("references/sub.md" in e and "missing.md" in e for e in errs_ref_link), f"got: {errs_ref_link}")
             (refs_dir / "sub.md").unlink()
 
-            # (7) references/long.md 150 lines -> allowed
+            # (7) references/long.md 150 lines -> allowed; nested references/sub/ -> rejected
             (refs_dir / "long.md").write_text("# Long ref\n" + ("内容\n" * 149), encoding="utf-8")
             self.assertEqual(cdc.run_doc_gate(root), [])
+            nested_ref = refs_dir / "sub"
+            nested_ref.mkdir()
+            (nested_ref / "deep.md").write_text("# Deep\n", encoding="utf-8")
+            errs_nested_ref = cdc.run_doc_gate(root)
+            self.assertTrue(any("references/" in e and "禁止嵌套目录" in e for e in errs_nested_ref), f"got: {errs_nested_ref}")
+            shutil.rmtree(nested_ref)
 
             # (8) Empty .agents/skills/ directory -> Fail-Closed rejected
             for child in list(skills_dir.iterdir()):
@@ -508,8 +547,8 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
             demo.mkdir()
             (demo / "SKILL.md").write_text("---\nname: plan-demo\ndescription: demo\n---\n# Demo\n", encoding="utf-8")
 
-            # (1) Missing in skill-router (present in CLAUDE.md) -> rejected
-            (root / "CLAUDE.md").write_text(
+            # (1) Missing in skill-router (present in AGENTS.md) -> rejected
+            (root / "AGENTS.md").write_text(
                 "# AGENTS\n\n遵循 [skill-router](.agents/skills/skill-router/SKILL.md) 与 `plan-demo`。\n",
                 encoding="utf-8",
             )
@@ -519,23 +558,23 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
                 f"got: {errs_router_miss}",
             )
 
-            # (2) Present in skill-router, missing in CLAUDE.md -> rejected
+            # (2) Present in skill-router, missing in AGENTS.md -> rejected
             (skills_dir / "skill-router/SKILL.md").write_text(
                 "---\nname: skill-router\ndescription: router\n---\n\n- `skill-router`\n- `plan-demo`\n",
                 encoding="utf-8",
             )
-            (root / "CLAUDE.md").write_text(
+            (root / "AGENTS.md").write_text(
                 "# AGENTS\n\n遵循 [skill-router](.agents/skills/skill-router/SKILL.md)。\n",
                 encoding="utf-8",
             )
-            errs_claude_miss = cdc.run_doc_gate(root)
+            errs_agents_miss = cdc.run_doc_gate(root)
             self.assertTrue(
-                any("CLAUDE.md" in e and "plan-demo" in e for e in errs_claude_miss),
-                f"got: {errs_claude_miss}",
+                any("AGENTS.md" in e and "plan-demo" in e for e in errs_agents_miss),
+                f"got: {errs_agents_miss}",
             )
 
             # (3) Ghost skill `code-ghost` in skill-router -> rejected
-            (root / "CLAUDE.md").write_text(
+            (root / "AGENTS.md").write_text(
                 "# AGENTS\n\n遵循 [skill-router](.agents/skills/skill-router/SKILL.md) 与 `plan-demo`。\n",
                 encoding="utf-8",
             )
@@ -549,23 +588,23 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
                 f"got: {errs_router_ghost}",
             )
 
-            # (4) Ghost skill `code-ghost` in CLAUDE.md -> rejected
+            # (4) Ghost skill `code-ghost` in AGENTS.md -> rejected
             (skills_dir / "skill-router/SKILL.md").write_text(
                 "---\nname: skill-router\ndescription: router\n---\n\n- `skill-router`\n- `plan-demo`\n",
                 encoding="utf-8",
             )
-            (root / "CLAUDE.md").write_text(
+            (root / "AGENTS.md").write_text(
                 "# AGENTS\n\n遵循 [skill-router](.agents/skills/skill-router/SKILL.md)、`plan-demo` 与 `code-ghost`。\n",
                 encoding="utf-8",
             )
-            errs_claude_ghost = cdc.run_doc_gate(root)
+            errs_agents_ghost = cdc.run_doc_gate(root)
             self.assertTrue(
-                any("CLAUDE.md" in e and "code-ghost" in e for e in errs_claude_ghost),
-                f"got: {errs_claude_ghost}",
+                any("AGENTS.md" in e and "code-ghost" in e for e in errs_agents_ghost),
+                f"got: {errs_agents_ghost}",
             )
 
             # (5) Bidirectional sync complete (wildcards & fenced code ignored) -> passes
-            (root / "CLAUDE.md").write_text(
+            (root / "AGENTS.md").write_text(
                 "# AGENTS\n\n"
                 "遵循 [skill-router](.agents/skills/skill-router/SKILL.md)、`plan-demo`（`plan-*` / `code-*`）。\n"
                 "```text\n`code-ghost`\n```\n",
@@ -592,10 +631,10 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
             self.assertTrue(any("tools" in e for e in cdc.run_doc_gate(root)))
             (root / "docs/tools").rmdir()
 
-            # 2. CLAUDE.md > 100 lines -> rejected
-            (root / "CLAUDE.md").write_text("line\n" * 101, encoding="utf-8")
+            # 2. AGENTS.md > 100 lines -> rejected
+            (root / "AGENTS.md").write_text("line\n" * 101, encoding="utf-8")
             self.assertTrue(any("100" in e for e in cdc.run_doc_gate(root)))
-            (root / "CLAUDE.md").write_text("# AGENTS\n", encoding="utf-8")
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
 
             # 3. Broken relative link in README.md -> rejected
             (root / "README.md").write_text("[Dead](docs/nope.md)\n", encoding="utf-8")
@@ -673,6 +712,99 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
                 "- [0009](0009-legacy.md)\n- [0010](0010-unify.md)\n", encoding="utf-8"
             )
             self.assertEqual(cdc.run_doc_gate(root), [])
+
+    def test_t06_module_readmes_anchors_and_backticked_repo_paths(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self._seed_full_agents_repo(root)
+
+            # (1) Module dir exists without README.md -> rejected; missing/empty managed block & >120L -> rejected
+            (root / "core").mkdir()
+            errs_no_readme = cdc.run_doc_gate(root)
+            self.assertTrue(any("core/README.md" in e for e in errs_no_readme), f"got: {errs_no_readme}")
+
+            (root / "core/README.md").write_text("# Core\n\n## Architecture\n", encoding="utf-8")
+            errs_no_block = cdc.run_doc_gate(root)
+            self.assertTrue(any("BEGIN:mio-agent-rules" in e for e in errs_no_block), f"got: {errs_no_block}")
+
+            (root / "core/README.md").write_text(
+                "# Core\n\n<!-- BEGIN:mio-agent-rules -->\n   \n<!-- END:mio-agent-rules -->\n",
+                encoding="utf-8",
+            )
+            errs_empty_block = cdc.run_doc_gate(root)
+            self.assertTrue(any("不能为空" in e and "core/README.md" in e for e in errs_empty_block), f"got: {errs_empty_block}")
+
+            (root / "core/README.md").write_text(
+                "# Core\n\n<!-- BEGIN:mio-agent-rules -->\n- ok\n<!-- END:mio-agent-rules -->\n"
+                + ("line\n" * 116),
+                encoding="utf-8",
+            )
+            errs_long_mod = cdc.run_doc_gate(root)
+            self.assertTrue(any("120" in e and "core/README.md" in e for e in errs_long_mod), f"got: {errs_long_mod}")
+
+            (root / "core/README.md").write_text(
+                "# Core\n\n"
+                "<!-- BEGIN:mio-agent-rules -->\n"
+                "- 规则锚点\n"
+                "<!-- END:mio-agent-rules -->\n\n"
+                "## Architecture\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(cdc.run_doc_gate(root), [])
+
+            # (2) Same-file & cross-file #anchor validation, #L10-L20 line anchors, and blank [blank](   ) guard
+            (root / "README.md").write_text(
+                "# Home\n\n## Setup\n\n"
+                "见 [本页](#setup)、[核心](core/README.md#architecture)、[行号](core/README.md#L1-L5)、[空白](   )。\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(cdc.run_doc_gate(root), [])
+
+            (root / "README.md").write_text(
+                "# Home\n\n见 [坏跨页锚点](core/README.md#does-not-exist) 与 [坏同页锚点](#missing-local)。\n",
+                encoding="utf-8",
+            )
+            errs_bad_anchor = cdc.run_doc_gate(root)
+            self.assertTrue(
+                any("无效标题锚点" in e and "does-not-exist" in e for e in errs_bad_anchor),
+                f"got: {errs_bad_anchor}",
+            )
+            self.assertTrue(
+                any("无效标题锚点" in e and "missing-local" in e for e in errs_bad_anchor),
+                f"got: {errs_bad_anchor}",
+            )
+
+            # (3) Backticked repo-path liveness: real path, placeholders {}/<>, .agents/hooks.json reachability, and trailing-slash file error
+            (root / "tools").mkdir()
+            (root / "tools/demo.py").write_text("print(1)\n", encoding="utf-8")
+            self.assertEqual(cdc.BACKTICK_REPO_PATH_RE.findall(".agents/hooks.json"), [".agents/hooks.json"])
+            (root / "README.md").write_text(
+                "# Home\n\n"
+                "运行 `python tools/demo.py --flag`，占位 `tools/foo_{a,b}.py`、`tools/bar_<id>.py`、`core/crates/mio-{kernel,tools}`，"
+                "可选配置 `.agents/hooks.json`，目录 `core/`。\n",
+                encoding="utf-8",
+            )
+            self.assertEqual(cdc.run_doc_gate(root), [])
+
+            # Reachability proof: clearing OPTIONAL_OR_GENERATED_REPO_PATHS must flag .agents/hooks.json
+            with mock.patch.object(cdc, "OPTIONAL_OR_GENERATED_REPO_PATHS", set()):
+                errs_hooks_unexempt = cdc.run_doc_gate(root)
+                self.assertTrue(
+                    any(".agents/hooks.json" in e for e in errs_hooks_unexempt),
+                    f"got: {errs_hooks_unexempt}",
+                )
+
+            (root / "README.md").write_text(
+                "# Home\n\n"
+                "命令 `python tools/missing.py --docs`、缺失规则 `.agents/rules/missing.md`、"
+                "死目录 `core/nonexistent/` 与文件误加尾斜杠 `tools/demo.py/`。\n",
+                encoding="utf-8",
+            )
+            errs_paths = cdc.run_doc_gate(root)
+            self.assertTrue(any("tools/missing.py" in e for e in errs_paths), f"got: {errs_paths}")
+            self.assertTrue(any(".agents/rules/missing.md" in e for e in errs_paths), f"got: {errs_paths}")
+            self.assertTrue(any("core/nonexistent/" in e for e in errs_paths), f"got: {errs_paths}")
+            self.assertTrue(any("tools/demo.py/" in e for e in errs_paths), f"got: {errs_paths}")
 
     def test_live_repo_doc_gate_passes(self) -> None:
         self.assertEqual(cdc.run_doc_gate(REPO_ROOT), [])

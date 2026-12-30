@@ -41,4 +41,15 @@
 - [ ] **Step 5：提交 / 移交验收**
   串行：`git add -N -- <新文件>; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; git commit --only -m "..." -- <显式清单>`；
   多轨并行：子代理不提交，回报主控汇总后按序显式提交；关键任务交棒 `check-review-ask`。
+
+---
+
+### Final Wave：独立只读复检、反掺假核销与无缓存终验（Standard / Deep 必填，禁省）
+
+- [ ] **Step 1：独立一审（`check-review-ask`）**
+  派发全新只读 `research` 子代理（`Code Reviewer`）审阅**全部生产 + 测试文件非截断净 Diff**；有意见走 `check-review-reply` 核实修复并派全新 `Incremental Re-Reviewer` 独立二审至 `APPROVED`。
+- [ ] **Step 2：深度反掺假全分母核销（Deep 必填，`check-anti-faking`）**
+  派发独立只读 `Goal-Fulfillment Auditor` 脱离 Diff 核销 `plan-spec` 第 7 槽 DoD 至 `GOAL_FULFILLED`。
+- [ ] **Step 3：无缓存全量终验（`check-verify`）**
+  在最终代码树实跑受影响端全部门禁与测试（附 4 字段复检账单与 `Verified / Not run` 诚实披露），再按需交棒 `check-branch`。
 ```

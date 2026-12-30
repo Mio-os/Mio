@@ -48,8 +48,15 @@ flowchart LR
 - **Android / Kotlin**（`cd android; .\gradlew.bat architectureBoundaryGate styleSocketGate`）：四层单向依赖且禁止 `:core:*` 复辟（见 [ADR-0009](docs/adr/0009-android-workspace-isolation-and-legacy-core-purge.md)），并实施色彩引擎与风格包三层无环插件拆分（见 [ADR-0011](docs/adr/0011-color-engine-stylepack-three-tier-decoupling.md)）——`:api:*`（`model`/`contract`/`protocol`/`remote`）纯 JVM 无头零 `android.*`/UI，`:api:model` 零内部依赖；`:client:*` 仅依 `:api:{model,contract}` 与同层，其中 `:client:designsystem`（L2A 契约核心，零静默兜底）禁依 `:client:color`（L1 色彩引擎）与 `:client:stylepacks`（L2B 风格包插件），L1 与 L2B 互不可见且仅由唯一装配根 `:app` 组装；`:platform:*`（`rustcore`/`browser`/`mobile`/`workenv`/`tools`）仅服从 3 层无环 DAG 供 Rust 9 域 JNI 回调且禁依 `:client:*`；`:feature:*` 互不依赖、禁依 `:api:{remote,protocol}`、`:app`、生产配置禁依 `:client:{color,stylepacks}` 与白名单外 `:platform:*`（仅白名单 `:feature:browser → :platform:browser`）。
 - **Desktop / Web**（`cd desktop; pnpm.cmd check`）：`src/designsystem/` 不依赖业务、状态与宿主层，内部按 `color/`（L1）· `core/`（L2A，零静态色板兜底）· `packs/`（L2B）三层无环拆分并由 `src/bootstrapStyleSystem.ts` 唯一装配（Gate #28 强校验，见 [ADR-0011](docs/adr/0011-color-engine-stylepack-three-tier-decoupling.md)）；`src/shared/` 不反向依赖 `shell/` 或 `features/`；`src/features/<A>` 不跨模块引用 `features/<B>`；后端请求统一走 `MioBackendClient`。
 
-## 4. 关键入口
+## 4. Known Tradeoffs（已权衡取舍）
 
-- 构建、打包、签名、`adb` 装机与 `MIO_*` 环境变量：[docs/guides/ops-and-build.md](docs/guides/ops-and-build.md)
+- **Android 嵌入式 Rust `.so` vs 独立守护进程**：选择主进程内嵌 `libmio_ffi.so` 换取零跨进程冷启动与进程存活同步，代价是改动 `core/` 后真机联调前须重编 16KB 对齐 `.so`（由 `core/scripts/build-android-so.ps1` 自动校验 Commit 戳与 ELF 对齐）。
+- **单向四层模块边界 + 静态门禁 vs 快速跨模块直调**：以 Gradle/Node 静态门禁禁止 `:feature:*` 互依与跨层直调，牺牲少量一次性胶水成本换取多端并行开发零循环依赖与 StylePack 彻底解耦。
+- **Copy-on-Create 三层配置物化 vs 实时继承**：创建会话时物化 `agent_config` 快照确保历史会话行为可复现，代价是修改全局默认配置不会回溯改写已有会话。
+
+## 5. 关键入口
+
+- 四端源码就近地图：[core/README.md](core/README.md) · [android/README.md](android/README.md) · [desktop/README.md](desktop/README.md) · [website/README.md](website/README.md)
+- 专题工程手册：[构建与运维](docs/guides/ops-and-build.md) · [协议鉴权与排障](docs/guides/protocol-and-auth.md) · [沙箱与零信任安全](docs/guides/sandbox-and-security.md) · [插件钩子与技能](docs/guides/plugins-hooks-and-skills.md) · [色彩引擎与风格包](docs/guides/design-system-and-stylepacks.md) · [Agent 循环与记忆](docs/guides/agent-harness-and-memory.md) · [测试基准与评测](docs/guides/testing-benchmarks-and-evals.md)
 - 机器强校验契约：[contracts.json](docs/specs/contracts.json) · [provider_catalog.json](docs/specs/provider_catalog.json) · [sqlite_columns_golden.json](docs/specs/sqlite_columns_golden.json)
 - 历史架构决策记录：[docs/adr/README.md](docs/adr/README.md)

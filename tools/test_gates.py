@@ -431,8 +431,8 @@ class HygieneGateTests(unittest.TestCase):
         legacy = "core" + "-rs"
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "CLAUDE.md").write_text("# AGENTS\n", encoding="utf-8")
-            (root / "AGENTS.md").write_text("CLAUDE.md\n", encoding="utf-8")
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
             for rel in ("docs/specs", "docs/adr", "docs/guides"):
                 (root / rel).mkdir(parents=True, exist_ok=True)
             for name in ("contracts.json", "provider_catalog.json", "sqlite_columns_golden.json"):
@@ -898,8 +898,8 @@ class DocGateModularTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "CLAUDE.md").write_text("# CLAUDE\n", encoding="utf-8")
-            (root / "AGENTS.md").write_text("CLAUDE.md\n", encoding="utf-8")
+            (root / "AGENTS.md").write_text("# AGENTS\n", encoding="utf-8")
+            (root / "CLAUDE.md").write_text("@AGENTS.md\n", encoding="utf-8")
             for rel in ("docs/specs", "docs/adr", "docs/guides"):
                 (root / rel).mkdir(parents=True, exist_ok=True)
             for name in ("contracts.json", "provider_catalog.json", "sqlite_columns_golden.json"):

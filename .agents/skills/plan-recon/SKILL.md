@@ -16,11 +16,13 @@ description: 在 Mio 敲定技术契约或任务拆解之前，需要全仓测�
 
 **执行方式**：单端少量文件在当前会话并发只读检索；涉及 2+ 端或 >10 个文件，按端派发独立只读子代理（`invoke_subagent(TypeName="research")`）并行测绘。
 
-## 二、必产测绘表与规则对齐
+## 二、必产测绘表、反重复造轮子与规则对齐
 
-1. 按涉及端先读取对应静态红线：[rust-core.md](../../rules/rust-core.md) · [android-ui.md](../../rules/android-ui.md) · [android-testing.md](../../rules/android-testing.md) · [desktop-ui.md](../../rules/desktop-ui.md)；
-2. 严格按 [references/recon-tables.md](references/recon-tables.md) 填满 5 项《地形测绘表》（不适用项必须显式写 `不适用——<原因>`，禁止静默省略），写入本次设计/契约会话 Artifact；
-3. 测绘完成后直接交棒 **`plan-spec`**（纯局部低风险改动可直接交 `plan-tasks`）。
+1. **自下而上先读就近地图与静态红线**：从目标改动目录向上查阅最近的 `README.md`（若子目录存在更细约定以更近者优先），并按涉及端读取 [rust-core.md](../../rules/rust-core.md) · [android-ui.md](../../rules/android-ui.md) · [android-testing.md](../../rules/android-testing.md) · [desktop-ui.md](../../rules/desktop-ui.md)；
+2. **先查可发现事实，拒绝“无视绕行”**：凡代码库中可直接查到的函数签名、契约常量、配置项或报错来源，一律直接检索核实（不靠猜测、不拿可查事实反问用户）；若发现既有抽象存在小缺口，优先评估扩展原抽象而非另起炉灶绕过；
+3. **五维气味反重复造轮子**：准备新增工具类、UI 组件、状态原语或第三方依赖前，必须先全仓检索同类语义并排查五维气味——① 相似辅助函数重复实现、② 同域独立状态缓存分叉、③ 裸写原生控件绕过既有 StylePack/设计系统、④ 局部自写路径/权限校验绕过权威咽喉、⑤ 引入标准库或既有依赖已覆盖的新包；
+4. 严格按 [references/recon-tables.md](references/recon-tables.md) 填满 5 项《地形测绘表》（不适用项必须显式写 `不适用——<原因>`，禁止静默省略），写入本次设计/契约会话 Artifact；
+5. 测绘完成后直接交棒 **`plan-spec`**（纯局部低风险改动可直接交 `plan-tasks`）。
 
 ## 三、红旗警报
 

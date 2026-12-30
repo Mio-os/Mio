@@ -39,7 +39,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import com.mine.mio.core.model.cache.WeightedLruCache
 
-// 公式渲染引擎适配层：隔离 huarangmeng/latex（MIT，直接依赖不 vendor，见 NOTICE.md）。
+// 公式渲染引擎适配层：隔离 huarangmeng/latex（MIT，直接依赖不 vendor，详见模块 README.md 与 android/THIRD_PARTY_NOTICES.md）。
 // com.hrm.* 类型只准出现在本文件，feature 层只 import 本适配层 API（LatexFormula / LatexInlineMeasurer）。
 
 // 渲染配置：字号 + 前景色；背景恒透明，颜色由调用方主题决定。

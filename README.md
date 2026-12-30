@@ -78,8 +78,9 @@ cd android
 
 ## 相关文档
 
-- **系统架构与模块边界**：[ARCHITECTURE.md](ARCHITECTURE.md)
-- **构建、打包、测试与环境变量**：[docs/guides/ops-and-build.md](docs/guides/ops-and-build.md)
+- **开发总纲与评审宪章**：[AGENTS.md](AGENTS.md) · [REVIEW.md](REVIEW.md)
+- **系统架构与四端源码地图**：[ARCHITECTURE.md](ARCHITECTURE.md) · [core/README.md](core/README.md) · [android/README.md](android/README.md) · [desktop/README.md](desktop/README.md) · [website/README.md](website/README.md)
+- **七册专题工程手册**：[构建与运维](docs/guides/ops-and-build.md) · [协议鉴权与排障](docs/guides/protocol-and-auth.md) · [沙箱与零信任安全](docs/guides/sandbox-and-security.md) · [插件钩子与技能](docs/guides/plugins-hooks-and-skills.md) · [色彩引擎与风格包](docs/guides/design-system-and-stylepacks.md) · [Agent 循环与记忆](docs/guides/agent-harness-and-memory.md) · [测试基准与评测](docs/guides/testing-benchmarks-and-evals.md)
 - **架构决策记录（ADR）**：[docs/adr/README.md](docs/adr/README.md)
 
 ---

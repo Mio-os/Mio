@@ -7,9 +7,10 @@ description: 在 Mio 中执行多任务 plan-tasks 方案，或面对 2 个及�
 
 本技能负责拆分上下文、派发实现子代理、看门狗防挂死与并发合龙。评审、二审与对抗审计一律交棒 **`check-review-ask`** 与 **`check-anti-faking`**，绝不自建审查模板。
 
-## 一、并行 vs 串行判定
+## 一、并行 vs 串行判定与编排架构原则
 
-共享契约（`docs/specs/`、公共签名）须已在 `plan-spec`/`plan-tasks` 锁死：
+- **单层扁平主控架构（Manager Coordinates Only）**：主控仅负责拆解契约、派发、看门狗、验证与显式提交，严禁嵌套多层子代理递归派发；同批次活跃读写子代理控制在 **3–4 个上限**防上下文与锁争用爆炸；**有子代理在途期间主控严禁提前向用户宣称完成或抢跑合龙**。
+- **共享契约前置 & 首流缓存预热**：共享契约（`docs/specs/`、公共签名）须已在 `plan-spec`/`plan-tasks` 锁死并落盘；大规模扇出前可先让首条任务完成共性上下文读取以命中 Prompt Cache；全局记忆/任务账本（`WORKER.md` / `update_steps`）对子代理**只读**，由**主控独占写入**防止并发覆写。
 - **同回合并行**（须同时满足）：① 无先后依赖；② 修改文件白名单**完全不重叠**；③ 不争抢同一全仓构建锁（全仓 `cargo`/`gradlew` 由主控合龙后统一跑）。
 - **严格串行**：下游消费上游产出或触及同一文件/契约。
 
@@ -25,8 +26,8 @@ description: 在 Mio 中执行多任务 plan-tasks 方案，或面对 2 个及�
 
 1. **建账本与控粒度**：核对分支，用 `update_steps` 建全量清单；高风险/跨模块/契约任务逐项交棒 `check-review-ask`，连续同构机械小任务可按批次合审，避免过度碎片化冷启上下文。
 2. **精准派发**：用 `invoke_subagent(TypeName="self", Model="inherit")`（除非用户明确要求其他模型）填 [references/implementer-prompt.md](references/implementer-prompt.md)（传入单任务要求 + 契约片段 + 独占文件白名单 + 对应 `.agents/rules/` 路径 + 验证命令 + 提交策略），同步挂 `schedule` 闹钟；绝不塞无关历史。
-3. **响应式等待与续聊**：正常期不轮询；`NEEDS_CONTEXT` 用 `send_message` 续聊原实现者；`BLOCKED` 或看门狗命中则查 transcript 尾部，清僵死进程后切 `code-debug` 或请用户拍板。
-4. **单任务验收与全量合龙**：核对子代理未越界、实跑结果无误后按序提交、`update_steps` 标 `done` 并按需交棒 `check-review-ask`（返工用 `send_message` 发回原实现者）；全量合龙时先查 `git diff --stat` 核对文件集合与零冲突，再交棒 **`check-anti-faking`** → **`check-verify`** → **`check-branch`**。
+3. **固定四态回报与响应式续聊**：要求子代理仅按 **`DONE` / `DONE_WITH_CONCERNS` / `NEEDS_CONTEXT` / `BLOCKED`** 四态回报；正常期不轮询；`NEEDS_CONTEXT` 用 `send_message` 续聊原实现者；`BLOCKED` 或看门狗命中则查 transcript 尾部，清僵死进程后切 `code-debug` 或请用户拍板。
+4. **无视口头自报的 6 步主控实跑合龙**：绝不轻信子代理口头宣称“测试已绿”，主控必做 6 步核销——① 查 `git status -s` 与 `git diff --stat` 核验独占文件白名单零越界（**每次返工后须重核白名单**）；② 核对新增/修改文件未触碰无关脏文件；③ 核验共享契约与签名零漂移；④ 主控亲自无缓存实跑受影响端测试与门禁；⑤ 按依赖顺序显式路径提交并 `update_steps` 标 `done`；⑥ 交棒独立只读 **`check-review-ask`**（返工发回原实现者）与 Deep 级 **`check-anti-faking`** → **`check-verify`** → **`check-branch`**。
 
 ## 四、红旗警报
 

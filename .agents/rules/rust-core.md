@@ -26,3 +26,8 @@ description: 编写、修改或审查 Mio Rust 后端（core/）代码时必须�
 - 禁止在 Tokio 异步工作线程直接调用同步阻塞 JNI（`call_bridge_sync`）或大目录扫盘/哈希，须包入 `tokio::task::spawn_blocking`。
 - `code_exec` 及子进程必须防并发绕过资源锁、防超时残留孤儿子进程，并避免热路径 O(N) `canonicalize` 风暴。
 - 子进程严禁丢弃 `stderr`（H3）；生产代码禁止裸 `reqwest::Client::new()`（H8）、无界通道（H12）、裸 Windows Shell（H13）、生产直接写系统 temp dir（H5）。
+
+## 零信任输入、流式容错与测试卫生
+- 敌对路径追加拦截 `.`/`..` 分段穿越、Windows NTFS 备用数据流（`:`）与保留设备名；外部网页/插件/归档内容统一视为非信任数据，严禁直拼系统提示词或 Shell 命令。
+- 工具大输出溢出（spill）与流式 SSE 增量解码必须保留可控头尾截断与断流恢复，不得因单个畸形分片击穿整条会话流。
+- 单元测试严禁调用 `unsafe { std::env::set_var(...) }` 污染并发进程全局环境（应经显式参数或测试隔离配置注入）；复杂结构对比优先用整对象深相等（如 `pretty_assertions::assert_eq!`）。

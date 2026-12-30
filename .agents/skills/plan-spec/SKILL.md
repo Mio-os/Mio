@@ -13,11 +13,11 @@ description: 在 Mio 方案方向确定、完成代码侦察后，于拆解任�
 
 1. **保存位置**：写入会话 Artifact（`<appDataDir>\brain\<conversation-id>\<topic>_spec.md`），严禁写入 `docs/superpowers/`；长期重大决策按 `skill-author` 另写 ADR。
 2. **先读对应端红线（零复述）**：按涉及端读取 [rust-core.md](../../rules/rust-core.md) · [android-ui.md](../../rules/android-ui.md) · [android-testing.md](../../rules/android-testing.md) · [desktop-ui.md](../../rules/desktop-ui.md)。
-3. **填满 7 项硬契约槽位**：读取 [references/spec-slots.md](references/spec-slots.md) 逐项填写（确属不适用时显式写 `不适用——<一句话原因>`，禁止静默留空）：
-   - ① 唯一权威咽喉与强类型边界
-   - ② Rust 单源裁决与三端投影契约
-   - ③ 并发、幂等、TOCTOU 与生命周期契约
-   - ④ 敌对输入与跨平台差异矩阵（Fail-Closed）
+3. **填满 7 项硬契约槽位与四项实证卫生纪律**：读取 [references/spec-slots.md](references/spec-slots.md) 逐项填写（确属不适用时显式写 `不适用——<一句话原因>`，禁止静默留空）：
+   - ① 唯一权威咽喉与强类型边界（多端/多层重构优先采用**自顶向下剥桩**，明确同步鉴权/状态判定边界禁混入不可控异步副作用）
+   - ② Rust 单源裁决与三端投影契约（显式分离 `files_to_modify` 生产路径与 `test_files` 测试路径，所有引用路径须经磁盘实查核验真实存在）
+   - ③ 并发、幂等、TOCTOU 与生命周期契约（如含一次性 Spike，须明示**执行状态 vs 实测结论**，严禁把未跑 Spike 写成既定事实）
+   - ④ 敌对输入与跨平台差异矩阵（Fail-Closed，含 PowerShell / Shell 传参防转义陷阱如禁用脆弱 `\'` 拼串）
    - ⑤ 阶段一前置测试题单（正向 + 边界 + 可杀变异敌对负向）
    - ⑥ L0 门禁沉淀评估（若新增/升级门禁，遵循 [write-hook-or-gate.md](../skill-author/references/write-hook-or-gate.md)）
    - ⑦ 终态完成标准（DoD）与全仓量化核销口径（含覆盖率分子/分母指标与显式允许的非目标/豁免边界，交由 `check-anti-faking` Step 1 逐条核销）

@@ -23,10 +23,12 @@ description: 在当前会话中亲自作为实现者，按已批准的 plan-task
 
 ## 三、停止并上报用户的条件
 
-遇计划与源码实质冲突、连续 3 次排障失败熔断、或需破坏性/超范围重构时，立刻停止编码并附证据请用户拍板。
+遇计划与源码实质冲突、波次检查点发现目标文件非预期外部突发变更（立即 `STOP IMMEDIATELY`）、连续 3 次排障失败熔断、或需破坏性/超范围重构时，立刻停止编码并附证据请用户拍板。
 
 ## 四、全部 Task 完成后的交棒顺序
 
-1. 跨端/多提交/安全/性能改动 → **`check-anti-faking`**（常规小改动 → **`check-review-ask`**）；
-2. **`check-verify`**（无缓存全量实跑取证）；
+1. **独立只读复检闭环（Standard / Deep 严禁跳过）**：
+   - Standard（含 `>3` 文件、任意 Bug 修复、或改 `AGENTS.md`/`REVIEW.md`/`global-redlines.md`/`tools/*.py` 门禁脚本/`>3` 份文档规则技能）→ 必须调用 **`check-review-ask`** 派发全新只读 `research` 子代理评审（改后独立二审）；
+   - Deep（跨 `>=2` 端/多提交/安全/沙箱/协议/迁移/性能大批次）→ **`check-review-ask`** + 独立 **`check-anti-faking`** 全分母核销；
+2. **`check-verify`**（校验复检闭环与 4 字段账单，无缓存全量实跑取证）；
 3. **`check-branch`**（分支收尾）。

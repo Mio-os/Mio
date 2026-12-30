@@ -17,3 +17,4 @@ description: 编写、修改或调试 Mio Android 单测、Robolectric Compose �
 - **`ColorScheme` 非 `data class`**：判等必须逐槽比对，禁止直接 `assertEquals(schemeA, schemeB)` 踩引用相等坑。
 - **Release 物理裁剪真验**：AGP 9 默认关闭 `testReleaseUnitTest`，验证 Release 裁剪须在模块 `build.gradle.kts` 显式启用并接入 `qualityCheck`，在真 Release classpath 用 `Class.forName` 实证 `ClassNotFoundException`。
 - **反自我治愈与 UI Automator 诚实断言**：严禁自我治愈断言（`span?.color ?: expected` 再 `assertEquals(expected, color)`），须先 `requireNotNull` 硬断言；UI Automator 与基准测试禁 `findObject(...)?.click()` 静默空操作，必须 `checkNotNull` 且测试名诚实匹配实际执行路径。
+- **强制 `--rerun` 与条件等待**：每次 Gradle 测试命令须在对应测试任务后单独附 `--rerun` 防止 `UP-TO-DATE` 假绿；严禁用 `Thread.sleep` 赌时序，统一使用基于条件的 `compose.waitUntil` / 信号量同步并优先使用整对象深相等断言。

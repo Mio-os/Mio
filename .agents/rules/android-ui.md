@@ -17,7 +17,8 @@ description: 编写、修改或审查 Mio Android 客户端（android/ 下的 ap
 - **禁止 `:core:*` 复辟**：所有 Android 模块位于 `android/` 四层架构内。
 - `:api:model` 零内部依赖；`:api:contract` / `:api:protocol` 仅依 `:api:model`；`:api:*` 必为纯 `kotlin.jvm` 且禁依 `client/*`、`platform/*`、`feature/*` 或 Android UI。
 - `:client:*` 仅依 `:api:{model,contract}` 与同层；`:platform:*`（`rustcore`、`browser`、`mobile`、`workenv`、`tools`）仅服从 3 层无环 DAG 供 Rust 9 域 JNI 回调且禁依 `:client:*`。
-- `:feature:*` 彼此禁互依，禁依 `:api:{remote,protocol}`、`:app` 与白名单外 `:platform:*`（唯一白名单 `:feature:browser → :platform:browser`）。
+- 色彩与风格包三层无环插件拆分（见 [ADR-0011](../../docs/adr/0011-color-engine-stylepack-three-tier-decoupling.md)）：`:client:designsystem`（L2A 契约核心，零静默兜底）禁依 `:client:color`（L1）与 `:client:stylepacks`（L2B），L1 与 L2B 互不可见，仅由 `:app` 唯一装配。
+- `:feature:*` 彼此禁互依，禁依 `:api:{remote,protocol}`、`:app`、生产配置禁依 `:client:{color,stylepacks}` 与白名单外 `:platform:*`（唯一白名单 `:feature:browser → :platform:browser`）。
 
 ## 状态投影、并发、权限桥接与进程生命周期
 - **多节点四级隔离**：除纯内容哈希缓存（L0）外，一切状态、本地缓存与订阅流必须按 `nodeId` 隔离。
@@ -25,3 +26,4 @@ description: 编写、修改或审查 Mio Android 客户端（android/ 下的 ap
 - **不复制安全判断、不静默吞错**：UI 禁用态与成功态直接服从后端返回，严禁自写缩水条件（如 `sha256.isBlank() && isTampered`）；禁止静默 `runCatching`、空 `catch`、`mapLatest` 内裸 `runCatching`（H1/H2/H9/H10）。
 - **安全删除与特权权限桥接**：删目录禁调 `File.deleteRecursively()`，须用不跟随软链的安全删除（H17）；所有特权 Shell（含 `device_adb_shell`）强制经 `RootCommandGuard`（未注入网关时 Fail-Closed），完整处理 Shizuku-as-Root 回退与运行时 `MANAGE_EXTERNAL_STORAGE` 授权/撤销热更新；JNI 回调捕获异常返回安全错误不击穿 ART。
 - **主进程无头唤醒与主线程卫生**：`AndroidManifest.xml` 主进程共享服务/广播无头唤醒不得卡死冷启动标志，须覆盖多崩溃+升级热修复轨迹；严禁在主线程调用 `SharedPreferences.commit()`。
+- **用户文案与无障碍**：所有界面文本、开关说明、空状态与审批提示遵循 [ux-copy-and-strings.md](ux-copy-and-strings.md)，禁向用户暴露内部枚举名或未翻译堆栈。

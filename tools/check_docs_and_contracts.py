@@ -16,6 +16,7 @@ import os
 import re
 import sys
 from pathlib import Path
+from urllib.parse import unquote
 
 from codegen.generate_brand_icons import check_brand_icons_synced
 from codegen.generate_provider_catalog import verify_provider_catalog
@@ -29,21 +30,56 @@ ALLOWED_DOCS_TOP = {
     "adr",
     "guides",
 }
-CLAUDE_MAX_LINES = 100
+AGENTS_MAX_LINES = 100
+REVIEW_MAX_LINES = 140
+MODULE_README_MAX_LINES = 120
+MODULE_README_ANCHORS = ("core", "android", "desktop", "website")
+MANAGED_BEGIN = "<!-- BEGIN:mio-agent-rules -->"
+MANAGED_END = "<!-- END:mio-agent-rules -->"
 RULE_MAX_BYTES = 24_000
 GLOBAL_REDLINES_MAX_LINES = 30
 DOMAIN_RULE_MAX_LINES = 60
 SKILL_MD_MAX_LINES = 120
 ALLOWED_RULE_TRIGGERS = {"always_on", "model_decision", "glob", "manual"}
-ALLOWED_SKILL_PREFIXES = ("skill-", "plan-", "code-", "check-")
+SKILL_ALLOWED_CHILDREN = {"SKILL.md", "references", "scripts", "assets"}
 YAML_BLOCK_INDICATORS = {"|", "|-", "|+", ">", ">-", ">+"}
 YAML_NULL_LITERALS = {"null", "~"}
-SKILL_NAME_RE = re.compile(r"^[a-z0-9-]+$")
-SKILL_BACKTICK_REF_RE = re.compile(r"`((?:skill|plan|code|check)-[a-z0-9-]+)`")
+SKILL_NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,63}$")
+SKILL_LEGACY_PREFIX_BACKTICK_RE = re.compile(r"`((?:skill|plan|code|check)-[a-z0-9-]+)`")
 SKILL_LINK_REF_RE = re.compile(
-    r"\((?:[^)\s]*/)?((?:skill|plan|code|check)-[a-z0-9-]+)/SKILL\.md\)"
+    r"\((?:[^)\s]*/)?([a-z][a-z0-9-]{1,63})/SKILL\.md\)"
 )
 MD_LINK_RE = re.compile(r"!?\[[^\]]*\]\(([^)]+)\)")
+INLINE_CODE_RE = re.compile(r"`([^`\n]+)`")
+BACKTICK_REPO_PATH_RE = re.compile(
+    r"(?<![A-Za-z0-9_./-])("
+    r"(?:tools/|docs/(?:specs|guides|adr)/|\.agents/(?:rules|skills)/|\.agents/hooks\.json"
+    r"|core/|android/|desktop/|website/|examples/|\.github/)"
+    r"[^\s`'\"|;,()\[\]（）、，。；：“”‘’【】]*)"
+)
+OPTIONAL_OR_GENERATED_REPO_PATHS = {
+    ".agents/hooks.json",
+    "android/local.properties",
+    "website/.env.local",
+    "desktop/dist",
+    "website/dist",
+    "desktop/src-tauri/gen",
+}
+DOC_SCAN_SKIP_DIRS = {
+    ".git",
+    ".gradle",
+    ".idea",
+    ".kotlin",
+    "__pycache__",
+    "build",
+    "dist",
+    "gen",
+    "node_modules",
+    "out",
+    "target",
+}
+HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)\s*#*\s*$")
+LINE_ANCHOR_RE = re.compile(r"^L\d+(?:-L\d+)?$")
 LEGACY_CORE_DIR = "core" + "-rs"
 LEGACY_CORE_REF_RE = re.compile(
     r"(?<![A-Za-z0-9_-])" + re.escape(LEGACY_CORE_DIR) + r"(?:/|\\|(?![A-Za-z0-9_-]))",
@@ -117,15 +153,66 @@ def strip_fenced_code(text: str) -> str:
     return "\n".join(out)
 
 
-def extract_links(md_path: Path) -> list[str]:
-    text = strip_fenced_code(md_path.read_text(encoding="utf-8"))
-    links: list[str] = []
+def _strip_inline_code(text: str) -> str:
+    return INLINE_CODE_RE.sub("", text)
+
+
+def extract_links_with_anchors(md_path: Path) -> list[tuple[str, str]]:
+    text = _strip_inline_code(strip_fenced_code(md_path.read_text(encoding="utf-8")))
+    links: list[tuple[str, str]] = []
     for raw in MD_LINK_RE.findall(text):
-        target = raw.strip().split()[0].strip("<>")
-        if not target or target.startswith(("#", "http://", "https://", "mailto:")):
+        parts = raw.strip().split()
+        if not parts:
             continue
-        links.append(target.split("#", 1)[0])
-    return [l for l in links if l]
+        target = parts[0].strip("<>")
+        if not target or target.startswith(
+            ("http://", "https://", "mailto:", "file://", "conversation://")
+        ):
+            continue
+        if "#" in target:
+            path_part, anchor_part = target.split("#", 1)
+        else:
+            path_part, anchor_part = target, ""
+        if path_part or anchor_part:
+            links.append((path_part, anchor_part))
+    return links
+
+
+def extract_links(md_path: Path) -> list[str]:
+    return [p for p, _ in extract_links_with_anchors(md_path) if p]
+
+
+def _gfm_slugify(heading: str) -> str:
+    s = re.sub(r"!\[([^\]]*)\]\([^)]+\)", r"\1", heading)
+    s = re.sub(r"\[([^\]]+)\]\([^)]+\)", r"\1", s)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = s.replace("`", "").replace("*", "").replace("~", "")
+    s = s.strip().lower()
+    s = re.sub(r"[^\w\s-]", "", s)
+    s = s.replace(" ", "-")
+    return s
+
+
+def _collect_gfm_heading_slugs(md_path: Path, cache: dict[Path, set[str]]) -> set[str]:
+    resolved = md_path.resolve()
+    if resolved in cache:
+        return cache[resolved]
+    body = strip_fenced_code(_strip_frontmatter(md_path.read_text(encoding="utf-8")))
+    slugs: set[str] = set()
+    counts: dict[str, int] = {}
+    for line in body.splitlines():
+        m = HEADING_RE.match(line)
+        if not m:
+            continue
+        base = _gfm_slugify(m.group(2))
+        if not base:
+            continue
+        idx = counts.get(base, 0)
+        slug = base if idx == 0 else f"{base}-{idx}"
+        counts[base] = idx + 1
+        slugs.add(slug)
+    cache[resolved] = slugs
+    return slugs
 
 
 def run_doc_gate(root: Path = ROOT) -> list[str]:
@@ -138,6 +225,7 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
     _check_no_legacy_core_rs(root, errors)
 
     _validate_root_rules(root, errors)
+    module_readmes = _validate_module_readmes(root, errors)
 
     if not docs_dir.is_dir():
         errors.append("docGate: 缺少根目录 `docs/`")
@@ -149,7 +237,12 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
                 f"docGate: `docs/` 仅允许保留 specs/adr/guides，发现多余条目 `{entry.name}`"
             )
 
-    for required in ("specs/contracts.json", "specs/provider_catalog.json", "specs/sqlite_columns_golden.json", "guides/ops-and-build.md"):
+    for required in (
+        "specs/contracts.json",
+        "specs/provider_catalog.json",
+        "specs/sqlite_columns_golden.json",
+        "guides/ops-and-build.md",
+    ):
         if not (docs_dir / required).is_file():
             errors.append(f"docGate: 缺少必需文件 `docs/{required}`")
 
@@ -168,28 +261,32 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
     skill_md_files, actual_skills = _validate_workspace_skills(root, errors)
     _validate_skill_index_sync(root, actual_skills, errors)
 
-    # Verify zero broken relative links across root docs, optional sub-AGENTS.md, rules, skills & docs/**/*.md
-    skip_dirs = {"node_modules", "target", "build", ".git", ".gradle", "out"}
-    sub_agents_files: list[Path] = []
-    for sub_name in ("core", "desktop", "android", "website"):
+    # Scan all Markdown docs across root, subprojects, rules, skills, guides & .github
+    subproject_md_files: list[Path] = []
+    for sub_name in ("core", "desktop", "android", "website", "examples"):
         sub_dir = root / sub_name
         if sub_dir.is_dir():
-            for p in sorted(sub_dir.rglob("AGENTS.md")):
-                if not any(part in skip_dirs for part in p.relative_to(root).parts):
-                    sub_agents_files.append(p)
+            for p in sorted(sub_dir.rglob("*.md")):
+                rel_parts = p.relative_to(root).parts
+                if any(part in DOC_SCAN_SKIP_DIRS for part in rel_parts):
+                    continue
+                subproject_md_files.append(p)
 
     root_candidates = [
         root / "README.md",
         root / "AGENTS.md",
         root / "CLAUDE.md",
+        root / "GEMINI.md",
+        root / "REVIEW.md",
         root / "ARCHITECTURE.md",
-        root / "website/README.md",
+        root / ".github/PULL_REQUEST_TEMPLATE.md",
     ]
     seen_rel: set[str] = set()
     md_files: list[Path] = []
     for p in (
         root_candidates
-        + sub_agents_files
+        + module_readmes
+        + subproject_md_files
         + rule_md_files
         + skill_md_files
         + sorted(docs_dir.rglob("*.md"))
@@ -201,14 +298,64 @@ def run_doc_gate(root: Path = ROOT) -> list[str]:
             seen_rel.add(rel_key)
             md_files.append(p)
 
+    heading_cache: dict[Path, set[str]] = {}
     for md in md_files:
-        for target in extract_links(md):
-            resolved = (md.parent / target).resolve()
-            if not resolved.exists():
-                rel_md = md.relative_to(root).as_posix()
-                errors.append(f"docGate: `{rel_md}` 存在断链 `{target}`")
+        rel_md = md.relative_to(root).as_posix()
+        for path_part, anchor_part in extract_links_with_anchors(md):
+            if path_part:
+                resolved = (md.parent / path_part).resolve()
+                if not resolved.exists():
+                    errors.append(f"docGate: `{rel_md}` 存在断链 `{path_part}`")
+                    continue
+            else:
+                resolved = md.resolve()
+            if anchor_part:
+                decoded_anchor = unquote(anchor_part)
+                if LINE_ANCHOR_RE.fullmatch(decoded_anchor):
+                    continue
+                if resolved.is_file() and resolved.suffix.lower() == ".md":
+                    slugs = _collect_gfm_heading_slugs(resolved, heading_cache)
+                    if decoded_anchor.lower() not in slugs:
+                        errors.append(
+                            f"docGate: `{rel_md}` 存在无效标题锚点 `{path_part}#{anchor_part}`"
+                        )
+
+    _validate_backticked_repo_paths(root, md_files, errors)
 
     return errors
+
+
+def _validate_backticked_repo_paths(
+    root: Path, md_files: list[Path], errors: list[str]
+) -> None:
+    for md in md_files:
+        rel_md = md.relative_to(root).as_posix()
+        if rel_md.startswith("docs/adr/"):
+            continue
+        body = strip_fenced_code(_strip_frontmatter(md.read_text(encoding="utf-8")))
+        reported: set[str] = set()
+        for span in INLINE_CODE_RE.findall(body):
+            for raw_tok in BACKTICK_REPO_PATH_RE.findall(span):
+                if any(ch in raw_tok for ch in "*<>{}?$\\") or "..." in raw_tok:
+                    continue
+                tok = raw_tok.split("#", 1)[0]
+                tok = re.sub(r":\d+(?:-\d+)?$", "", tok)
+                tok = tok.rstrip(".,:")
+                if not tok:
+                    continue
+                want_dir = tok.endswith("/")
+                rel_path = tok.rstrip("/")
+                if not rel_path or rel_path in OPTIONAL_OR_GENERATED_REPO_PATHS:
+                    continue
+                if rel_path in reported:
+                    continue
+                candidate = root / rel_path
+                ok = candidate.is_dir() if want_dir else candidate.exists()
+                if not ok:
+                    reported.add(rel_path)
+                    errors.append(
+                        f"docGate: `{rel_md}` 反引号引用了不存在的仓库路径 `{raw_tok}`"
+                    )
 
 
 def _decode_text_for_legacy_scan(raw: bytes) -> str | None:
@@ -338,63 +485,150 @@ def _parse_yaml_description(
     return len(block_parts) > 0, j
 
 
-def _validate_root_rules(root: Path, errors: list[str]) -> None:
-    claude_md = root / "CLAUDE.md"
-    claude_raw_bytes: bytes | None = None
-    if not claude_md.is_file():
-        errors.append("docGate: 缺少根 `CLAUDE.md`")
-    else:
-        claude_raw_bytes = claude_md.read_bytes()
-        if len(claude_raw_bytes) > RULE_MAX_BYTES:
+def _validate_root_bridge(
+    root: Path,
+    bridge_name: str,
+    agents_md: Path,
+    agents_raw_bytes: bytes | None,
+    required: bool,
+    errors: list[str],
+) -> None:
+    bridge = root / bridge_name
+    if not os.path.lexists(bridge):
+        if required:
             errors.append(
-                f"docGate: `CLAUDE.md` 超过 24,000 UTF-8 字节上限（当前 {len(claude_raw_bytes)} 字节）"
+                f"docGate: 缺少根 `{bridge_name}`（须为 `@AGENTS.md` 桥接指针、指向 `AGENTS.md` 的符号链接或与 `AGENTS.md` 逐字节一致）"
             )
-        line_count = len(claude_raw_bytes.decode("utf-8").splitlines())
-        if line_count > CLAUDE_MAX_LINES:
-            errors.append(
-                f"docGate: `CLAUDE.md` 超过 {CLAUDE_MAX_LINES} 行上限（当前 {line_count} 行）"
-            )
-
-    agents_md = root / "AGENTS.md"
-    if not os.path.lexists(agents_md):
-        errors.append(
-            "docGate: 缺少根 `AGENTS.md`（须为指向 `CLAUDE.md` 的符号链接、单行 `CLAUDE.md` 文本指针或与 `CLAUDE.md` 逐字节一致）"
-        )
         return
 
-    if agents_md.is_symlink():
-        raw_target = os.readlink(agents_md)
+    if bridge.is_symlink():
+        raw_target = os.readlink(bridge)
         norm_target = raw_target.replace("\\", "/")
         if norm_target.startswith("./"):
             norm_target = norm_target[2:]
-        points_to_claude = False
-        if norm_target == "CLAUDE.md":
-            points_to_claude = claude_md.is_file()
-        elif claude_md.is_file() and Path(norm_target).name == "CLAUDE.md":
+        points_to_agents = False
+        if norm_target == "AGENTS.md":
+            points_to_agents = agents_md.is_file() and not agents_md.is_symlink()
+        elif (
+            agents_md.is_file()
+            and not agents_md.is_symlink()
+            and Path(norm_target).name == "AGENTS.md"
+        ):
             try:
-                points_to_claude = (
-                    agents_md.resolve(strict=True) == claude_md.resolve(strict=True)
+                points_to_agents = (
+                    bridge.resolve(strict=True) == agents_md.resolve(strict=True)
                 )
             except OSError:
-                points_to_claude = False
-        if not points_to_claude:
+                points_to_agents = False
+        if not points_to_agents:
             errors.append(
-                f"docGate: `AGENTS.md` 符号链接必须指向 `CLAUDE.md`（当前目标 `{raw_target}`）"
+                f"docGate: `{bridge_name}` 符号链接必须指向 `AGENTS.md`（当前目标 `{raw_target}`）"
             )
         return
 
-    if not agents_md.is_file():
-        errors.append("docGate: `AGENTS.md` 必须是文件或符号链接")
+    if not bridge.is_file():
+        errors.append(f"docGate: `{bridge_name}` 必须是文件或符号链接")
         return
 
-    agents_bytes = agents_md.read_bytes()
-    agents_text = agents_bytes.decode("utf-8", errors="replace")
-    is_text_pointer = agents_text.strip() == "CLAUDE.md"
-    is_byte_identical = claude_raw_bytes is not None and agents_bytes == claude_raw_bytes
-    if not (is_text_pointer or is_byte_identical):
+    bridge_bytes = bridge.read_bytes()
+    bridge_text = bridge_bytes.decode("utf-8", errors="replace").strip()
+    is_pointer = bridge_text in ("@AGENTS.md", "AGENTS.md")
+    is_byte_identical = (
+        agents_raw_bytes is not None and bridge_bytes == agents_raw_bytes
+    )
+    if not (is_pointer or is_byte_identical):
         errors.append(
-            "docGate: `AGENTS.md` 内容与 `CLAUDE.md` 漂移（须为指向 `CLAUDE.md` 的符号链接、单行 `CLAUDE.md` 指针或与 `CLAUDE.md` 逐字节一致）"
+            f"docGate: `{bridge_name}` 内容与 `AGENTS.md` 漂移（须为 `@AGENTS.md` / `AGENTS.md` 指针、指向 `AGENTS.md` 的符号链接或逐字节一致）"
         )
+
+
+def _validate_root_rules(root: Path, errors: list[str]) -> None:
+    agents_md = root / "AGENTS.md"
+    agents_raw_bytes: bytes | None = None
+    if not os.path.lexists(agents_md):
+        errors.append("docGate: 缺少根 `AGENTS.md`")
+    elif agents_md.is_symlink():
+        errors.append(
+            "docGate: 根 `AGENTS.md` 必须为常规主键文件，禁止设为符号链接（`CLAUDE.md`/`GEMINI.md` 桥接至 `AGENTS.md`）"
+        )
+    elif not agents_md.is_file():
+        errors.append("docGate: 根 `AGENTS.md` 必须是常规文件")
+    else:
+        agents_raw_bytes = agents_md.read_bytes()
+        if len(agents_raw_bytes) > RULE_MAX_BYTES:
+            errors.append(
+                f"docGate: `AGENTS.md` 超过 24,000 UTF-8 字节上限（当前 {len(agents_raw_bytes)} 字节）"
+            )
+        line_count = len(agents_raw_bytes.decode("utf-8").splitlines())
+        if line_count > AGENTS_MAX_LINES:
+            errors.append(
+                f"docGate: `AGENTS.md` 超过 {AGENTS_MAX_LINES} 行上限（当前 {line_count} 行）"
+            )
+
+    has_agents_dir = (root / ".agents").is_dir()
+    _validate_root_bridge(root, "CLAUDE.md", agents_md, agents_raw_bytes, True, errors)
+    _validate_root_bridge(
+        root, "GEMINI.md", agents_md, agents_raw_bytes, has_agents_dir, errors
+    )
+
+    review_md = root / "REVIEW.md"
+    if not os.path.lexists(review_md):
+        if has_agents_dir:
+            errors.append("docGate: `.agents/` 存在时必须配置根评审宪章 `REVIEW.md`")
+    elif not review_md.is_file():
+        errors.append("docGate: `REVIEW.md` 必须是常规文件")
+    else:
+        review_bytes = review_md.read_bytes()
+        if len(review_bytes) > RULE_MAX_BYTES:
+            errors.append(
+                f"docGate: `REVIEW.md` 超过 24,000 UTF-8 字节上限（当前 {len(review_bytes)} 字节）"
+            )
+        review_lines = len(review_bytes.decode("utf-8").splitlines())
+        if review_lines > REVIEW_MAX_LINES:
+            errors.append(
+                f"docGate: `REVIEW.md` 超过 {REVIEW_MAX_LINES} 行上限（当前 {review_lines} 行）"
+            )
+
+
+def _validate_module_readmes(root: Path, errors: list[str]) -> list[Path]:
+    has_agents_dir = (root / ".agents").is_dir()
+    collected: list[Path] = []
+    for mod in MODULE_README_ANCHORS:
+        mod_dir = root / mod
+        readme = mod_dir / "README.md"
+        if has_agents_dir and mod_dir.is_dir() and not readme.is_file():
+            errors.append(
+                f"docGate: 模块 `{mod}/` 存在但缺少就近源码地图 `{mod}/README.md`"
+            )
+            continue
+        if not readme.is_file():
+            continue
+        collected.append(readme)
+        raw_bytes = readme.read_bytes()
+        if len(raw_bytes) > RULE_MAX_BYTES:
+            errors.append(
+                f"docGate: `{mod}/README.md` 超过 24,000 UTF-8 字节上限（当前 {len(raw_bytes)} 字节）"
+            )
+        text = raw_bytes.decode("utf-8")
+        line_count = len(text.splitlines())
+        if line_count > MODULE_README_MAX_LINES:
+            errors.append(
+                f"docGate: `{mod}/README.md` 超过 {MODULE_README_MAX_LINES} 行上限（当前 {line_count} 行）"
+            )
+        if has_agents_dir:
+            begin_idx = text.find(MANAGED_BEGIN)
+            end_idx = text.find(MANAGED_END)
+            if begin_idx < 0 or end_idx < 0 or end_idx <= begin_idx:
+                errors.append(
+                    f"docGate: `{mod}/README.md` 缺少成对受控规则块 `{MANAGED_BEGIN}` ... `{MANAGED_END}`"
+                )
+            else:
+                inner = text[begin_idx + len(MANAGED_BEGIN) : end_idx].strip()
+                if not inner:
+                    errors.append(
+                        f"docGate: `{mod}/README.md` 的 `{MANAGED_BEGIN}` 受控规则块内容不能为空"
+                    )
+    return collected
 
 
 def _validate_workspace_rules(root: Path, errors: list[str]) -> list[Path]:
@@ -566,7 +800,30 @@ def _validate_workspace_skills(root: Path, errors: list[str]) -> tuple[list[Path
             errors.append(f"docGate: 工作区技能 `.agents/skills/{entry.name}/` 缺少 `SKILL.md`")
             continue
         _check_skill_frontmatter(skill_md, entry.name, root, errors)
-        collected.extend(sorted(entry.rglob("*.md")))
+        collected.append(skill_md)
+        for child in sorted(entry.iterdir()):
+            if child.name not in SKILL_ALLOWED_CHILDREN:
+                errors.append(
+                    f"docGate: 技能目录 `.agents/skills/{entry.name}/` 仅允许 `SKILL.md` 与 `references/`/`scripts/`/`assets/`，禁止多余条目 `{child.name}`"
+                )
+                continue
+            if child.name == "references":
+                if not child.is_dir():
+                    errors.append(
+                        f"docGate: `.agents/skills/{entry.name}/references` 必须是目录"
+                    )
+                    continue
+                for ref_entry in sorted(child.iterdir()):
+                    if ref_entry.is_dir():
+                        errors.append(
+                            f"docGate: `.agents/skills/{entry.name}/references/` 仅支持 1 层平铺，禁止嵌套目录 `{ref_entry.name}/`"
+                        )
+                    elif not ref_entry.is_file() or ref_entry.suffix.lower() != ".md":
+                        errors.append(
+                            f"docGate: `.agents/skills/{entry.name}/references/` 仅允许 `.md` 文件，发现 `{ref_entry.name}`"
+                        )
+                    else:
+                        collected.append(ref_entry)
     if not actual_skills:
         errors.append("docGate: `.agents/skills/` 不能为空，至少须包含 1 个技能子目录")
     return collected, actual_skills
@@ -609,21 +866,20 @@ def _check_skill_frontmatter(skill_md: Path, expected_name: str, root: Path, err
         errors.append(f"docGate: `{rel}` frontmatter `name` ({name_val!r}) 必须与目录名 `{expected_name}` 一致")
     if not SKILL_NAME_RE.fullmatch(expected_name):
         errors.append(
-            f"docGate: `{rel}` 技能名 `{expected_name}` 仅允许小写英文字母、数字与连字符 `-`"
-        )
-    elif not expected_name.startswith(ALLOWED_SKILL_PREFIXES):
-        errors.append(
-            f"docGate: `{rel}` 技能名 `{expected_name}` 必须以 {ALLOWED_SKILL_PREFIXES} 之一开头"
+            f"docGate: `{rel}` 技能名 `{expected_name}` 仅允许小写英文字母开头，由小写字母、数字与连字符 `-` 组成（2–64 字符）"
         )
     if not has_desc:
         errors.append(f"docGate: `{rel}` frontmatter 缺少非空 `description` 触发说明")
 
 
-def _extract_indexed_skills(md_path: Path) -> set[str]:
+def _extract_indexed_skills(md_path: Path, actual_skills: set[str]) -> set[str]:
     raw_text = md_path.read_text(encoding="utf-8")
     body = strip_fenced_code(_strip_frontmatter(raw_text))
-    found = set(SKILL_BACKTICK_REF_RE.findall(body))
+    found = set(SKILL_LEGACY_PREFIX_BACKTICK_RE.findall(body))
     found.update(SKILL_LINK_REF_RE.findall(body))
+    for tok in INLINE_CODE_RE.findall(body):
+        if tok in actual_skills:
+            found.add(tok)
     return found
 
 
@@ -635,7 +891,7 @@ def _validate_skill_index_sync(root: Path, actual_skills: set[str], errors: list
     if not router_md.is_file():
         errors.append("docGate: 缺少技能总控路由 `.agents/skills/skill-router/SKILL.md`")
     else:
-        router_skills = _extract_indexed_skills(router_md)
+        router_skills = _extract_indexed_skills(router_md, actual_skills)
         missing_in_router = sorted(actual_skills - router_skills)
         extra_in_router = sorted(router_skills - actual_skills)
         if missing_in_router:
@@ -647,18 +903,18 @@ def _validate_skill_index_sync(root: Path, actual_skills: set[str], errors: list
                 f"docGate: `.agents/skills/skill-router/SKILL.md` 存在未定义幽灵技能索引: {extra_in_router}"
             )
 
-    claude_md = root / "CLAUDE.md"
-    if claude_md.is_file():
-        claude_skills = _extract_indexed_skills(claude_md)
-        missing_in_claude = sorted(actual_skills - claude_skills)
-        extra_in_claude = sorted(claude_skills - actual_skills)
-        if missing_in_claude:
+    agents_md = root / "AGENTS.md"
+    if agents_md.is_file() and not agents_md.is_symlink():
+        agents_skills = _extract_indexed_skills(agents_md, actual_skills)
+        missing_in_agents = sorted(actual_skills - agents_skills)
+        extra_in_agents = sorted(agents_skills - actual_skills)
+        if missing_in_agents:
             errors.append(
-                f"docGate: `CLAUDE.md` 漏列已存在技能: {missing_in_claude}"
+                f"docGate: `AGENTS.md` 漏列已存在技能: {missing_in_agents}"
             )
-        if extra_in_claude:
+        if extra_in_agents:
             errors.append(
-                f"docGate: `CLAUDE.md` 存在未定义幽灵技能索引: {extra_in_claude}"
+                f"docGate: `AGENTS.md` 存在未定义幽灵技能索引: {extra_in_agents}"
             )
 
 
@@ -933,7 +1189,7 @@ def main() -> int:
             all_errors.extend(errs)
         else:
             print(
-                "docGate ✓ 目录白名单（specs/adr/guides）、根规则/AGENTS.md、.agents/rules 与 skills 强校验、索引双向同步及零断链校验通过"
+                "docGate ✓ 目录白名单（specs/adr/guides）、根 AGENTS.md/CLAUDE.md/GEMINI.md/REVIEW.md、四端模块地图、.agents/rules 与全量 skills 强校验、索引双向同步、零断链/锚点及反引号路径存活校验通过"
             )
 
     if run_all or args.contracts:
