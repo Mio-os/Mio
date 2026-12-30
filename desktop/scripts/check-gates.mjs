@@ -42,7 +42,7 @@ const DS_FORBIDDEN_RE =
 const SHARED_FORBIDDEN_RE = /from\s+["']@\/(?:shell|features)(?:\/|["'])/;
 const FEATURE_IMPORT_RE = /from\s+["']@\/features\/([^/"']+)/g;
 const HARDCODED_COLOR_RE =
-  /\b(?:text-white|bg-white)\b|\b(?:bg|border)-black\/|(?:#[0-9a-fA-F]{6}\b)/i;
+  /(?<![&A-Za-z0-9_$-])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|\b(?:rgba?|hsla?|oklch)\s*\(|\b(?:bg|text|border|ring|fill|stroke)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950))(?:\/[0-9]+)?\b/i;
 const DS_SUBPATH_SPEC_RE =
   /(?:from\s+|import\s+|import\s*\(\s*)["'](@\/designsystem\/[^"']+)["']/g;
 const MAIN_ALLOWED_DS_CSS_SPEC = "@/designsystem/core/styles/index.css";
@@ -180,7 +180,7 @@ function isTypeOnlyExportDecl(node) {
  * - 28b：`getColorCatalogFacade` / `getColorSource` / `setRegisteredColorSystem` 严格白名单；
  * - 28c：全仓非 `packs/` CSS 禁静默 `--mio-*` 声明兜底（仅 `tokens.css` 30 条不变量与 `base.css` instant 0ms 覆写）及禁 `var(--mio-*, fallback)` 静态回退。
  */
-export function findColorAndStyleTierLeaks(rel, rawText) {
+export function findColorAndStyleTierLeaks(rel, rawText, existingSf = null) {
   const normRel = normalizeRelPath(rel);
   const hits = [];
 
@@ -239,13 +239,13 @@ export function findColorAndStyleTierLeaks(rel, rawText) {
 
   if (!/\.(?:ts|tsx)$/.test(normRel)) return hits;
 
-  const sf = parseSourceFile(normRel, rawText);
+  const sf = existingSf ?? parseSourceFile(normRel, rawText);
   const lineOf = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
   const fromTier = classifyDesignSystemTier(normRel);
 
   // 28c（TS/TSX 同步封口）：非 packs/ 源码中的内联 CSS 字符串同样禁止 var(--mio-*, fallback) 静态回退
   if (fromTier !== "packs") {
-    const noComments = stripComments(rawText);
+    const noComments = stripComments(rawText, sf);
     for (const m of noComments.matchAll(ANY_MIO_VAR_FALLBACK_RE)) {
       if (ALLOWED_LOCAL_CSS_FALLBACK_VARS.has(m[1].toLowerCase())) continue;
       const ln = noComments.slice(0, m.index).split("\n").length;
@@ -724,6 +724,10 @@ export function runDesktopGates({
       if (entry.name.endsWith(".css")) {
         const cssRaw = fs.readFileSync(full, "utf8");
         const cssLines = cssRaw.split(/\r?\n/);
+        // 9. 非 packs/ CSS 禁止散落硬编码色值
+        if (!isPackOrKitCss(rel) && HARDCODED_COLOR_RE.test(stripCssBlockComments(cssRaw))) {
+          results.hardcodedColorLeaks.push(rel);
+        }
         // 15. CSS 单文件 ≤ 600 行硬门
         if (cssLines.length > 600) {
           results.cssOver600.push(`${rel} (${cssLines.length})`);
@@ -765,7 +769,8 @@ export function runDesktopGates({
       if (!/\.(?:ts|tsx)$/.test(entry.name)) continue;
 
       const text = fs.readFileSync(full, "utf8");
-      const code = stripComments(text);
+      const sf = parseSourceFile(rel, text);
+      const code = stripComments(text, sf);
       const lines = text.split(/\r?\n/);
 
       // 1. 生产 TS/TSX 单文件 ≤ 600 行硬门
@@ -818,11 +823,13 @@ export function runDesktopGates({
           results.settingsModalLeaks.push(rel);
         }
       }
-      // 9. 禁止散落硬编码黑白与十六进制色值（仅允许 designsystem/color/、designsystem/packs/ 与壁纸/桌宠预设表，core/ 不再整体豁免）
+      // 9. 禁止散落硬编码黑白、色板类、函数色与十六进制色值（仅允许 designsystem/color/、designsystem/packs/、编译器/光学原语与壁纸/桌宠预设表）
       if (
         !rel.startsWith("designsystem/color/") &&
         !rel.startsWith("designsystem/packs/") &&
         rel !== "designsystem/core/gradients.ts" &&
+        rel !== "designsystem/core/styleKitCssCompiler.ts" &&
+        rel !== "designsystem/core/surfaceLighting.ts" &&
         !rel.endsWith("builtInMioPack.ts") &&
         !rel.endsWith("builtInSpritePack.ts") &&
         HARDCODED_COLOR_RE.test(code)
@@ -896,11 +903,11 @@ export function runDesktopGates({
         results.rawImgLeaks.push(rel);
       }
       // 26. 全仓生产源码视觉纯度严格 0 容忍（零基线豁免）
-      results.stylePurityLeaks.push(...scanStylePurityForFile(rel, text));
+      results.stylePurityLeaks.push(...scanStylePurityForFile(rel, text, sf));
       // 27. Dev 试金石风格包隔离守门
       results.devPackIsolationLeaks.push(...findDevPackIsolationLeaks(rel, text));
       // 28. 三层色彩与风格包物理隔离（28a 导入方向 + 28b ColorCatalogFacade 白名单）
-      results.colorAndStyleTierLeaks.push(...findColorAndStyleTierLeaks(rel, text));
+      results.colorAndStyleTierLeaks.push(...findColorAndStyleTierLeaks(rel, text, sf));
     }
   }
 

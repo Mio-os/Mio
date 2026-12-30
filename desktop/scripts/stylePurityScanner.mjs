@@ -38,6 +38,10 @@ const RAW_TEXT_INPUT_ALLOWED_FILES = new Set([
   "designsystem/components/Select.tsx",
 ]);
 
+const RAW_TEXTAREA_ALLOWED_FILES = new Set([
+  "designsystem/components/FormControls.tsx",
+]);
+
 const ALLOWED_RAW_INPUT_TYPES = new Set([
   "file",
   "color",
@@ -373,7 +377,7 @@ function scanCssStylePurity(normRel, rawCss) {
  * - 动效：硬编码 `duration-*`/`delay-*`/`ease-*`、内联 `style.transition` 与非令牌 CSS 动效
  * - 字体：硬编码 `font-[...]`、内联 `fontFamily` 与非令牌 CSS `font-family`
  */
-export function scanStylePurityForFile(rel, content) {
+export function scanStylePurityForFile(rel, content, existingSf = null) {
   const normRel = normalizeRelPath(rel);
   if (isStylePurityExcludedPath(normRel)) return [];
   if (normRel.endsWith(".css")) {
@@ -382,7 +386,7 @@ export function scanStylePurityForFile(rel, content) {
   if (!/\.(?:ts|tsx)$/.test(normRel)) return [];
 
   const hits = [];
-  const sf = parseSourceFile(normRel, content);
+  const sf = existingSf ?? parseSourceFile(normRel, content);
   const lineOf = (pos) => sf.getLineAndCharacterOfPosition(pos).line + 1;
 
   const inspectClassText = (text, pos, { skipBareRounded = false } = {}) => {
@@ -409,6 +413,12 @@ export function scanStylePurityForFile(rel, content) {
       const tag = node.tagName.getText(sf);
       if (tag === "button" && !RAW_BUTTON_ALLOWED_FILES.has(normRel)) {
         hits.push(`${normRel}:${lineOf(node.getStart(sf))} [raw-button] (<button>)`);
+      }
+      if (tag === "textarea" && !RAW_TEXTAREA_ALLOWED_FILES.has(normRel)) {
+        hits.push(`${normRel}:${lineOf(node.getStart(sf))} [raw-textarea] (<textarea>)`);
+      }
+      if (tag === "select") {
+        hits.push(`${normRel}:${lineOf(node.getStart(sf))} [raw-select] (<select>)`);
       }
       if (tag === "input" && !RAW_TEXT_INPUT_ALLOWED_FILES.has(normRel)) {
         let typeAttr = null;
