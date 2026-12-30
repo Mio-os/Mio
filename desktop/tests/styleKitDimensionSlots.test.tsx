@@ -379,7 +379,7 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     const pillView = render(<Button pill>胶囊</Button>);
     const pillBtn = pillView.getByRole("button", { name: "胶囊" });
     expect(pillBtn.className).toContain("mio-btn");
-    expect(pillBtn.className).toContain("rounded-mio-pill");
+    expect(pillBtn.className).toContain("mio-btn-pill");
     expect(pillBtn.className).not.toContain("rounded-mio-sm");
     pillView.unmount();
 

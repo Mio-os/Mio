@@ -76,6 +76,7 @@
 
   /* G8. 动效语义类：duration-mio-fast / duration-mio-normal / duration-mio-slow / ease-mio-out */
   --default-transition-duration: var(--mio-motion-fast);
+  --default-transition-timing-function: var(--mio-ease-out);
   --transition-duration-mio-fast: var(--mio-motion-fast);
   --transition-duration-mio-normal: var(--mio-motion-normal);
   --transition-duration-mio-slow: var(--mio-motion-slow);

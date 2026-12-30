@@ -373,7 +373,7 @@ describe("T08 + T-G04: Desktop 28 条全仓零容忍门禁封口 + 三层色彩/
     `;
     expect(gateApi.scanStylePurityForFile!("shared/GoodRounded.tsx", roundedGood)).toEqual([]);
 
-    // T08-4：shadow / shadow-sm / shadow-md / shadow-lg / shadow-xl / shadow-2xl / shadow-inner / 透明度修饰符 / 任意非令牌阴影必红；shadow-none 与 shadow-[var(--mio-...)] 放行
+    // T08-4：shadow / shadow-sm / shadow-md / shadow-lg / shadow-xl / shadow-2xl / shadow-inner / 透明度修饰符 / 任意非令牌阴影必红；shadow-none 与令牌阴影放行
     const shadowBad = `
       export function BadShadows() {
         return (

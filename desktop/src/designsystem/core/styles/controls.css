@@ -33,21 +33,12 @@
   transform: none;
 }
 
-/* M3 Expressive 弹性动效范式：弹簧过冲曲线 + 按压圆角收敛形变 */
+/* M3 Expressive 弹性动效范式：弹簧过冲曲线（胶囊与芯片按压形变在 controlSockets.css @layer components 末尾） */
 :root[data-motion-mode="expressive"] :is(.mio-tactile, .mio-btn, .mio-icon-btn, .mio-choice-chip, .mio-segmented-tab, .mio-tactile-switch-thumb) {
   transition-timing-function: var(--mio-ease-out);
 }
-:root[data-motion-mode="expressive"] :is(.mio-btn, .mio-choice-chip):active:not(:disabled) {
-  border-radius: var(--mio-radius-sm);
-}
 :root[data-motion-mode="expressive"] :is(.mio-pop-in, .mio-select-menu-down, .mio-select-menu-up) {
   animation-timing-function: var(--mio-ease-out);
-}
-
-/* 机械阶跃动效范式：控件微交互与弹层入场使用 3 帧硬阶跃 */
-:root[data-motion-mode="stepped"] :is(.mio-tactile, .mio-btn, .mio-icon-btn, .mio-choice-chip, .mio-segmented-tab, .mio-tactile-switch-thumb, .mio-pop-in, .mio-select-menu-down, .mio-select-menu-up) {
-  transition-timing-function: steps(3, end);
-  animation-timing-function: steps(3, end);
 }
 
 /* 列表行与卡片专用按压反馈：悬停柔和提亮、点击干脆直达、零缩放变形 */
@@ -439,6 +430,12 @@ input[type="number"].mio-field,
   box-shadow: var(--mio-chip-selected-shadow);
   font-weight: 600;
 }
+.mio-choice-chip-pill {
+  border-radius: var(--mio-radius-pill);
+}
+.mio-choice-chip-rounded {
+  border-radius: var(--mio-radius-sm);
+}
 
 @keyframes mio-select-enter-down {
   from {
@@ -572,4 +569,10 @@ input[type="number"].mio-field,
     transition-duration: 0.01ms !important;
   }
   .mio-tactile:active:not(:disabled) { transform: none; }
+}
+
+/* 机械阶跃动效范式置于无层区，确保压过 @layer utilities 的 transition-* 默认曲线 */
+:root[data-motion-mode="stepped"] :is(.mio-tactile, .mio-btn, .mio-icon-btn, .mio-choice-chip, .mio-segmented-tab, .mio-tactile-switch-thumb, .mio-pop-in, .mio-select-menu-down, .mio-select-menu-up) {
+  transition-timing-function: steps(3, end);
+  animation-timing-function: steps(3, end);
 }

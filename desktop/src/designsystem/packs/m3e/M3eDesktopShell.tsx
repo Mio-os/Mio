@@ -10,7 +10,7 @@ import type { ShellFrameModel } from "../../core/shellContracts";
 /**
  * Material 3 Expressive（`mio_m3e`）桌面专属壳体（纯 Props，零 store / Tauri / context 依赖）：
  * - 顶栏中枢呈 `HorizontalFloatingToolbar` 浮动胶囊导航轨，选中项切换 `primary` 高亮胶囊；
- * - 主舞台包裹于柔和圆角 tonal 卡片画布（`Surface slot="card"`）之内，完整透传全部导航与窗口控制插槽。
+ * - 主舞台包裹于柔和圆角 tonal 画布容器（`bg-[var(--mio-bg)]`）之内，完整透传全部导航与窗口控制插槽。
  */
 export function M3eDesktopShell({
   activeNavId,

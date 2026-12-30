@@ -13,10 +13,17 @@ import { AppIcons } from "../../icons/AppIcons";
  * - `ChoiceChip`：M3E ToggleButton 形态，选中态切换色调填充与形态圆角。
  */
 
-export function M3eButton({ pill = true, className = "", ...rest }: ButtonProps) {
+export function M3eButton({
+  pill,
+  variant = "secondary",
+  className = "",
+  ...rest
+}: ButtonProps) {
+  const effectivePill = pill ?? (variant !== "ghost");
   return (
     <DefaultButton
-      pill={pill}
+      variant={variant}
+      pill={effectivePill}
       className={`transition-[border-radius,transform,background-color,box-shadow] duration-mio-fast ${className}`.trim()}
       {...rest}
     />
@@ -146,8 +153,8 @@ export function M3eChoiceChip({
       : selected
         ? "rounded-mio-md"
         : shape === "rounded"
-          ? "rounded-mio-sm"
-          : "rounded-mio-pill";
+          ? "mio-choice-chip-rounded"
+          : "mio-choice-chip-pill";
 
   return (
     <NativeButton

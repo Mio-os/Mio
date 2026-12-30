@@ -221,7 +221,7 @@ export function Popover({
     const maxH = Math.max(120, Math.floor(vp.height - VIEWPORT_EDGE_GAP_PX * 2));
     content.style.width = isMobileCentered ? `${maxW}px` : "";
     content.style.maxWidth = `${maxW}px`;
-    content.style.maxHeight = `${maxH}px`;
+    content.style.maxHeight = `min(var(--mio-popover-max-h), ${maxH}px)`;
     const contentW = isMobileCentered
       ? Math.max(1, maxW)
       : Math.max(1, Math.min(content.offsetWidth, maxW));

@@ -156,34 +156,34 @@
     -webkit-backdrop-filter: none;
   }
 
-  :root:not([data-rich-bg="true"]) .mio-slot-card,
-  :root:not([data-rich-bg="true"]) .mio-slot-assistant-bubble,
-  :root:not([data-rich-bg="true"]) .mio-slot-user-bubble,
-  :root[data-suspends-wallpaper="true"] .mio-slot-card,
-  :root[data-suspends-wallpaper="true"] .mio-slot-assistant-bubble,
-  :root[data-suspends-wallpaper="true"] .mio-slot-user-bubble,
+  :root:not([data-rich-bg="true"]) .mio-slot-card:not(:where([data-style-pack-preview] *)),
+  :root:not([data-rich-bg="true"]) .mio-slot-assistant-bubble:not(:where([data-style-pack-preview] *)),
+  :root:not([data-rich-bg="true"]) .mio-slot-user-bubble:not(:where([data-style-pack-preview] *)),
+  :root[data-suspends-wallpaper="true"] .mio-slot-card:not(:where([data-style-pack-preview] *)),
+  :root[data-suspends-wallpaper="true"] .mio-slot-assistant-bubble:not(:where([data-style-pack-preview] *)),
+  :root[data-suspends-wallpaper="true"] .mio-slot-user-bubble:not(:where([data-style-pack-preview] *)),
   .mio-no-backdrop {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
 
-  /* Route B（background_only）：无自定义壁纸/渐变画布时关闭全部 6 个透光槽实时模糊，并在 ambient 毛玻璃基底叠加静态细颗粒兜底 */
-  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-panel,
-  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-card,
-  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-float,
-  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-assistant-bubble,
-  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-user-bubble,
-  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-pill {
+  /* Route B（background_only）：无自定义壁纸/渐变画布时关闭全部 6 个透光槽实时模糊，并在 ambient 毛玻璃基底叠加静态细颗粒兜底（排除预览卡子树） */
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-panel:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-card:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-float:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-assistant-bubble:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-user-bubble:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) .mio-slot-pill:not(:where([data-style-pack-preview] *)) {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
   }
 
-  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-panel,
-  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-card,
-  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-float,
-  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-assistant-bubble,
-  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-user-bubble,
-  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-pill {
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-panel:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-card:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-float:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-assistant-bubble:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-user-bubble:not(:where([data-style-pack-preview] *)),
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-pill:not(:where([data-style-pack-preview] *)) {
     background-image: var(--mio-fallback-grain-img);
   }
 
@@ -208,6 +208,57 @@
   }
 
   :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) .mio-slot-pill {
+    background-color: var(--mio-slot-pill-opaque-bg);
+  }
+
+  /* 非 ambient 预览卡高特异度自包含还原，防止全局 Route B 实底覆盖透光/压模预览卡（不依赖 data-mode 是否挂载） */
+  :root [data-style-pack-preview][data-style-pack-preview]:not([data-preview-canvas="ambient"]) .mio-slot-panel {
+    background-color: var(--mio-slot-panel-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview]:not([data-preview-canvas="ambient"]) .mio-slot-card {
+    background-color: var(--mio-slot-card-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview]:not([data-preview-canvas="ambient"]) .mio-slot-float {
+    background-color: var(--mio-slot-float-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview]:not([data-preview-canvas="ambient"]) .mio-slot-assistant-bubble {
+    background-color: var(--mio-slot-assistant-bubble-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview]:not([data-preview-canvas="ambient"]) .mio-slot-user-bubble {
+    background-color: var(--mio-slot-user-bubble-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview]:not([data-preview-canvas="ambient"]) .mio-slot-pill {
+    background-color: var(--mio-slot-pill-bg);
+  }
+
+  /* 自包含预览卡通用能力规则（独立于当前 :root 激活风格包） */
+  [data-style-pack-preview][data-preview-canvas="ambient"] :is(.mio-slot-panel, .mio-slot-card, .mio-slot-float, .mio-slot-assistant-bubble, .mio-slot-user-bubble, .mio-slot-pill) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-image: var(--mio-fallback-grain-img);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-panel,
+  [data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-panel {
+    background-color: var(--mio-slot-panel-opaque-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-card,
+  [data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-card {
+    background-color: var(--mio-slot-card-opaque-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-float,
+  [data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-float {
+    background-color: var(--mio-slot-float-opaque-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-assistant-bubble,
+  [data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-assistant-bubble {
+    background-color: var(--mio-slot-assistant-bubble-opaque-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-user-bubble,
+  [data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-user-bubble {
+    background-color: var(--mio-slot-user-bubble-opaque-bg);
+  }
+  :root [data-style-pack-preview][data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-pill,
+  [data-style-pack-preview][data-preview-canvas="ambient"] .mio-slot-pill {
     background-color: var(--mio-slot-pill-opaque-bg);
   }
 
@@ -341,18 +392,8 @@
 /* ─── 声明式圆角曲率与分组卡片拓扑规则（按能力属性 [data-corner-curve] / [data-group-card] 派发，所有内置及自定义 StyleKit 自动复用） ─── */
 
 @supports (corner-shape: squircle) {
-  :root[data-corner-curve="squircle"] .mio-slot-card,
-  :root[data-corner-curve="squircle"] .mio-slot-float,
-  :root[data-corner-curve="squircle"] .mio-slot-panel,
-  :root[data-corner-curve="squircle"] .mio-slot-inset,
-  :root[data-corner-curve="squircle"] .mio-slot-pill,
-  :root[data-corner-curve="squircle"] .mio-slot-assistant-bubble,
-  :root[data-corner-curve="squircle"] .mio-slot-user-bubble,
-  :root[data-corner-curve="squircle"] .mio-field,
-  :root[data-corner-curve="squircle"] .mio-btn-primary,
-  :root[data-corner-curve="squircle"] .mio-btn-secondary,
-  :root[data-corner-curve="squircle"] .mio-choice-chip,
-  :root[data-corner-curve="squircle"] .mio-select-field {
+  :root[data-corner-curve="squircle"] :is(.mio-slot-card, .mio-slot-float, .mio-slot-panel, .mio-slot-inset, .mio-slot-pill, .mio-slot-assistant-bubble, .mio-slot-user-bubble, .mio-field, .mio-btn-primary, .mio-btn-secondary, .mio-choice-chip, .mio-select-field):not(:where([data-style-pack-preview] *)),
+  [data-style-pack-preview][data-preview-corner-curve="squircle"] :is(.mio-slot-card, .mio-slot-float, .mio-slot-panel, .mio-slot-inset, .mio-slot-pill, .mio-slot-assistant-bubble, .mio-slot-user-bubble) {
     corner-shape: squircle;
   }
 }

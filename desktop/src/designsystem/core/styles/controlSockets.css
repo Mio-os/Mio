@@ -256,4 +256,12 @@
       inset: calc(-1 * var(--mio-space-compact)) calc(-1 * var(--mio-space-sm));
     }
   }
+
+  /* 按钮胶囊默认圆角与 M3 Expressive 按压圆角形变（位于 @layer components 末尾，不压制 @layer utilities 显式圆角） */
+  .mio-btn-pill {
+    border-radius: var(--mio-radius-pill);
+  }
+  :root[data-motion-mode="expressive"] :is(.mio-btn-pill, .mio-choice-chip):active:not(:disabled) {
+    border-radius: var(--mio-radius-sm);
+  }
 }

@@ -368,7 +368,7 @@ function scanCssStylePurity(normRel, rawCss) {
 /**
  * 基于真实 TypeScript TSX AST + CSS 的全仓单文件视觉纯度单源扫描器（Gate #26，全目录严格 0 容忍）：
  * - 形状：`rounded-full` 与裸 `rounded`（跳过 JSX `shape="rounded"` 与 `shape = "rounded"` 默认参数）
- * - 阴影：裸 `shadow` / `shadow-2xs..2xl` / `shadow-inner` / 非令牌 `shadow-[...]`（放行 `shadow-none` 与 `shadow-[var(--mio-...)]`）
+ * - 阴影：裸 `shadow` / `shadow-2xs..2xl` / `shadow-inner` / 非令牌任意阴影（放行 `shadow-none` 与令牌阴影）
  * - 控件：裸 `<button>`、可见裸文本 `<input>`、`<Surface as="button">` 与 `<Button>`/`<IconButton>` 混挂 `mio-pressable`
  * - 边框：固定/小数 `border*` 与 `divide-[xy]*`
  * - 动效：硬编码 `duration-*`/`delay-*`/`ease-*`、内联 `style.transition` 与非令牌 CSS 动效

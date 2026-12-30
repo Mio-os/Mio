@@ -48,6 +48,7 @@ export function FluidPreviewCard({ baseInput, tuning }: StylePackPreviewProps) {
     <div
       aria-hidden="true"
       data-style-pack-preview="mio_fluid"
+      data-preview-canvas="ambient"
       data-mode={baseInput.isDark ? "dark" : "light"}
       style={previewStyle}
       className="relative flex h-[112px] w-full flex-col overflow-hidden rounded-mio-md border-mio-hairline p-mio-sm"

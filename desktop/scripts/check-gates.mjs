@@ -831,7 +831,6 @@ export function runDesktopGates({
         rel !== "designsystem/core/styleKitCssCompiler.ts" &&
         rel !== "designsystem/core/surfaceLighting.ts" &&
         rel !== "features/pets/core/builtInMioPack.ts" &&
-        rel !== "features/pets/core/builtInSpritePack.ts" &&
         HARDCODED_COLOR_RE.test(code)
       ) {
         results.hardcodedColorLeaks.push(rel);

@@ -49,7 +49,7 @@ export function buildButtonClass(
     surfaceSlot ? surfaceSlotClass(surfaceSlot) : VARIANT_CLS[variant],
     surfaceSlot && opaque ? "mio-surface-opaque" : "",
     SIZE_CLS[size],
-    pill ? "rounded-mio-pill" : "",
+    pill ? "mio-btn-pill" : "",
     className,
   ]
     .filter(Boolean)
