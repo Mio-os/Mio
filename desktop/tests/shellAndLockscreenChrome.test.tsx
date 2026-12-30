@@ -114,13 +114,14 @@ describe("Task D4 (T11): StylePack.chrome (DesktopShell / MobileShell / Lockscre
   });
 
   describe("1. ShellFrameHost 桌面/移动双外壳与 WindowControls 委托 StylePack.chrome", () => {
-    it("3 套内置风格包均在 chrome.DesktopShell 自持纯 Props 桌面壳且零 data-tauri-drag-region", () => {
+    it("4 套内置风格包均在 chrome.DesktopShell 自持纯 Props 桌面壳且零 data-tauri-drag-region", () => {
       expect(resolveStylePack("mio_fluid").chrome?.DesktopShell).toBeTypeOf("function");
       expect(resolveStylePack("mio_neumorphism").chrome?.DesktopShell).toBeTypeOf("function");
       expect(resolveStylePack("mio_liquid_glass").chrome?.DesktopShell).toBeTypeOf("function");
+      expect(resolveStylePack("mio_m3e").chrome?.DesktopShell).toBeTypeOf("function");
 
       const desktopFluid = computeWindowFluid(1440);
-      for (const packId of ["mio_fluid", "mio_neumorphism", "mio_liquid_glass"] as const) {
+      for (const packId of ["mio_fluid", "mio_neumorphism", "mio_liquid_glass", "mio_m3e"] as const) {
         act(() => {
           useThemeStore.getState().setStyleKitId(packId);
         });

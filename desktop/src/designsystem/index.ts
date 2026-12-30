@@ -332,6 +332,8 @@ export {
   type StatusBannerProps,
   type SliderProps,
   type CheckboxProps,
+  type TextInputProps,
+  type TextAreaProps,
 } from "./components/FormControls";
 export { ModalDialog, type ModalDialogProps } from "./components/ModalDialog";
 export { ConfirmDialog, type ConfirmDialogProps } from "./components/ConfirmDialog";

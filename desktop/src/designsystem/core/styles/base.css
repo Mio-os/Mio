@@ -314,6 +314,24 @@ svg.mio-monochrome-icon {
   transform: none;
 }
 
+/* M3 Expressive 弹性动效范式：消费风格包注入的弹簧过冲缓动曲线 */
+:root[data-motion-mode="expressive"] .mio-prose-anchor-flash {
+  animation-timing-function: var(--mio-ease-out);
+}
+
+:root[data-motion-mode="expressive"] .mio-swatch-pill,
+:root[data-motion-mode="expressive"] .mio-ink-pill {
+  transition-timing-function: var(--mio-ease-out);
+}
+
+/* 机械阶跃动效范式（data-motion-mode="stepped"）：所有微交互与过渡锁定 3 帧硬阶跃 */
+:root[data-motion-mode="stepped"] *,
+:root[data-motion-mode="stepped"] *::before,
+:root[data-motion-mode="stepped"] *::after {
+  transition-timing-function: steps(3, end);
+  animation-timing-function: steps(3, end);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .mio-turn-pill-pulse {
     display: none;

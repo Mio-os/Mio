@@ -2,10 +2,10 @@ import { useMemo, useSyncExternalStore } from "react";
 import { useShallow } from "zustand/react/shallow";
 import {
   AppIcons,
-  Button,
   CardGroup,
   getAllStylePacks,
   getColorCatalogFacade,
+  InteractiveSurfaceCard,
   resolveStylePack,
   StyleTuningPanel,
   subscribeStylePackRegistry,
@@ -68,18 +68,19 @@ export function PreferenceUiStyleCard() {
 
   return (
     <CardGroup title="UI 风格">
-      <div className="grid grid-cols-1 gap-mio-base sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-mio-base sm:grid-cols-2 lg:grid-cols-4">
         {packs.map((pack) => {
           const active = pack.id === activePack.id;
           const Preview = pack.PreviewCard;
           return (
-            <Button
+            <InteractiveSurfaceCard
               key={pack.id}
-              variant="ghost"
+              slot="card"
+              radius="lg"
               pressFeedback="pressable"
               aria-pressed={active}
               onClick={() => theme.setStyleKitId(pack.id)}
-              className={`flex h-auto flex-col items-stretch justify-start gap-mio-compact whitespace-normal rounded-[var(--mio-radius-lg)] border-mio-hairline bg-[var(--mio-slot-card-bg)] p-mio-base text-left font-normal ${
+              className={`flex h-auto flex-col items-stretch justify-start gap-mio-compact whitespace-normal border-mio-hairline p-mio-base text-left font-normal ${
                 active
                   ? "border-[var(--mio-accent)] ring-1 ring-[var(--mio-accent)]/20"
                   : "border-[var(--mio-hairline)]"
@@ -108,7 +109,7 @@ export function PreferenceUiStyleCard() {
                   {pack.description}
                 </div>
               </div>
-            </Button>
+            </InteractiveSurfaceCard>
           );
         })}
       </div>

@@ -35,9 +35,11 @@ export function LiquidGlassPreviewCard({ baseInput, tuning }: StylePackPreviewPr
       "--mio-accent-fg": resolved.accentFg,
       "--mio-border": resolved.border,
       "--mio-hairline": resolved.border,
+      "--mio-radius-xs": "7px",
+      "--mio-radius-sm": "8px",
+      "--mio-radius-md": "10px",
       "--mio-radius-pill": "9999px",
       "--mio-border-hairline": "0.5px",
-      borderRadius: "10px",
       backgroundColor: resolved.bg,
       borderColor: resolved.border,
     } as CSSProperties;
@@ -49,7 +51,7 @@ export function LiquidGlassPreviewCard({ baseInput, tuning }: StylePackPreviewPr
       data-style-pack-preview="mio_liquid_glass"
       data-mode={baseInput.isDark ? "dark" : "light"}
       style={previewStyle}
-      className="relative flex h-[112px] w-full flex-col overflow-hidden border-mio-hairline p-mio-sm"
+      className="relative flex h-[112px] w-full flex-col overflow-hidden rounded-mio-md border-mio-hairline p-mio-sm"
     >
       <div className="mb-mio-sm flex h-4.5 shrink-0 items-center justify-between gap-mio-xs px-0.5">
         <Surface
@@ -88,8 +90,8 @@ export function LiquidGlassPreviewCard({ baseInput, tuning }: StylePackPreviewPr
       <div className="flex min-h-0 flex-1 gap-mio-xs">
         <Surface
           slot="panel"
+          radius="sm"
           noBackdrop
-          style={{ borderRadius: "8px" }}
           className="flex w-[32%] shrink-0 flex-col justify-between p-1.5"
         >
           <span className="h-1.5 w-4/5 rounded-mio-pill bg-[var(--mio-accent)]/80" />
@@ -102,15 +104,15 @@ export function LiquidGlassPreviewCard({ baseInput, tuning }: StylePackPreviewPr
             <Surface
               as="span"
               slot="userBubble"
+              radius="xs"
               noBackdrop
-              style={{ borderRadius: "7px" }}
               className="h-3.5 w-[54%]"
             />
           </div>
           <Surface
             slot="assistantBubble"
+            radius="sm"
             noBackdrop
-            style={{ borderRadius: "8px" }}
             className="flex flex-1 flex-col justify-center gap-1 p-1.5"
           >
             <span className="h-1.5 w-4/5 rounded-mio-pill bg-[var(--mio-text)]/40" />

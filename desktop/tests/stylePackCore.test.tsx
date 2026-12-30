@@ -66,12 +66,13 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
   });
 
   describe("T01: 3 套内置 StylePack 光学不变量、TuningSchema 白名单清洗与纯 Props PreviewCard", () => {
-    it("注册表暴露全部 3 套内置 StylePack 并严格满足 7+2 契约与挂起声明", () => {
+    it("注册表暴露全部 4 套内置 StylePack 并严格满足 7+2 契约与挂起声明", () => {
       const packs = getAllStylePacks();
       expect(packs.map((p) => p.id)).toEqual([
         "mio_fluid",
         "mio_neumorphism",
         "mio_liquid_glass",
+        "mio_m3e",
       ]);
 
       const fluid = resolveStylePack("mio_fluid");

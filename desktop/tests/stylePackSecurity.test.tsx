@@ -344,6 +344,7 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
       "mio_fluid",
       "mio_neumorphism",
       "mio_liquid_glass",
+      "mio_m3e",
     ]);
   });
 

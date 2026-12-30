@@ -23,7 +23,7 @@ export interface ChoiceChipProps {
 const SHAPE_CLS: Record<NonNullable<ChoiceChipProps["shape"]>, string> = {
   pill: "rounded-mio-pill",
   rounded: "rounded-[var(--mio-radius-sm)]",
-  circle: "h-7 w-7 justify-center rounded-mio-pill p-0",
+  circle: "h-[var(--mio-control-h-xs)] w-[var(--mio-control-h-xs)] justify-center rounded-mio-pill p-0",
 };
 
 const SIZE_CLS: Record<NonNullable<ChoiceChipProps["size"]>, string> = {

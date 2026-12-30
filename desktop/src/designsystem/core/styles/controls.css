@@ -33,6 +33,23 @@
   transform: none;
 }
 
+/* M3 Expressive 弹性动效范式：弹簧过冲曲线 + 按压圆角收敛形变 */
+:root[data-motion-mode="expressive"] :is(.mio-tactile, .mio-btn, .mio-icon-btn, .mio-choice-chip, .mio-segmented-tab, .mio-tactile-switch-thumb) {
+  transition-timing-function: var(--mio-ease-out);
+}
+:root[data-motion-mode="expressive"] :is(.mio-btn, .mio-choice-chip):active:not(:disabled) {
+  border-radius: var(--mio-radius-sm);
+}
+:root[data-motion-mode="expressive"] :is(.mio-pop-in, .mio-select-menu-down, .mio-select-menu-up) {
+  animation-timing-function: var(--mio-ease-out);
+}
+
+/* 机械阶跃动效范式：控件微交互与弹层入场使用 3 帧硬阶跃 */
+:root[data-motion-mode="stepped"] :is(.mio-tactile, .mio-btn, .mio-icon-btn, .mio-choice-chip, .mio-segmented-tab, .mio-tactile-switch-thumb, .mio-pop-in, .mio-select-menu-down, .mio-select-menu-up) {
+  transition-timing-function: steps(3, end);
+  animation-timing-function: steps(3, end);
+}
+
 /* 列表行与卡片专用按压反馈：悬停柔和提亮、点击干脆直达、零缩放变形 */
 .mio-pressable {
   transition:
@@ -73,26 +90,20 @@
   opacity: 0.45;
 }
 .mio-btn-xs {
-  --_btn-h-xs: 24px;
-  --_btn-px-xs: 8px;
-  height: var(--_btn-h-xs);
-  padding-inline: var(--_btn-px-xs);
+  height: calc(var(--mio-control-h-xs) - var(--mio-space-xs));
+  padding-inline: var(--mio-space-md);
   font-size: var(--mio-text-xs);
   border-radius: var(--mio-radius-xs);
 }
 .mio-btn-sm {
-  --_btn-h-sm: 28px;
-  --_btn-px-sm: 10px;
-  height: var(--_btn-h-sm);
-  padding-inline: var(--_btn-px-sm);
+  height: var(--mio-control-h-xs);
+  padding-inline: var(--mio-space-compact);
   font-size: var(--mio-text-sm);
   border-radius: var(--mio-radius-sm);
 }
 .mio-btn-md {
-  --_btn-h-md: 32px;
-  --_btn-px-md: 14px;
-  height: var(--_btn-h-md);
-  padding-inline: var(--_btn-px-md);
+  height: var(--mio-control-h-sm);
+  padding-inline: var(--mio-space-base);
   font-size: var(--mio-text-sm);
   border-radius: var(--mio-radius-sm);
 }
@@ -553,26 +564,12 @@ input[type="number"].mio-field,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .animate-pulse,
-  .animate-spin,
-  .mio-tactile,
-  .mio-pressable,
-  .mio-option-row,
-  .mio-shimmer,
-  .mio-pop-in,
-  .mio-select-menu-down,
-  .mio-select-menu-up,
-  .mio-view-fade,
-  .mio-drawer-in,
-  .mio-drawer-in-left,
-  .mio-process-sheet,
-  .mio-tactile-switch-thumb,
-  .mio-avatar-surge {
+  .animate-pulse, .animate-spin, .mio-tactile, .mio-pressable, .mio-option-row, .mio-shimmer,
+  .mio-pop-in, .mio-select-menu-down, .mio-select-menu-up, .mio-view-fade, .mio-drawer-in,
+  .mio-drawer-in-left, .mio-process-sheet, .mio-tactile-switch-thumb, .mio-avatar-surge {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
   }
-  .mio-tactile:active:not(:disabled) {
-    transform: none;
-  }
+  .mio-tactile:active:not(:disabled) { transform: none; }
 }

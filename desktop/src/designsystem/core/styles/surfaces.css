@@ -344,11 +344,15 @@
   :root[data-corner-curve="squircle"] .mio-slot-card,
   :root[data-corner-curve="squircle"] .mio-slot-float,
   :root[data-corner-curve="squircle"] .mio-slot-panel,
+  :root[data-corner-curve="squircle"] .mio-slot-inset,
+  :root[data-corner-curve="squircle"] .mio-slot-pill,
   :root[data-corner-curve="squircle"] .mio-slot-assistant-bubble,
   :root[data-corner-curve="squircle"] .mio-slot-user-bubble,
   :root[data-corner-curve="squircle"] .mio-field,
   :root[data-corner-curve="squircle"] .mio-btn-primary,
-  :root[data-corner-curve="squircle"] .mio-btn-secondary {
+  :root[data-corner-curve="squircle"] .mio-btn-secondary,
+  :root[data-corner-curve="squircle"] .mio-choice-chip,
+  :root[data-corner-curve="squircle"] .mio-select-field {
     corner-shape: squircle;
   }
 }

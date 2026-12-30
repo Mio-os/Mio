@@ -1,4 +1,5 @@
 import type { ComponentPropsWithRef, ReactNode } from "react";
+import { useStylePackControl } from "../core/stylePackContext";
 import { AppIcons } from "../icons/AppIcons";
 import { IconButton } from "./IconButton";
 import { TactileSwitch } from "./TactileSwitch";
@@ -62,13 +63,18 @@ export function FieldLabel({
   );
 }
 
-/** 全站唯一标准单行输入框（内凹低噪底色 + 聚焦主题光环；默认内边距与字号归入 `@layer components`）。 */
-export function TextInput({
+export interface TextInputProps extends ComponentPropsWithRef<"input"> {
+  mono?: boolean;
+  invalid?: boolean;
+}
+
+/** `TextInput` 默认实现（供未覆写 `StylePack.controls.TextInput` 时及风格包覆写复用）。 */
+export function DefaultTextInput({
   mono = false,
   invalid = false,
   className = "",
   ...rest
-}: ComponentPropsWithRef<"input"> & { mono?: boolean; invalid?: boolean }) {
+}: TextInputProps) {
   return (
     <input
       className={[
@@ -84,20 +90,44 @@ export function TextInput({
   );
 }
 
-/** 全站唯一标准多行文本域。 */
-export function TextArea({
+/** 全站唯一标准单行输入框（支持 `StylePack.controls.TextInput` 覆写；默认内凹低噪底色 + 聚焦主题光环）。 */
+export function TextInput(props: TextInputProps) {
+  const Override = useStylePackControl("TextInput");
+  if (Override) return <Override {...props} />;
+  return <DefaultTextInput {...props} />;
+}
+
+export interface TextAreaProps extends ComponentPropsWithRef<"textarea"> {
+  mono?: boolean;
+  unstyled?: boolean;
+}
+
+/** `TextArea` 默认实现（`unstyled` 允许内嵌输入舱复用插槽且不叠双层边框）。 */
+export function DefaultTextArea({
   mono = false,
+  unstyled = false,
   className = "",
   ...rest
-}: ComponentPropsWithRef<"textarea"> & { mono?: boolean }) {
+}: TextAreaProps) {
   return (
     <textarea
-      className={["mio-field mio-textarea", mono ? "font-mono" : "", className]
+      className={[
+        unstyled ? "" : "mio-field mio-textarea",
+        mono ? "font-mono" : "",
+        className,
+      ]
         .filter(Boolean)
         .join(" ")}
       {...rest}
     />
   );
+}
+
+/** 全站唯一标准多行文本域（支持 `StylePack.controls.TextArea` 覆写）。 */
+export function TextArea(props: TextAreaProps) {
+  const Override = useStylePackControl("TextArea");
+  if (Override) return <Override {...props} />;
+  return <DefaultTextArea {...props} />;
 }
 
 export interface SettingRowProps {
@@ -179,8 +209,8 @@ export interface SliderProps {
   className?: string;
 }
 
-/** 全站唯一标准滑条（统一主题强调色与键盘可访问性）。 */
-export function Slider({
+/** `Slider` 默认实现。 */
+export function DefaultSlider({
   value,
   min,
   max,
@@ -205,6 +235,13 @@ export function Slider({
   );
 }
 
+/** 全站唯一标准滑条（统一主题强调色与键盘可访问性，支持 `StylePack.controls.Slider` 覆写）。 */
+export function Slider(props: SliderProps) {
+  const Override = useStylePackControl("Slider");
+  if (Override) return <Override {...props} />;
+  return <DefaultSlider {...props} />;
+}
+
 export interface CheckboxProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
@@ -214,8 +251,8 @@ export interface CheckboxProps {
   stopPropagation?: boolean;
 }
 
-/** 全站唯一标准复选框（统一主题强调色、尺寸与焦点表现）。 */
-export function Checkbox({
+/** `Checkbox` 默认实现。 */
+export function DefaultCheckbox({
   checked,
   onChange,
   label,
@@ -234,6 +271,13 @@ export function Checkbox({
       className={`h-3.5 w-3.5 shrink-0 cursor-pointer rounded-mio-xs accent-[var(--mio-accent)] disabled:cursor-default disabled:opacity-45 ${className}`.trim()}
     />
   );
+}
+
+/** 全站唯一标准复选框（统一主题强调色、尺寸与焦点表现，支持 `StylePack.controls.Checkbox` 覆写）。 */
+export function Checkbox(props: CheckboxProps) {
+  const Override = useStylePackControl("Checkbox");
+  if (Override) return <Override {...props} />;
+  return <DefaultCheckbox {...props} />;
 }
 
 /** 标准开关行（对齐安卓 `PlainToggleRow`，统一左右对齐与副说明文案）。 */

@@ -33,7 +33,7 @@
   aspect-ratio: 3 / 4;
   overflow: hidden;
   border-radius: var(--mio-radius-lg);
-  border: var(--mio-border-hairline) solid rgba(255, 255, 255, 0.11);
+  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-accent-fg) 11%, transparent);
   padding: 0;
   cursor: pointer;
   min-width: 0;
@@ -238,7 +238,7 @@
   gap: var(--mio-space-compact);
   overflow: hidden;
   border-radius: var(--mio-radius-lg);
-  border: var(--mio-border-hairline) solid rgba(255, 255, 255, 0.11);
+  border: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-accent-fg) 11%, transparent);
   padding: var(--_ink-pad-top) var(--mio-space-base) var(--_ink-pad-bottom);
   cursor: pointer;
   min-width: 0;
@@ -327,7 +327,7 @@
   font-size: var(--_stop-hex-size);
   line-height: 1;
   letter-spacing: 0.02em;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--mio-accent-fg) 72%, transparent);
   font-variant-numeric: tabular-nums;
   user-select: none;
   transition: color var(--mio-motion-normal) ease;
@@ -336,7 +336,7 @@
 .mio-ink-stop-label {
   font-size: var(--mio-text-2xs);
   line-height: 1;
-  color: rgba(255, 255, 255, 0.72);
+  color: color-mix(in srgb, var(--mio-accent-fg) 72%, transparent);
   user-select: none;
 }
 
@@ -348,7 +348,7 @@
   flex-direction: column;
   align-items: center;
   gap: var(--mio-space-xs);
-  color: rgba(255, 255, 255, 0.56);
+  color: color-mix(in srgb, var(--mio-accent-fg) 56%, transparent);
   opacity: 0.52;
   transition:
     color var(--mio-motion-normal) ease,
@@ -419,7 +419,7 @@
   }
 
   .mio-ink-card:hover .mio-ink-stop-hex {
-    color: rgba(255, 255, 255, 0.96);
+    color: color-mix(in srgb, var(--mio-accent-fg) 96%, transparent);
   }
 
   .mio-ink-card[data-active="false"]:hover .mio-ink-signature {

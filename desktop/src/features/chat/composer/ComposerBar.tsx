@@ -10,7 +10,7 @@ import type {
   TodoItemInfo,
   ToolApprovalInfo,
 } from "@/api/types";
-import { AppIcons, Button, DefaultChatComposerChrome, IconButton, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, showToast, Surface, useActiveStylePack, useStylePackChatStage } from "@/designsystem";
+import { AppIcons, Button, DefaultChatComposerChrome, IconButton, ImageWithFallback, ModelBrandIcon, resolveModelBrandAsset, showToast, Surface, TextArea, useActiveStylePack, useStylePackChatStage } from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { startVoiceRecording, type ActiveVoiceRecorder } from "@/shared";
 import { ChatInteractionDock } from "./ChatInteractionDock";
@@ -432,7 +432,8 @@ export const ComposerBar = memo(function ComposerBar({
         }
         inputSlot={
           <>
-            <textarea
+            <TextArea
+              unstyled
               ref={handleTextareaRef}
               data-chat-composer="true"
               rows={1}

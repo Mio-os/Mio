@@ -90,11 +90,12 @@ describe("4 通道光学底座与光影派生（StylePack 单源管线）", () =
     }
   });
 
-  it("三套内置 StylePack 单源编译表面：内嵌槽焊死零模糊，纯新拟态与液态玻璃正确绑定 4 通道变量", () => {
+  it("四套内置 StylePack 单源编译表面：内嵌槽焊死零模糊，纯新拟态与液态玻璃正确绑定 4 通道变量", () => {
     expect(getAllStylePacks().map((p) => p.id)).toEqual([
       "mio_fluid",
       "mio_neumorphism",
       "mio_liquid_glass",
+      "mio_m3e",
     ]);
 
     const facade = getColorCatalogFacade();

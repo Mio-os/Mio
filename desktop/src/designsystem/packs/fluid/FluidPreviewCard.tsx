@@ -34,9 +34,11 @@ export function FluidPreviewCard({ baseInput, tuning }: StylePackPreviewProps) {
       "--mio-accent-fg": resolved.accentFg,
       "--mio-border": resolved.border,
       "--mio-hairline": resolved.border,
+      "--mio-radius-xs": "6px",
+      "--mio-radius-sm": "8px",
+      "--mio-radius-md": "11px",
       "--mio-radius-pill": "9999px",
       "--mio-border-hairline": "1px",
-      borderRadius: "11px",
       backgroundColor: resolved.bg,
       borderColor: compiled.frameBorder === "transparent" ? resolved.border : compiled.frameBorder,
     } as CSSProperties;
@@ -48,7 +50,7 @@ export function FluidPreviewCard({ baseInput, tuning }: StylePackPreviewProps) {
       data-style-pack-preview="mio_fluid"
       data-mode={baseInput.isDark ? "dark" : "light"}
       style={previewStyle}
-      className="relative flex h-[112px] w-full flex-col overflow-hidden border-mio-hairline p-mio-sm"
+      className="relative flex h-[112px] w-full flex-col overflow-hidden rounded-mio-md border-mio-hairline p-mio-sm"
     >
       <div className="mb-mio-sm flex h-4.5 shrink-0 items-center justify-between gap-mio-xs px-0.5">
         <Surface as="span" slot="panel" radius="pill" noBackdrop className="h-2.5 w-10" />
@@ -77,8 +79,8 @@ export function FluidPreviewCard({ baseInput, tuning }: StylePackPreviewProps) {
       <div className="flex min-h-0 flex-1 gap-mio-xs">
         <Surface
           slot="panel"
+          radius="sm"
           noBackdrop
-          style={{ borderRadius: "8px" }}
           className="flex w-[32%] shrink-0 flex-col justify-between p-1.5"
         >
           <span className="h-1.5 w-4/5 rounded-mio-pill bg-[var(--mio-accent)]/80" />
@@ -91,15 +93,15 @@ export function FluidPreviewCard({ baseInput, tuning }: StylePackPreviewProps) {
             <Surface
               as="span"
               slot="userBubble"
+              radius="xs"
               noBackdrop
-              style={{ borderRadius: "7px" }}
               className="h-3.5 w-[54%]"
             />
           </div>
           <Surface
             slot="assistantBubble"
+            radius="sm"
             noBackdrop
-            style={{ borderRadius: "8px" }}
             className="flex flex-1 flex-col justify-center gap-1 p-1.5"
           >
             <span className="h-1.5 w-4/5 rounded-mio-pill bg-[var(--mio-text)]/40" />

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 import { createPortal } from "react-dom";
+import { useStylePackControl } from "../core/stylePackContext";
 import { AppIcons } from "../icons/AppIcons";
 import { Z_CLASS } from "../core/layers";
 import { pushEscapeHandler } from "./escapeStack";
@@ -62,7 +63,7 @@ export interface SelectProps {
  * - 支持富结构 `options`（图标 / 副标题 / 分组 / 关键词）并无缝兼容既有 `<option>`/`<optgroup>` 子节点；
  * - 超过 8 项自动启用内置搜索过滤，支持全键盘导航与视口碰撞自动翻转。
  */
-export function Select({
+export function DefaultSelect({
   value,
   defaultValue,
   options,
@@ -524,4 +525,11 @@ export function Select({
         )}
     </>
   );
+}
+
+/** 全站唯一自定义下拉选择器（支持 `StylePack.controls.Select` 覆写）。 */
+export function Select(props: SelectProps) {
+  const Override = useStylePackControl("Select");
+  if (Override) return <Override {...props} />;
+  return <DefaultSelect {...props} />;
 }

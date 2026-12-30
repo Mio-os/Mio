@@ -31,12 +31,13 @@ describe("Task 7: StyleKit naming, Route A/B blur split, grain fallback, and hai
     useThemeStore.getState().setStyleKitId("mio_fluid");
   });
 
-  it("declares exactly 3 builtin packs with chrome bleed / wallpaper suspension semantics and removes iOS prefix from Liquid Glass", () => {
+  it("declares exactly 4 builtin packs with chrome bleed / wallpaper suspension semantics and removes iOS prefix from Liquid Glass", () => {
     const packs = getAllStylePacks();
     expect(packs.map((p) => p.id)).toEqual([
       "mio_fluid",
       "mio_neumorphism",
       "mio_liquid_glass",
+      "mio_m3e",
     ]);
     const fluid = resolveStylePack("mio_fluid");
     const neu = resolveStylePack("mio_neumorphism");

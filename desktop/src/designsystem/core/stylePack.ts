@@ -4,10 +4,17 @@ import type { ButtonLabelProps, ButtonProps } from "../components/Button";
 import type { CardGroupProps } from "../components/CardGroup";
 import type { ChoiceChipProps } from "../components/ChoiceChip";
 import type { EntityCardProps } from "../components/EntityCard";
+import type {
+  CheckboxProps,
+  SliderProps,
+  TextAreaProps,
+  TextInputProps,
+} from "../components/FormControls";
 import type { IconButtonProps } from "../components/IconButton";
 import type { ListRowProps } from "../components/ListRow";
 import type { ModalDialogProps } from "../components/ModalDialog";
 import type { SegmentedPillProps } from "../components/SegmentedPill";
+import type { SelectProps } from "../components/Select";
 import type { SettingsSubTabsProps } from "../components/SettingsSubTabs";
 import type { TactileSwitchProps } from "../components/TactileSwitch";
 import type { AppIconKey, AppIconSlotProps } from "../icons/AppIcons";
@@ -291,6 +298,11 @@ export interface StylePackControls {
   readonly ListRow?: ComponentType<ListRowProps>;
   readonly ModalDialog?: ComponentType<ModalDialogProps>;
   readonly SettingsSubTabs?: <T extends string>(props: SettingsSubTabsProps<T>) => ReactNode;
+  readonly TextInput?: ComponentType<TextInputProps>;
+  readonly TextArea?: ComponentType<TextAreaProps>;
+  readonly Select?: ComponentType<SelectProps>;
+  readonly Checkbox?: ComponentType<CheckboxProps>;
+  readonly Slider?: ComponentType<SliderProps>;
 }
 
 /** 可选壳体 Renderer 覆盖接口（全部纯 Props，未覆写自动回落中性默认壳体） */

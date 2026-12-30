@@ -29,10 +29,10 @@ export function DefaultSegmentedPill<T extends string>({
 }: SegmentedPillProps<T>) {
   const pad =
     size === "sm"
-      ? "h-[26px] px-2.5 text-mio-sm"
+      ? "h-[var(--mio-control-h-xs)] px-mio-compact text-mio-sm"
       : fullWidth
-        ? "h-[30px] px-2 sm:px-3.5 text-mio-sm"
-        : "h-[30px] px-3 sm:px-3.5 text-mio-sm";
+        ? "h-[var(--mio-control-h-sm)] px-mio-md sm:px-mio-base text-mio-sm"
+        : "h-[var(--mio-control-h-sm)] px-mio-base text-mio-sm";
 
   return (
     <div
