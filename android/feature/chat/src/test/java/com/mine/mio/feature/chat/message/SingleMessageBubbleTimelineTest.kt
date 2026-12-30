@@ -254,24 +254,93 @@ class SingleMessageBubbleTimelineTest {
     }
 
     @Test
-    fun coldLoadMultiStepShortProseHistoryFlattensIntoSeamlessSingleBubbleSlices() {
-        val parts = buildList {
-            for (step in 1..6) {
-                add(ChatMessagePart.Text("步骤 $step 第一段短结论。\n\n步骤 $step 第二段补充说明。"))
-                add(ChatMessagePart.Tool("read_file", "ok", running = false, toolCallId = "t$step"))
+    fun coldLoadMultiStepShortProseHistoryFlattensOnlyWhenCumulativeBlocksExceedThreshold() {
+        val config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false)
+        val inputs = MarkdownDisplayInputs(latex = false, skin = null, macro = null, markdown = true)
+
+        // 1) 负向防过拆：4 步超短单行汇报（总计 4 块 ≤ FlatSliceMinBlocks、0 重卡片）冷加载必须保持 1 个紧凑 WholeBatch，
+        //    绝不可仅因 batch.items.size == 4 > 3 就强拆成 4 条 fillMaxWidth() 切片造成视觉拉宽与段距翻倍。
+        val fourShortParts = listOf(
+            ChatMessagePart.Text("先查文件。"),
+            ChatMessagePart.Tool("read_file", "ok", running = false, toolCallId = "s1"),
+            ChatMessagePart.Text("找到了。"),
+            ChatMessagePart.Tool("grep", "ok", running = false, toolCallId = "s2"),
+            ChatMessagePart.Text("改好了。"),
+            ChatMessagePart.Tool("run_tests", "ok", running = false, toolCallId = "s3"),
+            ChatMessagePart.Text("已通过。"),
+        )
+        val fourShortMsg = ChatMessage("a-hist-four-short", ChatRole.Assistant, fourShortParts)
+        val fourShortArtifacts = fourShortParts.mapIndexedNotNull { idx, part ->
+            (part as? ChatMessagePart.Text)?.let { idx to parseToArtifactCached(it.content, latex = false, cacheResult = false) }
+        }.toMap()
+        val fourShortMsgs = listOf(
+            ChatMessage("u-hist-four-short", ChatRole.User, listOf(ChatMessagePart.Text("简单查一下"))),
+            fourShortMsg,
+        )
+        val fourShortPrep = mapOf(
+            "a-hist-four-short" to PreparedMessage(fourShortMsg, fourShortMsg.parts, fourShortArtifacts, 0, inputs),
+        )
+        val fourShortRows = computeChatTimelineRows(
+            fourShortMsgs,
+            computeTurnPresentations(fourShortMsgs, preparedMessages = fourShortPrep, generating = false, config = config),
+            preparedMessages = fourShortPrep,
+            generating = false,
+            hasUserMessage = true,
+            config = config,
+        )
+        val fourShortBubbles = fourShortRows.filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertEquals(
+            "4-step one-liner history (4 blocks) must stay 1 compact WholeBatch instead of over-splitting into full-width slices",
+            1,
+            fourShortBubbles.size,
+        )
+        assertTrue(fourShortBubbles[0].slice is AssistantBubbleSlice.WholeBatch)
+        assertFalse(fourShortBubbles[0].openTop)
+        assertFalse(fourShortBubbles[0].openBottom)
+
+        // 2) 正向累计拍平：仅 3 步（items.size == 3 ≤ FlatSliceMinSegments），但每步 3 段（真实解析共 9 块 > FlatSliceMinBlocks），
+        //    必须真实触发累计块数分支并拍平为无缝 MarkdownSegment 切片（绝非空 artifacts 退化为 AuxiliaryItems）。
+        val threeStepParts = buildList {
+            for (step in 1..3) {
+                add(
+                    ChatMessagePart.Text(
+                        "步骤 $step 第一段短结论。\n\n步骤 $step 第二段核对说明。\n\n步骤 $step 第三段收口结论。",
+                    ),
+                )
+                if (step < 3) {
+                    add(ChatMessagePart.Tool("read_file", "ok", running = false, toolCallId = "t$step"))
+                }
             }
         }
-        val messages = listOf(
-            ChatMessage("u-hist-multi", ChatRole.User, listOf(ChatMessagePart.Text("巡检全部模块"))),
-            ChatMessage("a-hist-multi", ChatRole.Assistant, parts),
+        val threeStepMsg = ChatMessage("a-hist-three-step", ChatRole.Assistant, threeStepParts)
+        val threeStepArtifacts = threeStepParts.mapIndexedNotNull { idx, part ->
+            (part as? ChatMessagePart.Text)?.let { idx to parseToArtifactCached(it.content, latex = false, cacheResult = false) }
+        }.toMap()
+        val threeStepMsgs = listOf(
+            ChatMessage("u-hist-three-step", ChatRole.User, listOf(ChatMessagePart.Text("巡检全部模块"))),
+            threeStepMsg,
         )
-        val config = MessageDisplayConfig(markdownEnabled = true, latexEnabled = false, avatarSurge = false)
-        val prepared = mapOf("a-hist-multi" to PreparedMessage.plain(messages[1], markdownEnabled = true, latexEnabled = false))
-        val turns = computeTurnPresentations(messages, preparedMessages = prepared, generating = false, config = config)
-        val rows = computeChatTimelineRows(messages, turns, preparedMessages = prepared, generating = false, hasUserMessage = true, config = config)
+        val threeStepPrep = mapOf(
+            "a-hist-three-step" to PreparedMessage(threeStepMsg, threeStepMsg.parts, threeStepArtifacts, 0, inputs),
+        )
+        val threeStepRows = computeChatTimelineRows(
+            threeStepMsgs,
+            computeTurnPresentations(threeStepMsgs, preparedMessages = threeStepPrep, generating = false, config = config),
+            preparedMessages = threeStepPrep,
+            generating = false,
+            hasUserMessage = true,
+            config = config,
+        )
 
-        val slices = rows.filterIsInstance<ChatTimelineRow.AssistantBubble>()
-        assertTrue("Cold-loaded 6-step short-prose history (12 blocks) must flatten into >= 4 seamless slices, got ${slices.size}", slices.size >= 4)
+        val slices = threeStepRows.filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertTrue(
+            "Cold-loaded 3-step history (9 parsed blocks > 8) must flatten into >= 3 seamless MarkdownSegment slices, got ${slices.size}",
+            slices.size >= 3,
+        )
+        assertTrue(
+            "All flattened text slices must be MarkdownSegment (not unparsed AuxiliaryItems)",
+            slices.all { it.slice is AssistantBubbleSlice.MarkdownSegment },
+        )
         assertTrue(slices.all { it.bubblePosition == BubbleGroupPosition.Solo })
         assertFalse(slices.first().openTop)
         assertTrue(slices.first().openBottom)
@@ -283,6 +352,72 @@ class SingleMessageBubbleTimelineTest {
         }
         assertTrue(slices.last().openTop)
         assertFalse(slices.last().openBottom)
+
+        // 3) 真重型块门槛（heavySegments > 3）：4 步各仅 1 个代码块（totalBlocks == 4 ≤ 8），必须拍平为 4 条 MarkdownSegment
+        val fourCodeParts = (1..4).flatMap { step ->
+            buildList {
+                add(ChatMessagePart.Text("```kotlin\nval step$step = $step\n```"))
+                if (step < 4) add(ChatMessagePart.Tool("read_file", "ok", running = false, toolCallId = "code$step"))
+            }
+        }
+        val fourCodeMsg = ChatMessage("a-hist-four-code", ChatRole.Assistant, fourCodeParts)
+        val fourCodeArtifacts = fourCodeParts.mapIndexedNotNull { idx, part ->
+            (part as? ChatMessagePart.Text)?.let { idx to parseToArtifactCached(it.content, latex = false, cacheResult = false) }
+        }.toMap()
+        val fourCodeMsgs = listOf(ChatMessage("u-hist-code", ChatRole.User, listOf(ChatMessagePart.Text("示例"))), fourCodeMsg)
+        val fourCodePrep = mapOf("a-hist-four-code" to PreparedMessage(fourCodeMsg, fourCodeMsg.parts, fourCodeArtifacts, 0, inputs))
+        val fourCodeBubbles = computeChatTimelineRows(
+            fourCodeMsgs,
+            computeTurnPresentations(fourCodeMsgs, preparedMessages = fourCodePrep, generating = false, config = config),
+            preparedMessages = fourCodePrep,
+            generating = false,
+            hasUserMessage = true,
+            config = config,
+        ).filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertEquals("4 single-CodeFence steps (heavySegments=4 > 3) must flatten into 4 slices", 4, fourCodeBubbles.size)
+        assertTrue(fourCodeBubbles.all { it.slice is AssistantBubbleSlice.MarkdownSegment })
+
+        // 4) 累计字符门槛（totalTextChars >= 2400 && totalSlices > 1）：2 步各 1 段长正文（totalBlocks == 2 ≤ 8）必须拍平为 2 切片
+        val longPara = "长文本累计字符拍平验证段落内容。".repeat(85) // ~1360 chars -> 2 steps ~2720 >= 2400
+        val twoLongCharParts = listOf(
+            ChatMessagePart.Text(longPara),
+            ChatMessagePart.Tool("read_file", "ok", running = false, toolCallId = "ch1"),
+            ChatMessagePart.Text(longPara),
+        )
+        val twoLongCharMsg = ChatMessage("a-hist-chars", ChatRole.Assistant, twoLongCharParts)
+        val twoLongCharArtifacts = twoLongCharParts.mapIndexedNotNull { idx, part ->
+            (part as? ChatMessagePart.Text)?.let { idx to parseToArtifactCached(it.content, latex = false, cacheResult = false) }
+        }.toMap()
+        val twoLongCharMsgs = listOf(ChatMessage("u-hist-chars", ChatRole.User, listOf(ChatMessagePart.Text("长段"))), twoLongCharMsg)
+        val twoLongCharPrep = mapOf("a-hist-chars" to PreparedMessage(twoLongCharMsg, twoLongCharMsg.parts, twoLongCharArtifacts, 0, inputs))
+        val twoLongCharBubbles = computeChatTimelineRows(
+            twoLongCharMsgs,
+            computeTurnPresentations(twoLongCharMsgs, preparedMessages = twoLongCharPrep, generating = false, config = config),
+            preparedMessages = twoLongCharPrep,
+            generating = false,
+            hasUserMessage = true,
+            config = config,
+        ).filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertEquals("2 long single-paragraph steps (>= 2400 chars) must flatten into 2 slices", 2, twoLongCharBubbles.size)
+
+        // 5) 退化单切片回退 WholeBatch：连续 4 个非文本媒体卡触发 heavySegments > 3 后仅合并成 1 条 aux，必须回退 WholeBatch
+        val fourCardsMsg = ChatMessage(
+            id = "a-hist-four-cards",
+            role = ChatRole.Assistant,
+            parts = (1..4).map { i ->
+                ChatMessagePart.Tool("generate_video", """{"task_id":"v-$i","status":"done"}""", running = false, toolCallId = "tv-$i")
+            },
+        )
+        val fourCardsMsgs = listOf(ChatMessage("u-hist-cards", ChatRole.User, listOf(ChatMessagePart.Text("生视频"))), fourCardsMsg)
+        val fourCardsBubbles = computeChatTimelineRows(
+            fourCardsMsgs,
+            computeTurnPresentations(fourCardsMsgs, generating = false, config = config),
+            generating = false,
+            hasUserMessage = true,
+            config = config,
+        ).filterIsInstance<ChatTimelineRow.AssistantBubble>()
+        assertEquals("4 consecutive non-text cards coalescing to 1 slice must fall back to WholeBatch", 1, fourCardsBubbles.size)
+        assertTrue(fourCardsBubbles[0].slice is AssistantBubbleSlice.WholeBatch)
     }
 
     @Test

@@ -4,6 +4,7 @@ import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.feature.chat.pipeline.MessagePartBlock
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 
 private const val FallbackParseMinChars = 600
@@ -52,56 +53,308 @@ internal fun buildStreamingPeeledSlices(
     if (batch.items.isEmpty()) return null
     val peelKey = "${entry.message.id}#b:${batch.batchKey}"
     val prev = streamedPeelStates?.get(peelKey)
-    val prevPeeled = prev?.takeIf { it.peelCount > 0 }
 
-    val anchorIdx = if (prevPeeled != null) {
-        if (prevPeeled.anchorEntryKey >= 0) {
+    if (prev?.itemPeelLocked == true) {
+        return buildItemLockedPeeledSlices(
+            headItemCount = prev.headItemCount,
+            headHasReplyImage = prev.headHasReplyImage,
+            entry = entry,
+            config = config,
+            peelKey = peelKey,
+            streamedPeelStates = streamedPeelStates,
+        )
+    }
+
+    val prevPeeled = prev?.takeIf { it.peelCount > 0 }
+    if (prevPeeled != null) {
+        val anchorIdx = if (prevPeeled.anchorEntryKey >= 0) {
             batch.items.indexOfFirst { (it as? AssistantBodyItem.Content)?.block?.entryKey == prevPeeled.anchorEntryKey }
                 .takeIf { it >= 0 } ?: return null
         } else {
             0
         }
-    } else {
-        batch.items.lastIndex
-    }
-    val contentBlock = (batch.items[anchorIdx] as? AssistantBodyItem.Content)?.block ?: return null
-    val textPart = contentBlock.part as? ChatMessagePart.Text ?: return null
-    val anchorActive = entry.isMessageActive && anchorIdx == batch.items.lastIndex
-    val artifact = resolveTextArtifact(entry.prepared, contentBlock.partIndex, textPart.content, config, anchorActive)
-        ?: return null
-    val blocks = artifact.stableBlocks
-    if (blocks.size <= 1) return null
-
-    val maxPeel = blocks.size - 1
-    val headCount: Int
-    val peelCount: Int
-    if (prevPeeled != null) {
-        headCount = prevPeeled.headBlockCount.coerceIn(1, maxPeel)
-        peelCount = if (anchorActive) {
+        val contentBlock = (batch.items[anchorIdx] as? AssistantBodyItem.Content)?.block ?: return null
+        val textPart = contentBlock.part as? ChatMessagePart.Text ?: return null
+        val anchorActive = entry.isMessageActive && anchorIdx == batch.items.lastIndex
+        val artifact = resolveTextArtifact(entry.prepared, contentBlock.partIndex, textPart.content, config, anchorActive)
+            ?: return null
+        val blocks = artifact.stableBlocks
+        if (blocks.size <= 1) return null
+        val maxPeel = blocks.size - 1
+        val headCount = prevPeeled.headBlockCount.coerceIn(1, maxPeel)
+        val peelCount = if (anchorActive) {
             maxOf(prevPeeled.peelCount, artifact.frozenBlockCount).coerceIn(headCount, maxPeel)
         } else {
             prevPeeled.peelCount.coerceIn(headCount, maxPeel)
         }
-    } else if (entry.isMessageActive) {
-        if (!meetsStreamingPeelThreshold(textPart.content.length, blocks.size, artifact.frozenBlockCount)) {
+        streamedPeelStates.put(
+            peelKey,
+            StreamedPeelState(
+                headBlockCount = headCount,
+                peelCount = peelCount,
+                anchorEntryKey = contentBlock.entryKey,
+                headItemCount = batch.items.size,
+                itemPeelLocked = false,
+            ),
+        )
+        return buildBlockPeeledSlices(
+            anchorIdx = anchorIdx,
+            contentBlock = contentBlock,
+            artifact = artifact,
+            headCount = headCount,
+            peelCount = peelCount,
+            entry = entry,
+            config = config,
+            peelKey = peelKey,
+            streamedPeelStates = streamedPeelStates,
+        )
+    }
+
+    if (!entry.isMessageActive) return null
+
+    val anchorIdx = batch.items.lastIndex
+    val tailBlock = (batch.items[anchorIdx] as? AssistantBodyItem.Content)?.block
+    val tailText = tailBlock?.part as? ChatMessagePart.Text
+    val tailArtifact = if (tailBlock != null && tailText != null) {
+        resolveTextArtifact(entry.prepared, tailBlock.partIndex, tailText.content, config, isMessageActive = true)
+    } else {
+        null
+    }
+    val tailBlocks = tailArtifact?.stableBlocks.orEmpty()
+    val tailEntryKey = tailBlock?.entryKey ?: -1
+
+    // 1) 尾段单条超长：沿既有块级前缀剥离路径原位切分，首行保留前置短项 + 尾段头块（严格 0 缩高）。
+    if (tailBlock != null && tailText != null && tailArtifact != null && tailBlocks.size > 1 &&
+        meetsStreamingPeelThreshold(tailText.content.length, tailBlocks.size, tailArtifact.frozenBlockCount)
+    ) {
+        tryStartBlockPeel(
+            anchorIdx = anchorIdx,
+            contentBlock = tailBlock,
+            artifact = tailArtifact,
+            prev = prev,
+            entry = entry,
+            config = config,
+            peelKey = peelKey,
+            streamedPeelStates = streamedPeelStates,
+        )?.let { return it }
+    }
+
+    // 2) 多步中等正文累计过阈：不放任多步会话死守单条巨型 WholeBatch，按既已展示边界无缩高剥离。
+    val cumulative = if (batch.items.size > 1) {
+        inspectCumulativeStreamingMetrics(entry, config, tailArtifact)
+    } else {
+        null
+    }
+    val hasUnpreparedText = cumulative?.hasUnpreparedText
+        ?: (tailBlock != null && tailText != null && tailArtifact == null)
+
+    if (cumulative != null && cumulative.meetsThreshold) {
+        val prevItemCount = prev?.headItemCount ?: 0
+        val canPeelReplyImageTail = prevItemCount == batch.items.size &&
+            batch.replyImage != null &&
+            prev?.headHasReplyImage != true
+        if (prevItemCount in 1 until batch.items.size || prevItemCount == 0 || canPeelReplyImageTail) {
+            val lockedHeadItems = if (prevItemCount in 1..batch.items.size) prevItemCount else 1
+            val lockedHeadHasReplyImage = prevItemCount in 1..batch.items.size && prev?.headHasReplyImage == true
             streamedPeelStates?.put(
                 peelKey,
-                StreamedPeelState(headBlockCount = blocks.size, peelCount = 0, anchorEntryKey = contentBlock.entryKey),
+                StreamedPeelState(
+                    headBlockCount = 0,
+                    peelCount = 0,
+                    anchorEntryKey = -1,
+                    headItemCount = lockedHeadItems,
+                    itemPeelLocked = true,
+                    headHasReplyImage = lockedHeadHasReplyImage,
+                ),
             )
-            return null
+            return buildItemLockedPeeledSlices(
+                headItemCount = lockedHeadItems,
+                headHasReplyImage = lockedHeadHasReplyImage,
+                entry = entry,
+                config = config,
+                peelKey = peelKey,
+                streamedPeelStates = streamedPeelStates,
+            )
         }
-        val prevForSame = prev?.takeIf { it.anchorEntryKey == contentBlock.entryKey }
-        val lockedHead = (prevForSame?.headBlockCount ?: StreamingSliceMinBlocks).coerceAtMost(StreamingSliceMinBlocks)
-        headCount = lockedHead.coerceIn(1, maxPeel)
-        peelCount = maxOf(headCount, artifact.frozenBlockCount).coerceIn(headCount, maxPeel)
-    } else {
-        return null
+        // 尾项上一帧已在 WholeBatch 内且本帧继续增长：仅在尾项长出新块且可安全冻结切分时沿块边界剥离（严格 0 缩高）。
+        if (tailBlock != null && tailArtifact != null && tailBlocks.size > 1 && tailArtifact.frozenBlockCount >= 1) {
+            tryStartBlockPeel(
+                anchorIdx = anchorIdx,
+                contentBlock = tailBlock,
+                artifact = tailArtifact,
+                prev = prev,
+                entry = entry,
+                config = config,
+                peelKey = peelKey,
+                streamedPeelStates = streamedPeelStates,
+            )?.let { return it }
+        }
     }
+
+    val recordedHeadBlockCount = if (tailBlock != null && tailText != null && tailArtifact == null) {
+        prev?.takeIf { it.anchorEntryKey == tailEntryKey }?.headBlockCount ?: 0
+    } else {
+        tailBlocks.size
+    }
+    val preservedPrior = prev?.takeIf { hasUnpreparedText && it.headItemCount > 0 }
     streamedPeelStates?.put(
         peelKey,
-        StreamedPeelState(headBlockCount = headCount, peelCount = peelCount, anchorEntryKey = contentBlock.entryKey),
+        StreamedPeelState(
+            headBlockCount = recordedHeadBlockCount,
+            peelCount = 0,
+            anchorEntryKey = tailEntryKey,
+            headItemCount = preservedPrior?.headItemCount ?: batch.items.size,
+            itemPeelLocked = false,
+            headHasReplyImage = preservedPrior?.headHasReplyImage ?: (batch.replyImage != null),
+        ),
     )
+    return null
+}
 
+private data class CumulativeStreamingMetrics(
+    val meetsThreshold: Boolean,
+    val hasUnpreparedText: Boolean,
+)
+
+private fun tryStartBlockPeel(
+    anchorIdx: Int,
+    contentBlock: MessagePartBlock.ContentBlock,
+    artifact: MarkdownArtifact,
+    prev: StreamedPeelState?,
+    entry: TurnBatchEntry,
+    config: MessageDisplayConfig,
+    peelKey: String,
+    streamedPeelStates: MutableMap<String, StreamedPeelState>?,
+): List<PreparedSlice>? {
+    val maxPeel = artifact.stableBlocks.size - 1
+    if (maxPeel < 1) return null
+    val prevForSame = prev?.takeIf { it.anchorEntryKey == contentBlock.entryKey && it.headBlockCount > 0 }
+    // 严格 0px 缩高不变量：若本锚点此前已在 baseKey 展示 headBlockCount 块，必须在下方长出至少 1 个新块后才允许切分。
+    if (prevForSame != null && prevForSame.headBlockCount > maxPeel) return null
+    val lockedHead = prevForSame?.headBlockCount ?: StreamingSliceMinBlocks
+    val headCount = lockedHead.coerceIn(1, maxPeel)
+    val peelCount = maxOf(headCount, artifact.frozenBlockCount).coerceIn(headCount, maxPeel)
+    streamedPeelStates?.put(
+        peelKey,
+        StreamedPeelState(
+            headBlockCount = headCount,
+            peelCount = peelCount,
+            anchorEntryKey = contentBlock.entryKey,
+            headItemCount = entry.batch.items.size,
+            itemPeelLocked = false,
+            headHasReplyImage = false,
+        ),
+    )
+    return buildBlockPeeledSlices(
+        anchorIdx = anchorIdx,
+        contentBlock = contentBlock,
+        artifact = artifact,
+        headCount = headCount,
+        peelCount = peelCount,
+        entry = entry,
+        config = config,
+        peelKey = peelKey,
+        streamedPeelStates = streamedPeelStates,
+    )
+}
+
+private fun inspectCumulativeStreamingMetrics(
+    entry: TurnBatchEntry,
+    config: MessageDisplayConfig,
+    tailArtifact: MarkdownArtifact?,
+): CumulativeStreamingMetrics {
+    val batch = entry.batch
+    var cumBlocks = 0
+    var cumChars = 0
+    var hasUnpreparedText = false
+    for (idx in batch.items.indices) {
+        val item = batch.items[idx]
+        val block = (item as? AssistantBodyItem.Content)?.block
+        val textPart = block?.part as? ChatMessagePart.Text
+        if (block != null && textPart != null) {
+            cumChars += textPart.content.length
+            val isTail = idx == batch.items.lastIndex
+            val artifact = if (isTail) {
+                tailArtifact
+            } else {
+                resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false)
+            }
+            if (artifact == null) hasUnpreparedText = true
+            cumBlocks += artifact?.stableBlocks?.size?.takeIf { it > 0 } ?: 1
+        } else {
+            cumBlocks += NonTextSliceBlockWeight
+        }
+    }
+    if (batch.replyImage != null) {
+        cumBlocks += NonTextSliceBlockWeight
+    }
+    return CumulativeStreamingMetrics(
+        meetsThreshold = cumBlocks > StreamingSliceMinBlocks || cumChars >= StreamingSliceMinChars,
+        hasUnpreparedText = hasUnpreparedText,
+    )
+}
+
+private fun buildItemLockedPeeledSlices(
+    headItemCount: Int,
+    headHasReplyImage: Boolean,
+    entry: TurnBatchEntry,
+    config: MessageDisplayConfig,
+    peelKey: String,
+    streamedPeelStates: MutableMap<String, StreamedPeelState>?,
+): List<PreparedSlice>? {
+    val batch = entry.batch
+    val safeHead = headItemCount.coerceIn(1, batch.items.size)
+    if (safeHead >= batch.items.size && (batch.replyImage == null || headHasReplyImage)) return null
+    val out = ArrayList<PreparedSlice>((batch.items.size - safeHead) + 2)
+    // 首行以相同 baseKey、WholeBatch 切片类型与 assistant_bubble_rich 钉住既有前序项（含已在头内的原图），零子树重建、零缩高。
+    out.add(
+        PreparedSlice(
+            suffixKey = null,
+            slice = AssistantBubbleSlice.WholeBatch(
+                items = batch.items.subList(0, safeHead).toList(),
+                replyImage = if (headHasReplyImage) batch.replyImage else null,
+            ),
+            contentType = "assistant_bubble_rich",
+            useBaseKey = true,
+        ),
+    )
+    for (idx in safeHead until batch.items.size) {
+        appendTrailingStreamingItem(
+            out = out,
+            item = batch.items[idx],
+            isTailItem = idx == batch.items.lastIndex,
+            entry = entry,
+            config = config,
+            peelKey = peelKey,
+            streamedPeelStates = streamedPeelStates,
+        )
+    }
+    if (batch.replyImage != null && !headHasReplyImage) {
+        out.add(
+            PreparedSlice(
+                suffixKey = "tail:ri",
+                slice = AssistantBubbleSlice.AuxiliaryItems(emptyList(), batch.replyImage),
+                contentType = "assistant_bubble_aux",
+                useBaseKey = false,
+            ),
+        )
+    }
+    return out
+}
+
+private fun buildBlockPeeledSlices(
+    anchorIdx: Int,
+    contentBlock: MessagePartBlock.ContentBlock,
+    artifact: MarkdownArtifact,
+    headCount: Int,
+    peelCount: Int,
+    entry: TurnBatchEntry,
+    config: MessageDisplayConfig,
+    peelKey: String,
+    streamedPeelStates: MutableMap<String, StreamedPeelState>?,
+): List<PreparedSlice> {
+    val batch = entry.batch
+    val blocks = artifact.stableBlocks
     val leadingItems = if (anchorIdx > 0) batch.items.subList(0, anchorIdx).toList() else emptyList()
     val out = ArrayList<PreparedSlice>((peelCount - headCount) + (batch.items.size - anchorIdx) + 2)
     // 首行保留前置短项 + 锚点已展示头块（与剥离前 WholeBatch 高度一致），杜绝首次剥离缩高截断 scrollOffset 或重建槽位。
@@ -232,9 +485,15 @@ private fun appendTrailingStreamingItem(
                     subPrevPeeled.peelCount.coerceIn(subHeadCount, maxPeel)
                 }
             } else if (subActive && meetsStreamingPeelThreshold(textPart.content.length, blocks.size, artifact.frozenBlockCount)) {
-                val lockedHead = (subPrev?.headBlockCount ?: StreamingSliceMinBlocks).coerceAtMost(StreamingSliceMinBlocks)
-                subHeadCount = lockedHead.coerceIn(1, maxPeel)
-                subPeelCount = maxOf(subHeadCount, artifact.frozenBlockCount).coerceIn(subHeadCount, maxPeel)
+                val prevSubHead = subPrev?.headBlockCount?.takeIf { it > 0 }
+                if (prevSubHead != null && prevSubHead > maxPeel) {
+                    subHeadCount = null
+                    subPeelCount = null
+                } else {
+                    val lockedHead = prevSubHead ?: StreamingSliceMinBlocks
+                    subHeadCount = lockedHead.coerceIn(1, maxPeel)
+                    subPeelCount = maxOf(subHeadCount, artifact.frozenBlockCount).coerceIn(subHeadCount, maxPeel)
+                }
             } else {
                 if (subActive) {
                     streamedPeelStates?.put(

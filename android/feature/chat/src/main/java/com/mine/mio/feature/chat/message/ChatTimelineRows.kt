@@ -14,22 +14,29 @@ import com.mine.mio.feature.chat.pipeline.MessagePartBlock
 import com.mine.mio.feature.chat.viewstate.SavedScroll
 
 // 长正文单批次拍平阈值：
-// - 定稿批次超过 8 块或超过 3 个合批段时按 MarkdownRenderSegment 拍平进原生 LazyColumn；
-// - 流式超长批次（> 6 块且冻结前缀 >= 4 块，或长文 >= 2400 字且 > 4 块、冻结前缀 >= 2 块）采用「首块保 baseKey + 后续顺序追加」剥离，
-//   所有新增冻结行与活跃尾行均落在首块下方，彻底消除滚入后剥离跳屏与 8000px+ 单泡重测开销。
+// - 定稿批次累计超过 8 块、真重型非正文块/非文本卡片超 3 项、单段合批超 3 段，或累计字符 >= 2400 且多切片时拍平进原生 LazyColumn；
+// - 流式超长批次（单段 > 6 块且冻结前缀 >= 4 块 / >= 2400 字且 > 4 块、冻结前缀 >= 2 块，或多步中等正文累计跨阈）采用
+//   「首行保 baseKey 零缩高 + 后续顺序追加」剥离，消除滚入后剥离跳屏与 8000px+ 单泡重测开销。
 internal const val FlatSliceMinBlocks = 8
 internal const val FlatSliceMinSegments = 3
+internal const val NonTextSliceBlockWeight = 2
 internal const val StreamingSliceMinBlocks = 6
 internal const val StreamingTailKeepFrozenBlocks = 2
 internal const val StreamingSliceMinChars = 2_400
 internal const val StreamingSliceMinBlocksForChars = 4
 
-// 流式前缀剥离状态：锁定首次触发剥离时 WholeBatch 已展示的头块数量 headBlockCount（归 baseKey 绝不缩高），
-// 与单调递增的剥离边界 peelCount（后续每冻结 1 块即在下方原位升格，零首项偏移截断与尾块瞬移）。
+// 流式前缀剥离状态：
+// - 块级剥离（peelCount > 0）：锁定首次触发剥离时 WholeBatch 已展示的头块数量 headBlockCount（归 baseKey 绝不缩高），
+//   与单调递增的剥离边界 peelCount（后续每冻结 1 块即在下方原位升格，零首项偏移截断与尾块瞬移）；
+// - 多步累计项级剥离（itemPeelLocked = true）：多步中等正文或新到达 replyImage 累计跨阈时，将此前已展示的前 headItemCount 项钉在 baseKey，
+//   后续步骤顺序追加在下方并按需各自子剥离，避免长多步会话退化为单条巨型 WholeBatch。
 internal data class StreamedPeelState(
     val headBlockCount: Int,
     val peelCount: Int,
     val anchorEntryKey: Int = -1,
+    val headItemCount: Int = 0,
+    val itemPeelLocked: Boolean = false,
+    val headHasReplyImage: Boolean = false,
 )
 
 // 列表行统一锚点契约：供滚动控制器、位置记忆与分页预取解耦消费。

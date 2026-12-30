@@ -1,5 +1,7 @@
 package com.mine.mio.feature.chat.message
 
+import com.mine.mio.core.contentui.document.DocumentBlock
+import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownRenderSegment
 import com.mine.mio.core.contentui.render.batchSettledMarkdownBlocks
 import com.mine.mio.core.contentui.render.stableSegmentKey
@@ -29,46 +31,63 @@ private fun buildSlicesForBatch(
         return wholeBatchSlice(entry)
     }
 
+    val resolvedArtifacts = arrayOfNulls<MarkdownArtifact>(batch.items.size)
+    val resolvedSegments = arrayOfNulls<List<MarkdownRenderSegment>>(batch.items.size)
     var totalBlocks = 0
+    var heavySegments = 0
+    var totalTextChars = 0
     var totalSlices = 0
     var inAuxRun = false
-    var shouldSplit = batch.items.size > FlatSliceMinSegments
-    if (!shouldSplit) {
-        for (item in batch.items) {
-            val block = (item as? AssistantBodyItem.Content)?.block
-            val textPart = block?.part as? ChatMessagePart.Text
-            val artifact = if (block != null && textPart != null) {
-                resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false)
+    var shouldSplit = false
+
+    for (index in batch.items.indices) {
+        val item = batch.items[index]
+        val block = (item as? AssistantBodyItem.Content)?.block
+        val textPart = block?.part as? ChatMessagePart.Text
+        if (block != null && textPart != null) {
+            inAuxRun = false
+            totalTextChars += textPart.content.length
+            val artifact = resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false)
+            resolvedArtifacts[index] = artifact
+            val blocks = artifact?.stableBlocks
+            if (blocks.isNullOrEmpty()) {
+                totalBlocks += 1
+                totalSlices += 1
             } else {
-                null
-            }
-            if (block == null || textPart == null || artifact == null || artifact.stableBlocks.isEmpty()) {
-                if (!inAuxRun) {
-                    inAuxRun = true
-                    totalSlices++
-                }
-                if (totalSlices > FlatSliceMinSegments) {
+                totalBlocks += blocks.size
+                val segs = batchSettledMarkdownBlocks(blocks, config.htmlEnabled)
+                resolvedSegments[index] = segs
+                totalSlices += segs.size
+                if (segs.size > FlatSliceMinSegments) {
                     shouldSplit = true
                     break
                 }
-                continue
+                heavySegments += segs.count { seg ->
+                    seg is MarkdownRenderSegment.Single && isHeavyMarkdownBlock(seg.block.block)
+                }
             }
-            inAuxRun = false
-            val blocks = artifact.stableBlocks
-            totalBlocks += blocks.size
-            if (totalBlocks > FlatSliceMinBlocks) {
-                shouldSplit = true
-                break
-            }
-            totalSlices += batchSettledMarkdownBlocks(blocks, config.htmlEnabled).size
-            if (totalSlices > FlatSliceMinSegments) {
-                shouldSplit = true
-                break
+        } else {
+            totalBlocks += NonTextSliceBlockWeight
+            heavySegments += 1
+            if (!inAuxRun) {
+                inAuxRun = true
+                totalSlices += 1
             }
         }
-        if (!shouldSplit && batch.replyImage != null && !inAuxRun && totalSlices + 1 > FlatSliceMinSegments) {
+        if (totalBlocks > FlatSliceMinBlocks || heavySegments > FlatSliceMinSegments) {
             shouldSplit = true
+            break
         }
+    }
+    if (!shouldSplit && batch.replyImage != null) {
+        totalBlocks += NonTextSliceBlockWeight
+        heavySegments += 1
+        if (!inAuxRun) totalSlices += 1
+    }
+    if (!shouldSplit) {
+        shouldSplit = totalBlocks > FlatSliceMinBlocks ||
+            heavySegments > FlatSliceMinSegments ||
+            (totalTextChars >= StreamingSliceMinChars && totalSlices > 1)
     }
 
     if (!shouldSplit) {
@@ -91,11 +110,13 @@ private fun buildSlicesForBatch(
         pendingAux.clear()
     }
 
-    for (item in batch.items) {
+    for (index in batch.items.indices) {
+        val item = batch.items[index]
         val block = (item as? AssistantBodyItem.Content)?.block
         val textPart = block?.part as? ChatMessagePart.Text
         val artifact = if (block != null && textPart != null) {
-            resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false)
+            resolvedArtifacts[index]
+                ?: resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false)
         } else {
             null
         }
@@ -116,7 +137,7 @@ private fun buildSlicesForBatch(
         }
         flushAux()
         val blocks = artifact.stableBlocks
-        val segments = batchSettledMarkdownBlocks(blocks, config.htmlEnabled)
+        val segments = resolvedSegments[index] ?: batchSettledMarkdownBlocks(blocks, config.htmlEnabled)
         for (seg in segments) {
             val segType = when (seg) {
                 is MarkdownRenderSegment.ProseRun -> "assistant_slice_prose"
@@ -132,10 +153,23 @@ private fun buildSlicesForBatch(
         }
     }
     flushAux(batch.replyImage)
-    if (out.isNotEmpty()) {
-        out[0] = out[0].copy(useBaseKey = true)
+    if (out.size <= 1) {
+        return wholeBatchSlice(entry)
     }
+    out[0] = out[0].copy(useBaseKey = true)
     return out
+}
+
+private fun isHeavyMarkdownBlock(block: DocumentBlock): Boolean = when (block) {
+    is DocumentBlock.CodeFence,
+    is DocumentBlock.Table,
+    is DocumentBlock.MathBlock,
+    is DocumentBlock.ImageBlock,
+    is DocumentBlock.SvgBlock,
+    is DocumentBlock.Details,
+    is DocumentBlock.StyledContainer,
+    -> true
+    else -> false
 }
 
 private fun wholeBatchSlice(entry: TurnBatchEntry): List<PreparedSlice> {
