@@ -22,6 +22,11 @@ internal val LocalOpenProcessSheet = staticCompositionLocalOf<((String) -> Unit)
 private const val ProseMarkerMaxChars = 48
 private val WhitespaceRegex = Regex("\\s+")
 
+// 判定已落库/已收口 Hook 是否处于被强杀或取消中断态（覆盖 Rust 冷启动对账写入的 "interrupted" 及历史遗留 running=false + "running"/"in_progress"）。
+internal fun ChatMessagePart.Hook.isInterruptedHook(): Boolean =
+    status.equals("interrupted", ignoreCase = true) ||
+        (!running && (status.equals("running", ignoreCase = true) || status.equals("in_progress", ignoreCase = true)))
+
 // 会在主气泡正文区直接渲染为媒体任务卡的已完成工具（生成视频 / 高级生图，必须含有效 task_id 回执）。
 internal fun isCompletedMediaTaskTool(part: ChatMessagePart.Tool): Boolean =
     !part.running &&
@@ -280,7 +285,11 @@ internal fun extractTurnProcessTimeline(
                             hookCount++
                             if (isTurnActive && step.running) {
                                 runningHookTitle = step.title.ifBlank { step.hookId }
-                            } else if (step.status == "failed" || step.status == "blocked") {
+                            } else if (
+                                step.status.equals("failed", ignoreCase = true) ||
+                                step.status.equals("blocked", ignoreCase = true) ||
+                                step.isInterruptedHook()
+                            ) {
                                 hasFailedStep = true
                             }
                         }

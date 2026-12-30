@@ -353,7 +353,7 @@ fn build_versions(rows: &[MessageRow]) -> BTreeMap<String, Vec<String>> {
     out
 }
 
-fn load_parts_for_message_ids(
+pub(super) fn load_parts_for_message_ids(
     conn: &Connection,
     message_ids: &[&str],
     blob_store: Option<&MessagePartBlobStore>,

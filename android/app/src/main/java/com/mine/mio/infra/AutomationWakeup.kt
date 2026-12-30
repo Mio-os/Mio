@@ -73,11 +73,18 @@ internal object AutomationWakeupScheduler {
     internal suspend fun triggerRustWakeup(koin: Koin) {
         koin.get<LocalNodeServerControllerImpl>().bootstrapOnAppStart()
         val info = koin.get<RustEmbeddedRuntime>().currentInfo ?: return
-        if (info.baseUrl.isBlank()) return
-        val http = koin.get<OkHttpClient>()
+        dispatchAutomationTickAndHoldLease(info.baseUrl, info.token, koin.get())
+    }
+
+    internal suspend fun dispatchAutomationTickAndHoldLease(
+        baseUrl: String,
+        token: String,
+        http: OkHttpClient,
+    ) {
+        if (baseUrl.isBlank()) return
         val req = Request.Builder()
-            .url("${info.baseUrl.trimEnd('/')}/api/v1/automations/tick")
-            .header("Authorization", "Bearer ${info.token}")
+            .url("${baseUrl.trimEnd('/')}/api/v1/automations/tick")
+            .header("Authorization", "Bearer $token")
             .post(ByteArray(0).toRequestBody(null))
             .build()
         runSuspendCatching {
@@ -90,6 +97,11 @@ internal object AutomationWakeupScheduler {
             }
         }.onFailure { MineLog.w("AutomationWakeup", "Rust 自动化唤醒 tick 调用失败", it) }
         delay(500L)
+        // 纯无头后台唤醒受 Android 14-16 限制未能新拉起 FGS 时，在外层超时预算内维持 goAsync/Job 租约直至瞬态工作完成或 FGS 已接管，
+        // 避免 500ms 后立即释放唤醒租约被 Android 15/16 Cached App Freezer 冻死在途请求。
+        while (MioDaemonService.hasTransientWorkload() && !MioDaemonService.isRunning) {
+            delay(250L)
+        }
     }
 
     private fun alarmPendingIntent(context: Context): PendingIntent {

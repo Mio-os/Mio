@@ -457,4 +457,78 @@ class ChatTimelineStoreTest {
         assertFalse("idle-1" in tracked, "最旧的空闲会话应被 LRU 逐出")
         assertTrue("idle-40" in tracked, "最新的空闲会话应被保留")
     }
+
+    @Test
+    fun inFlightPersistedReplyMergesInPlaceAcrossBothArrivalOrdersWithoutFlickerOrMetadataLoss() {
+        val u1 = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("请分步执行")), createdAt = 100L)
+
+        // 顺序 A：GET /messages 先落窗（含 finishedAt == null 的第 1 步快照），随后 /watch 或 SSE 触发 onReplyStarted（16ms coalescer 尚未刷帧）
+        val (storeA, queuedA) = storeFor("A", immediateFlush = false)
+        val persistedStepA = ChatMessage(
+            id = "r1",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Text("第1步已完成")),
+            slotId = "slot-r1",
+            createdAt = 1234L,
+            finishedAt = null,
+            modelId = "claude-sonnet-4-6",
+        )
+        storeA.applyWindow("A", SessionCache(listOf(u1, persistedStepA), mapOf("slot-r1" to listOf("r1"))))
+        storeA.onReplyStarted("A", "r1")
+
+        val stateBeforeFlushA = storeA.uiState.value
+        assertEquals(listOf("u1", "r1"), stateBeforeFlushA.messages.map { it.id }, "同 ID 在飞库行必须保持单气泡")
+        assertEquals("r1", stateBeforeFlushA.liveReplyId, "16ms coalescer 刷帧前在飞库行已预热气泡，liveReplyId 不得为空")
+        assertFalse(stateBeforeFlushA.awaitingFirstToken, "已有在飞库行分片时不得闪出 awaitingFirstToken 加载圈")
+        assertFalse(storeA.isReplySettled("A", "r1"), "finishedAt == null 的库行绝不能被标记为 settled")
+
+        storeA.submitParts("A", "r1", listOf(ChatMessagePart.Text("第1步已完成 + 第2步流式")))
+        queuedA.toList().also { queuedA.clear() }.forEach { it() }
+        val afterStreamA = storeA.uiState.value.messages.last()
+        assertEquals(listOf("u1", "r1"), storeA.uiState.value.messages.map { it.id })
+        assertEquals("第1步已完成 + 第2步流式", (afterStreamA.parts.single() as ChatMessagePart.Text).content)
+        assertEquals("claude-sonnet-4-6", afterStreamA.modelId, "onReplyStarted 必须继承在飞库行的 modelId")
+        assertEquals("slot-r1", afterStreamA.slotId, "onReplyStarted 必须继承在飞库行的 slotId")
+        assertEquals(1234L, afterStreamA.createdAt, "onReplyStarted 必须继承在飞库行的真实 createdAt，防时间戳跳变")
+
+        // 顺序 B：SSE DisplayStarted + submitParts 先入队（16ms 尚未刷出，hasBubble=false），随后 GET /messages 落窗含 finishedAt == null 快照
+        val (storeB, queuedB) = storeFor("B", immediateFlush = false)
+        storeB.onReplyStarted("B", "r2")
+        storeB.submitParts("B", "r2", listOf(ChatMessagePart.Text("第1步快照 + 第2步增量")))
+        val persistedStepB = ChatMessage(
+            id = "r2",
+            role = ChatRole.Assistant,
+            parts = listOf(ChatMessagePart.Text("第1步快照")),
+            slotId = "slot-r2",
+            createdAt = 5678L,
+            finishedAt = null,
+            modelId = "gemini-2.5-pro",
+        )
+        storeB.applyWindow("B", SessionCache(listOf(u1, persistedStepB), mapOf("slot-r2" to listOf("r2"))))
+
+        val stateBeforeFlushB = storeB.uiState.value
+        assertEquals(listOf("u1", "r2"), stateBeforeFlushB.messages.map { it.id })
+        assertEquals("r2", stateBeforeFlushB.liveReplyId, "applyWindow 必须用 persisted.parts 预热 activeReply 并置 hasBubble=true")
+        assertFalse(stateBeforeFlushB.awaitingFirstToken, "16ms 刷帧前必须消除 awaitingFirstToken 闪空")
+        assertFalse(storeB.isReplySettled("B", "r2"))
+
+        // 16ms 后 coalescer 刷出第 2 步增量：必须保持单气泡且保留补齐的 slotId / modelId / createdAt
+        queuedB.toList().also { queuedB.clear() }.forEach { it() }
+        val afterStreamB = storeB.uiState.value.messages.last()
+        assertEquals(listOf("u1", "r2"), storeB.uiState.value.messages.map { it.id })
+        assertEquals("第1步快照 + 第2步增量", (afterStreamB.parts.single() as ChatMessagePart.Text).content)
+        assertEquals("gemini-2.5-pro", afterStreamB.modelId, "mergeWindowIntoTimeline 必须补齐空缺的 modelId")
+        assertEquals("slot-r2", afterStreamB.slotId, "mergeWindowIntoTimeline 必须补齐空缺的 slotId")
+        assertEquals(5678L, afterStreamB.createdAt, "mergeWindowIntoTimeline 必须补齐空缺的真实 createdAt")
+
+        // 终态 commitReply 正常落定
+        storeB.commitReply(
+            "B",
+            persistedStepB.copy(parts = listOf(ChatMessagePart.Text("全部完成")), finishedAt = 9999L),
+            listOf("r2"),
+        )
+        assertFalse(storeB.uiState.value.generating)
+        assertNull(storeB.uiState.value.liveReplyId)
+        assertTrue(storeB.isReplySettled("B", "r2"))
+    }
 }

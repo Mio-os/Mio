@@ -4,6 +4,7 @@ mod dialect_prep;
 mod ext_tools;
 mod flow_probes;
 mod ports;
+mod step_persist;
 mod stream;
 mod target;
 mod tool_exec;
@@ -386,6 +387,7 @@ impl ChatTurnRunner {
             applier: shared_applier.clone(),
             committed_message_id: committed_message_id.clone(),
             turn_cancel: cancel.clone(),
+            discard_on_cancel: discard_on_cancel.clone(),
             hook_prompt_additions,
             current_reply_id: current_reply_id.clone(),
             assembled_chain,

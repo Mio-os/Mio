@@ -76,6 +76,7 @@ pub(super) struct DbChatPorts {
     pub applier: Arc<Mutex<RoundStreamApplier>>,
     pub committed_message_id: Arc<Mutex<Option<String>>>,
     pub turn_cancel: CancellationToken,
+    pub(super) discard_on_cancel: Arc<std::sync::atomic::AtomicBool>,
     pub hook_prompt_additions: Vec<String>,
     pub current_reply_id: Arc<Mutex<String>>,
     pub assembled_chain: Arc<Mutex<Vec<mio_model::ChatMessage>>>,
@@ -155,18 +156,27 @@ impl AgentPorts for DbChatPorts {
             .await
             .map_err(|e| AgentLoopError::Failed(format!("读取历史消息失败：{e}")))?;
 
+        let active_rid = self.active_reply_id();
+        let segment_switched = active_rid != self.spec.reply_id;
         let mut filtered = Vec::with_capacity(timeline.messages.len());
         for msg in &timeline.messages {
-            if let Some(target_slot) = &self.spec.target_slot_id {
-                if msg.slot_id.as_deref() == Some(target_slot.as_str()) {
-                    // 重新生成某条历史助手消息时，上下文必须停在该槽位之前，严禁把后续回合泄露进本轮提示词
-                    break;
+            if msg.id == active_rid {
+                continue;
+            }
+            if !segment_switched {
+                if let Some(target_slot) = &self.spec.target_slot_id {
+                    if msg.slot_id.as_deref() == Some(target_slot.as_str()) {
+                        // 重新生成某条历史助手消息时，上下文必须停在该槽位之前，严禁把后续回合泄露进本轮提示词
+                        break;
+                    }
                 }
             }
             filtered.push(msg.clone());
-            if let Some(cutoff) = &self.spec.truncate_after_message_id {
-                if msg.id == *cutoff {
-                    break;
+            if !segment_switched {
+                if let Some(cutoff) = &self.spec.truncate_after_message_id {
+                    if msg.id == *cutoff {
+                        break;
+                    }
                 }
             }
         }
@@ -831,6 +841,7 @@ mod tests {
             applier,
             committed_message_id: Arc::new(Mutex::new(None)),
             turn_cancel: CancellationToken::new(),
+            discard_on_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             hook_prompt_additions: Vec::new(),
             current_reply_id: Arc::new(Mutex::new("rep-seg-1".into())),
             assembled_chain: Arc::new(Mutex::new(Vec::new())),
@@ -976,6 +987,7 @@ mod tests {
             applier: Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new()))),
             committed_message_id: Arc::new(Mutex::new(None)),
             turn_cancel: CancellationToken::new(),
+            discard_on_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             hook_prompt_additions: Vec::new(),
             current_reply_id: Arc::new(Mutex::new("rep1".into())),
             assembled_chain: Arc::new(Mutex::new(Vec::new())),
@@ -1163,6 +1175,7 @@ mod tests {
             applier: Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new()))),
             committed_message_id: Arc::new(Mutex::new(None)),
             turn_cancel: CancellationToken::new(),
+            discard_on_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             hook_prompt_additions: Vec::new(),
             current_reply_id: Arc::new(Mutex::new("rep1".into())),
             assembled_chain: Arc::new(Mutex::new(Vec::new())),
@@ -1521,6 +1534,7 @@ mod tests {
             applier: Arc::new(Mutex::new(RoundStreamApplier::new(Vec::new()))),
             committed_message_id: Arc::new(Mutex::new(None)),
             turn_cancel: CancellationToken::new(),
+            discard_on_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             hook_prompt_additions: Vec::new(),
             current_reply_id: Arc::new(Mutex::new("rep-codec".into())),
             assembled_chain: Arc::new(Mutex::new(Vec::new())),

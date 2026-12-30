@@ -27,6 +27,7 @@ pub mod creation_workers;
 pub mod debug_tool_harness;
 pub mod effective_config;
 pub mod job_goal_tools;
+pub mod keepalive_tracker;
 mod kernel_accessors;
 mod kernel_ops;
 mod kernel_sessions;
@@ -103,7 +104,7 @@ use mio_knowledge::{
     register_knowledge_and_memory_tools_with_searcher, KnowledgeStore, MemoryStore,
 };
 use mio_llm::{LlmClient, LlmRetryConfig, WireLogObserver};
-use mio_model::{invalidate_scopes, RunViewDto, ServerEvent};
+use mio_model::{RunViewDto, ServerEvent};
 use mio_plugin::PluginStore;
 use mio_session::SessionTraceStore;
 use mio_tools::{
@@ -162,6 +163,7 @@ pub struct AgentKernel {
     tool_descriptions: ToolDescriptionStore,
     web_search: WebSearchStore,
     platform: PlatformAdapters,
+    keepalive_tracker: keepalive_tracker::HostKeepAliveTracker,
     hooks: AgentHookBus,
     user_profile: UserProfileStore,
     node_background: NodeBackgroundStore,
@@ -268,9 +270,17 @@ impl AgentKernel {
     ) -> Result<Self, String> {
         bootstrap::seed_builtin_defaults(&db);
         let (events_tx, _) = broadcast::channel(1024);
+        let keepalive_tracker =
+            keepalive_tracker::HostKeepAliveTracker::new(platform.host_keepalive.clone());
+        let keepalive_weak = keepalive_tracker.downgrade();
+        let bg_hook = plugin_bridge::make_bg_job_hook(events_tx.clone());
+        let ka_for_proc = keepalive_weak.clone();
         let processes = Arc::new(
             ProcessManager::with_sandbox_executor(platform.sandbox_executor.clone())
-                .with_on_change(plugin_bridge::make_bg_job_hook(events_tx.clone())),
+                .with_on_change(Arc::new(move || {
+                    bg_hook();
+                    ka_for_proc.refresh();
+                })),
         );
         let interactions = Arc::new(InteractionHub::with_data_dir(
             events_tx.clone(),
@@ -284,51 +294,8 @@ impl AgentKernel {
         trace
             .checkpoints
             .reconcile_and_prune_on_startup(now_epoch_ms(), 64);
-        let wire_observer: WireLogObserver = {
-            let net_logs = trace.network_logs.clone();
-            let ev_tx = events_tx.clone();
-            Arc::new(move |wire, dur_ms, err| {
-                let now = now_epoch_ms();
-                let status = if err.is_some() { "FAILED" } else { "EOF" };
-                net_logs.record(
-                    mio_model::NetworkLogEntry {
-                        id: Uuid::new_v4().to_string(),
-                        timestamp: (now - dur_ms).max(0),
-                        method: if wire.method.is_empty() {
-                            "POST".to_string()
-                        } else {
-                            wire.method
-                        },
-                        url: wire.url,
-                        request_headers: wire.request_headers,
-                        request_body_bytes: wire.request_body_bytes,
-                        request_body_capture_failed: false,
-                        response_code: wire.response_code,
-                        response_headers: wire.response_headers,
-                        response_body: wire.response_body,
-                        response_body_truncated: wire.response_body_truncated,
-                        response_body_bytes: wire.response_body_bytes,
-                        response_body_done: err.is_none(),
-                        response_body_status: status.to_string(),
-                        response_body_error: err.map(ToString::to_string),
-                        last_byte_at: wire.last_byte_at,
-                        cancel_source: None,
-                        run_id: None,
-                        session_id: None,
-                        duration_ms: Some(dur_ms),
-                        error: err.map(ToString::to_string),
-                    },
-                    wire.request_body,
-                );
-                let _ = ev_tx.send(ServerEvent::Invalidate {
-                    scope: invalidate_scopes::NET_LOG.to_string(),
-                    id: None,
-                    reply_id: None,
-                    message: None,
-                    versions: None,
-                });
-            })
-        };
+        let wire_observer: WireLogObserver =
+            kernel_accessors::build_kernel_wire_observer(&trace, &events_tx);
         let host_image_encoder: Option<mio_llm::util::HostImageEncoderFn> =
             platform.media_codec.as_ref().map(|codec| {
                 let codec_ref = Arc::clone(codec);
@@ -357,7 +324,8 @@ impl AgentKernel {
             r2_media.clone(),
             data_dir.join("creation_tasks.json"),
         )
-        .with_events(events_tx.clone());
+        .with_events(events_tx.clone())
+        .with_keepalive(keepalive_weak.clone());
         let knowledge_pipeline =
             KnowledgePipeline::new(db.clone(), llm.clone(), knowledge.clone(), trace.flow.clone());
         let memory_extractor = MemoryAutoExtractor::new(
@@ -384,6 +352,11 @@ impl AgentKernel {
         let mcp = Arc::new(McpClient::new().with_wire_observer(Some(wire_observer.clone())));
         let subagents = SubagentManager::open(&data_dir);
         let _ = subagents.reconcile_lost_on_startup();
+        let ka_for_sub = keepalive_weak.clone();
+        subagents.set_on_change(Arc::new(move || {
+            ka_for_sub.refresh();
+        }));
+        keepalive_tracker.bind_sources(subagents.clone(), processes.clone());
         let automations = AutomationStore::open(db.clone())
             .with_events(events_tx.clone())
             .with_wakeup_scheduler(platform.wakeup_scheduler.clone());
@@ -406,7 +379,15 @@ impl AgentKernel {
             r2_media.clone(),
             events_tx.clone(),
         )
-        .with_media_codec(platform.media_codec.clone());
+        .with_media_codec(platform.media_codec.clone())
+        .with_keepalive(keepalive_weak.clone());
+        let resumable_comfy_ids = creation_profiles.resumable_comfy_job_ids();
+        if let Err(err) = db.reconcile_unfinished_assistant_messages_with_resumable(
+            now_epoch_ms(),
+            &resumable_comfy_ids,
+        ) {
+            tracing::warn!(error = %err, "冷启动收口未完成助手消息与孤儿后台工具卡失败");
+        }
         let mcp_runtime = McpRuntimeManager::new(mcp.clone(), tool_settings.clone())
             .with_wire_observer(Some(wire_observer.clone()));
         let workenvs = Arc::new(
@@ -646,6 +627,7 @@ impl AgentKernel {
             let u_tdesc = tool_descriptions.clone();
             let u_wsearch = web_search.clone();
             let u_plat = platform.clone();
+            let u_keepalive = keepalive_weak.clone();
             let u_hooks = hooks.clone();
             let u_uprof = user_profile.clone();
             let u_nbg = node_background.clone();
@@ -696,6 +678,9 @@ impl AgentKernel {
                     tool_descriptions: u_tdesc.clone(),
                     web_search: u_wsearch.clone(),
                     platform: u_plat.clone(),
+                    keepalive_tracker: keepalive_tracker::HostKeepAliveTracker::from_weak(
+                        u_keepalive.clone(),
+                    ),
                     hooks: u_hooks.clone(),
                     user_profile: u_uprof.clone(),
                     node_background: u_nbg.clone(),
@@ -761,6 +746,7 @@ impl AgentKernel {
             tool_descriptions,
             web_search,
             platform,
+            keepalive_tracker,
             hooks,
             user_profile,
             node_background,

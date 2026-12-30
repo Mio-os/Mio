@@ -604,4 +604,151 @@ class RemoteSessionHubSnapshotRaceTest {
         }
         assertEquals(true, lateFinished, "stream 关闭后新订阅 displayEvents 必须立即结束")
     }
+
+    @Test
+    fun inFlightAssistantMessagesInvalidateDoesNotClearPartsReconstructorOrPolluteSwrTailSnapshot() = runBlocking {
+        val dir = java.nio.file.Files.createTempDirectory("mio-step-persist-swr").toFile()
+        val snapshotStore = RemoteNodeSnapshotStore(swrDir = dir, asyncWrites = false)
+        val http = stubHttpClient { null }
+        val stream = ServerEventStream(http, autoStart = false)
+        val hub = RemoteSessionHub(http, stream)
+        val timelineUpdates = RemoteRuntimeTimelineUpdates(stream, hub, snapshotStore)
+        val collected = java.util.concurrent.CopyOnWriteArrayList<com.mine.mio.core.domain.session.RuntimeTimelineUpdate>()
+        val collector = async(Dispatchers.IO) {
+            timelineUpdates.updates.collect { collected.add(it) }
+        }
+        try {
+            val userMsg = com.mine.mio.core.model.ChatMessage(
+                id = "u-step",
+                role = com.mine.mio.core.model.ChatRole.User,
+                parts = listOf(ChatMessagePart.Text("开始多步任务")),
+                slotId = "u-step",
+                createdAt = 10L,
+            )
+            snapshotStore.writeSessionWindow(
+                "s-step",
+                com.mine.mio.core.model.TimelineWindow(
+                    timeline = com.mine.mio.core.model.SessionTimeline(messages = listOf(userMsg), versions = emptyMap()),
+                    hasOlder = false,
+                    newerCount = 0,
+                    restoredAnchorId = null,
+                ),
+            )
+            delay(30)
+
+            stream.dispatch(ServerEventEnvelope(1L, 1L, ServerEvent.DisplayStarted("s-step", "rep-step")))
+            stream.dispatch(
+                ServerEventEnvelope(
+                    2L,
+                    2L,
+                    ServerEvent.DisplayPartsDelta(
+                        sessionId = "s-step",
+                        replyId = "rep-step",
+                        baseRev = 0L,
+                        rev = 1L,
+                        ops = listOf(PartPatch.Reset(listOf(ChatMessagePart.Text("第1步正文")))),
+                    ),
+                ),
+            )
+            repeat(50) {
+                if (hub.partsReconstructor.snapshot("s-step", "rep-step") != null) return@repeat
+                delay(10)
+            }
+
+            // 防御性收到 finishedAt == null 的在飞助手消息 Invalidate(MESSAGES)：绝不可清空 partsReconstructor 或污染 SWR 尾页快照
+            val inFlightMsg = com.mine.mio.core.model.ChatMessage(
+                id = "rep-step",
+                role = com.mine.mio.core.model.ChatRole.Assistant,
+                parts = listOf(ChatMessagePart.Text("第1步正文")),
+                slotId = "rep-step",
+                createdAt = 20L,
+                finishedAt = null,
+            )
+            stream.dispatch(
+                ServerEventEnvelope(
+                    3L,
+                    3L,
+                    ServerEvent.Invalidate(
+                        scope = InvalidateScopes.MESSAGES,
+                        id = "s-step",
+                        replyId = "rep-step",
+                        message = inFlightMsg,
+                        versions = listOf("rep-step"),
+                    ),
+                ),
+            )
+            repeat(50) {
+                if (collected.isNotEmpty()) return@repeat
+                delay(10)
+            }
+
+            assertEquals(
+                "第1步正文",
+                (hub.partsReconstructor.snapshot("s-step", "rep-step")?.single() as? ChatMessagePart.Text)?.content,
+                "finishedAt == null 的在飞助手 Invalidate 绝不可清空 partsReconstructor",
+            )
+            assertEquals(
+                listOf("u-step"),
+                snapshotStore.readSessionWindow("s-step")?.timeline?.messages?.map { it.id },
+                "finishedAt == null 的在飞助手消息绝不可提前写入磁盘 SWR 终态尾页快照",
+            )
+
+            // 后续增量补丁（baseRev=1 -> rev=2）必须无缝续接，零断流
+            stream.dispatch(
+                ServerEventEnvelope(
+                    4L,
+                    4L,
+                    ServerEvent.DisplayPartsDelta(
+                        sessionId = "s-step",
+                        replyId = "rep-step",
+                        baseRev = 1L,
+                        rev = 2L,
+                        ops = listOf(PartPatch.AppendText(index = 0, delta = " + 第2步增量")),
+                    ),
+                ),
+            )
+            repeat(50) {
+                val cur = (hub.partsReconstructor.snapshot("s-step", "rep-step")?.single() as? ChatMessagePart.Text)?.content
+                if (cur == "第1步正文 + 第2步增量") return@repeat
+                delay(10)
+            }
+            assertEquals(
+                "第1步正文 + 第2步增量",
+                (hub.partsReconstructor.snapshot("s-step", "rep-step")?.single() as? ChatMessagePart.Text)?.content,
+            )
+
+            // 终态（finishedAt != null）到达时正常清理 partsReconstructor 并写入 SWR 尾页快照
+            val finalMsg = inFlightMsg.copy(
+                parts = listOf(ChatMessagePart.Text("第1步正文 + 第2步增量")),
+                finishedAt = 99L,
+            )
+            stream.dispatch(
+                ServerEventEnvelope(
+                    5L,
+                    5L,
+                    ServerEvent.Invalidate(
+                        scope = InvalidateScopes.MESSAGES,
+                        id = "s-step",
+                        replyId = "rep-step",
+                        message = finalMsg,
+                        versions = listOf("rep-step"),
+                    ),
+                ),
+            )
+            repeat(50) {
+                if (hub.partsReconstructor.snapshot("s-step", "rep-step") == null) return@repeat
+                delay(10)
+            }
+            assertEquals(null, hub.partsReconstructor.snapshot("s-step", "rep-step"))
+            assertEquals(
+                listOf("u-step", "rep-step"),
+                snapshotStore.readSessionWindow("s-step")?.timeline?.messages?.map { it.id },
+            )
+        } finally {
+            collector.cancel()
+            stream.close()
+            snapshotStore.close()
+            com.mine.mio.core.model.deleteTreeNoFollow(dir)
+        }
+    }
 }

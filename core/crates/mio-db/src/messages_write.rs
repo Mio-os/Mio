@@ -2,6 +2,11 @@ use crate::blob_store::MessagePartBlobStore;
 use crate::entities::now_ms;
 use crate::message_parts_write::replace_parts;
 use crate::messages::{has_user_message, load_row_by_id, row_to_domain, MessageRow};
+use crate::messages_reconcile::preserve_backfilled_terminal_jobs;
+pub use crate::messages_reconcile::{
+    reconcile_unfinished_assistant_messages,
+    reconcile_unfinished_assistant_messages_with_resumable,
+};
 use crate::DbError;
 use mio_model::{message_source, ChatMessage, ChatMessagePart, ChatRole};
 use rusqlite::{params, Connection, OptionalExtension};
@@ -204,7 +209,11 @@ pub fn save_assistant_reply(
         (id.to_string(), next_slot_order(&tx, session_id)?, 0)
     };
 
-    let preview = ChatMessagePart::preview_text(parts);
+    let mut effective_parts = parts.to_vec();
+    if existing.is_some() {
+        preserve_backfilled_terminal_jobs(&tx, id, &mut effective_parts, blob_store)?;
+    }
+    let preview = ChatMessagePart::preview_text(&effective_parts);
 
     tx.execute(
         "INSERT INTO message (id, session_id, role, slot_id, slot_order, version_index, is_selected,
@@ -230,7 +239,7 @@ pub fn save_assistant_reply(
             stats_json,
         ],
     )?;
-    replace_parts(&tx, id, parts, blob_store)?;
+    replace_parts(&tx, id, &effective_parts, blob_store)?;
     tx.execute(
         "UPDATE session SET updated_at = ?1 WHERE id = ?2",
         params![now_ms(), session_id],
@@ -245,7 +254,7 @@ pub fn save_assistant_reply(
     tx.commit()?;
 
     let mut parts_map = HashMap::new();
-    parts_map.insert(id.to_string(), parts.to_vec());
+    parts_map.insert(id.to_string(), effective_parts);
     let row = MessageRow {
         id: id.to_string(),
         session_id: session_id.to_string(),

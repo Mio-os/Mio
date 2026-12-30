@@ -81,6 +81,7 @@ pub enum SessionCommand {
         receipt_id: String,
         parts: Vec<ChatMessagePart>,
         source: String,
+        keepalive_lease: Option<crate::keepalive_tracker::BackgroundJobKeepAliveLease>,
     },
     PendingList {
         reply: oneshot::Sender<Vec<PendingMessageDto>>,
@@ -108,6 +109,7 @@ pub enum SessionCommand {
         run_id: String,
         outcome: TurnOutcome,
         automation_task_id: Option<String>,
+        turn_lease: Option<crate::keepalive_tracker::TurnKeepAliveLease>,
     },
     Shutdown {
         discard_partial: bool,
@@ -169,6 +171,7 @@ pub struct SessionActor {
     pub(crate) round_auto_tx: mpsc::Sender<(String, String)>,
     pub(crate) user_profile: UserProfileStore,
     pub(crate) media_resolver: MediaResolver,
+    pub(crate) keepalive: crate::keepalive_tracker::WeakKeepAliveTracker,
     pub(crate) inbox: SessionInbox,
     pub(crate) pending_turn_meta: HashMap<String, PendingTurnMeta>,
     pub(crate) live_state: Arc<Mutex<ActiveReplyState>>,
@@ -193,13 +196,14 @@ impl SessionActor {
         mcp_runtime: McpRuntimeManager, plugins: Arc<PluginStore>, plugin_runtime: PluginRuntimeBundle,
         automations: AutomationStore, round_auto_tx: mpsc::Sender<(String, String)>,
         user_profile: UserProfileStore, media_resolver: MediaResolver,
+        keepalive: crate::keepalive_tracker::WeakKeepAliveTracker,
     ) -> mpsc::Sender<SessionCommand> {
         Self::spawn_with_idle_ttl(
             session_id, db, llm, retry_config, events_tx, runs, sessions, SESSION_ACTOR_IDLE_TTL,
             processes, tools, tool_reveal, context_views, tool_spills, goals, tool_descriptions, interactions,
             workspaces, workenvs, skills, knowledge_pipeline, memory, memory_extractor, trace,
             hooks, mcp_runtime, plugins, plugin_runtime, automations, round_auto_tx, user_profile,
-            media_resolver,
+            media_resolver, keepalive,
         )
     }
 
@@ -236,6 +240,7 @@ impl SessionActor {
         round_auto_tx: mpsc::Sender<(String, String)>,
         user_profile: UserProfileStore,
         media_resolver: MediaResolver,
+        keepalive: crate::keepalive_tracker::WeakKeepAliveTracker,
     ) -> mpsc::Sender<SessionCommand> {
         let (tx, rx) = mpsc::channel(64);
         let inbox = {
@@ -281,6 +286,7 @@ impl SessionActor {
             round_auto_tx,
             user_profile,
             media_resolver,
+            keepalive,
             inbox,
             pending_turn_meta: HashMap::new(),
             live_state: Arc::new(Mutex::new(ActiveReplyState::default())),
@@ -507,12 +513,14 @@ impl SessionActor {
                     receipt_id,
                     parts,
                     source,
+                    keepalive_lease,
                 } => {
                     if parts.is_empty() {
+                        drop(keepalive_lease);
                         continue;
                     }
                     self.inbox.offer_receipt(receipt_id, parts, source);
-                    // 若父会话当前已空闲且未被用户硬停止，立即拉起后续回合消费该回执
+                    // 若父会话当前已空闲且未被用户硬停止，立即拉起后续回合消费该回执，在 start_turn 新租约生效后再释放回执租约
                     if !self.hard_stopped && self.active_run.is_none() {
                         if let Some(next) = self.inbox.take_next_turn() {
                             let next_run_id = Uuid::new_v4().to_string();
@@ -540,6 +548,7 @@ impl SessionActor {
                             );
                         }
                     }
+                    drop(keepalive_lease);
                 }
                 SessionCommand::PendingList { reply } => {
                     let _ = reply.send(self.inbox.snapshot_dtos());
@@ -578,6 +587,7 @@ impl SessionActor {
                     run_id,
                     outcome,
                     automation_task_id,
+                    turn_lease,
                 } => {
                     let mut finished_source = RunSource::User;
                     let mut terminal_rec: Option<RunViewDto> = None;
@@ -716,6 +726,7 @@ impl SessionActor {
                             }
                         }
                     }
+                    drop(turn_lease);
                 }
                 SessionCommand::Shutdown {
                     discard_partial,

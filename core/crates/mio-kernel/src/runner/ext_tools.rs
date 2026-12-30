@@ -224,6 +224,7 @@ impl DbChatPorts {
                         &spec.name,
                         mio_model::ToolCallStatus::AwaitingApproval,
                     );
+                    self.persist_in_flight_step().await;
                 }
                 self.interactions
                     .check_and_approve(
@@ -375,6 +376,7 @@ impl DbChatPorts {
                         tool_name,
                         mio_model::ToolCallStatus::AwaitingApproval,
                     );
+                    self.persist_in_flight_step().await;
                 }
                 self.interactions
                     .check_and_approve(
@@ -865,6 +867,7 @@ mod mcp_kill_switch_tests {
             applier: Arc::new(Mutex::new(mio_agent::RoundStreamApplier::new(Vec::new()))),
             committed_message_id: Arc::new(Mutex::new(None)),
             turn_cancel: CancellationToken::new(),
+            discard_on_cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             hook_prompt_additions: Vec::new(),
             current_reply_id: Arc::new(Mutex::new("rep-sched-ext".into())),
             assembled_chain: Arc::new(Mutex::new(Vec::new())),

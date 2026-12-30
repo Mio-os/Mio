@@ -49,6 +49,7 @@ class AndroidRustHostBridge(
     private val webGrabPageFetcher: (suspend (url: String, format: String) -> Result<String>)? = null,
     private val googleLensUploader: (suspend (ByteArray) -> Result<String>)? = null,
     private val wakeupScheduler: ((Long?) -> Unit)? = null,
+    private val workloadUpdater: ((activeTurns: Int, activeSubagents: Int, activeBackgroundJobs: Int) -> Unit)? = null,
     private val keystoreProtector: AndroidKeystoreProtector = AndroidKeystoreProtector(),
     private val fieldCipher: AndroidFieldCipher = AndroidSharedKeystoreFieldCipher(),
 ) {
@@ -75,7 +76,7 @@ class AndroidRustHostBridge(
             "webgrab" -> runBlocking {
                 AndroidMediaAndToolsHostBridge.handleWebGrab(op, payload, webGrabPageFetcher, googleLensUploader)
             }
-            "system" -> AndroidMediaAndToolsHostBridge.handleSystem(op, payload, wakeupScheduler)
+            "system" -> AndroidMediaAndToolsHostBridge.handleSystem(op, payload, wakeupScheduler, workloadUpdater)
             else -> return errJson("未知桥接域：$domain/$op")
         }
         okJson(data)

@@ -3,7 +3,10 @@
 use crate::{call_bridge, call_bridge_sync, AndroidBridgeDispatcher};
 use async_trait::async_trait;
 use base64::Engine;
-use mio_tools::{HostMediaCodecBackend, VideoInspection, WakeupSchedulerBackend, WebGrabBackend};
+use mio_tools::{
+    HostKeepAliveBackend, HostMediaCodecBackend, HostWorkloadSnapshot, VideoInspection,
+    WakeupSchedulerBackend, WebGrabBackend,
+};
 use serde::Deserialize;
 use serde_json::json;
 use std::path::Path;
@@ -135,6 +138,39 @@ impl WakeupSchedulerBackend for AndroidWakeupBridge {
     }
 }
 
+/// 经 Android `MioDaemonService` 实时同步本机瞬态活跃 AI 回合、子代理与后台作业计数。
+pub struct AndroidKeepAliveBridge {
+    dispatcher: Arc<dyn AndroidBridgeDispatcher>,
+}
+
+impl AndroidKeepAliveBridge {
+    pub fn new(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Self {
+        Self { dispatcher }
+    }
+
+    pub fn is_available(dispatcher: &dyn AndroidBridgeDispatcher) -> bool {
+        call_bridge_sync::<bool>(dispatcher, "system", "keepalive_available", "{}")
+            .unwrap_or(false)
+    }
+}
+
+impl HostKeepAliveBackend for AndroidKeepAliveBridge {
+    fn update_workload(&self, workload: HostWorkloadSnapshot) {
+        let payload = json!({
+            "activeTurns": workload.active_turns,
+            "activeSubagents": workload.active_subagents,
+            "activeBackgroundJobs": workload.active_background_jobs,
+        })
+        .to_string();
+        let _ = call_bridge_sync::<bool>(
+            self.dispatcher.as_ref(),
+            "system",
+            "update_workload",
+            &payload,
+        );
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,5 +203,69 @@ mod tests {
             .await
             .is_ok());
         assert_eq!(host.0.load(Ordering::SeqCst), 1);
+    }
+
+    #[test]
+    fn keepalive_bridge_probes_availability_and_sends_exact_workload_json() {
+        use std::sync::Mutex;
+
+        struct RecordingHost {
+            available: bool,
+            calls: Mutex<Vec<(String, String, serde_json::Value)>>,
+        }
+        impl AndroidBridgeDispatcher for RecordingHost {
+            fn call(&self, domain: &str, op: &str, payload_json: &str) -> Result<String, String> {
+                let parsed =
+                    serde_json::from_str::<serde_json::Value>(payload_json).unwrap_or_default();
+                self.calls
+                    .lock()
+                    .unwrap()
+                    .push((domain.into(), op.into(), parsed));
+                let data = match (domain, op) {
+                    ("device", "capabilities") => json!({ "headless": true }),
+                    ("workenv", "capabilities") => json!([]),
+                    ("system", "keepalive_available") => json!(self.available),
+                    ("system", "update_workload") => json!(true),
+                    _ => json!(false),
+                };
+                Ok(json!({ "ok": true, "data": data }).to_string())
+            }
+        }
+
+        let off_host = Arc::new(RecordingHost {
+            available: false,
+            calls: Mutex::new(Vec::new()),
+        });
+        assert!(!AndroidKeepAliveBridge::is_available(off_host.as_ref()));
+        assert!(crate::android_adapters(off_host).host_keepalive.is_none());
+
+        let on_host = Arc::new(RecordingHost {
+            available: true,
+            calls: Mutex::new(Vec::new()),
+        });
+        let adapters = crate::android_adapters(on_host.clone());
+        let ka = adapters
+            .host_keepalive
+            .as_ref()
+            .expect("host_keepalive must be injected when keepalive_available is true");
+        ka.update_workload(HostWorkloadSnapshot {
+            active_turns: 2,
+            active_subagents: 3,
+            active_background_jobs: 1,
+        });
+
+        let recorded = on_host.calls.lock().unwrap();
+        let update_call = recorded
+            .iter()
+            .find(|(d, o, _)| d == "system" && o == "update_workload")
+            .expect("expected system/update_workload call");
+        assert_eq!(
+            update_call.2,
+            json!({
+                "activeTurns": 2,
+                "activeSubagents": 3,
+                "activeBackgroundJobs": 1,
+            })
+        );
     }
 }

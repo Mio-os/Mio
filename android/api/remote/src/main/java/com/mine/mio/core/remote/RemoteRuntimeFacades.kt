@@ -362,10 +362,16 @@ internal class RemoteRuntimeTimelineUpdates(
                 when {
                     ev.scope == InvalidateScopes.MESSAGES && !targetId.isNullOrBlank() -> {
                         val rid = ev.replyId
-                        val parts = ev.message?.parts ?: hub.partsReconstructor.consumeLatest(targetId, rid)
-                        if (ev.message != null) {
-                            hub.partsReconstructor.clear(targetId, rid ?: ev.message?.id)
-                            snapshotStore?.recordCommittedTailMessage(targetId, ev.message!!, ev.versions)
+                        val msg = ev.message
+                        val isInFlightAssistant = msg != null &&
+                            msg.role == com.mine.mio.core.model.ChatRole.Assistant &&
+                            msg.finishedAt == null
+                        val parts = msg?.parts ?: hub.partsReconstructor.consumeLatest(targetId, rid)
+                        if (msg != null) {
+                            if (!isInFlightAssistant) {
+                                hub.partsReconstructor.clear(targetId, rid ?: msg.id)
+                                snapshotStore?.recordCommittedTailMessage(targetId, msg, ev.versions)
+                            }
                         } else {
                             // 无 committedMessage 的全量失效（resetFrom / resetAfter / 删除 / 切版本 / 展开摘要）必须清掉磁盘尾页 SWR 镜像，防止冷重启叠加旧下文。
                             snapshotStore?.removeSessionWindow(targetId)
@@ -375,7 +381,7 @@ internal class RemoteRuntimeTimelineUpdates(
                                 sessionId = targetId,
                                 replyId = rid,
                                 parts = parts,
-                                committedMessage = ev.message,
+                                committedMessage = msg,
                                 slotVersions = ev.versions,
                             ),
                         )

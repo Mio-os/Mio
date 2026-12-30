@@ -4,6 +4,7 @@ mod entities;
 mod extras;
 mod message_parts_write;
 mod messages;
+mod messages_reconcile;
 mod messages_write;
 mod presets;
 pub mod schema;
@@ -543,8 +544,50 @@ impl MioDb {
             )
         })
     }
+    #[allow(clippy::too_many_arguments)]
+    pub fn save_assistant_reply_if_session_exists(
+        &self,
+        session_id: &str,
+        id: &str,
+        parts: &[ChatMessagePart],
+        model_id: Option<&str>,
+        created_at: i64,
+        finished_at: Option<i64>,
+        target_slot_id: Option<&str>,
+        stats_json: &str,
+    ) -> Result<Option<(ChatMessage, Vec<String>)>, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| {
+            if sessions_db::get_session(c, session_id)?.is_none() {
+                return Ok(None);
+            }
+            messages_write::save_assistant_reply(
+                c, session_id, id, parts, model_id, created_at, finished_at, target_slot_id, stats_json, bs,
+            )
+            .map(Some)
+        })
+    }
     pub fn is_attachment_referenced(&self, path: &str) -> Result<bool, DbError> {
         self.with_conn(|c| messages::is_attachment_referenced(c, path))
+    }
+    pub fn reconcile_unfinished_assistant_messages(&self, now_ms: i64) -> Result<usize, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| messages_write::reconcile_unfinished_assistant_messages(c, now_ms, bs))
+    }
+    pub fn reconcile_unfinished_assistant_messages_with_resumable(
+        &self,
+        now_ms: i64,
+        extra_resumable_job_ids: &std::collections::HashSet<String>,
+    ) -> Result<usize, DbError> {
+        let bs = self.blob_store.as_ref();
+        self.with_conn(|c| {
+            messages_write::reconcile_unfinished_assistant_messages_with_resumable(
+                c,
+                now_ms,
+                extra_resumable_job_ids,
+                bs,
+            )
+        })
     }
 
     // ---- Presets & Regex ----

@@ -276,6 +276,7 @@ impl DbChatPorts {
                     }
                 }
             }
+            self.persist_in_flight_step().await;
         }
         messages.extend(pending_image_messages);
         // 工具批落盘后立即检查并广播新增生图/生视频成品信号，确保 TG/QQ 等外部渠道绝不漏收工具产物
@@ -422,6 +423,7 @@ impl DbChatPorts {
                                     {
                                         self.emit_patches(vec![p]);
                                     }
+                                    self.persist_in_flight_step().await;
                                 }
                                 self.interactions
                                     .check_and_approve(
@@ -620,173 +622,6 @@ where
             } else {
                 Ok(res)
             }
-        }
-    }
-}
-
-impl super::ChatTurnRunner {
-    pub(super) async fn persist_partial_if_any(
-        &self,
-        spec: &super::TurnSpec,
-        active_reply_id: &str,
-        segment_switched: bool,
-        model_id: &str,
-        applier: &Arc<std::sync::Mutex<mio_agent::RoundStreamApplier>>,
-    ) -> Option<String> {
-        let (parts, created_at, stats_json) = {
-            let mut guard = applier.lock().expect("applier lock poisoned");
-            if guard.parts().is_empty() {
-                return None;
-            }
-            guard.mark_interrupted();
-            let now = now_epoch_ms();
-            let (usage, stats) = guard.current_stats(now);
-            let last_usage = guard.last_wire_usage();
-            let mut done_parts = guard.snapshot_parts_for_persist();
-            crate::bg_receipts::reconcile_background_tool_parts(&self.processes, &mut done_parts);
-            // 取消/异常中断时按状态机精准收口未完成工具卡，绝不把断流/取消洗白成空白成功态，也不误杀已转后台的健康作业
-            for p in &mut done_parts {
-                if let ChatMessagePart::Tool {
-                    content,
-                    running,
-                    status,
-                    ..
-                } = p
-                {
-                    let eff = mio_model::ToolCallStatus::effective(*status, *running);
-                    match eff {
-                        mio_model::ToolCallStatus::StreamingArgs => {
-                            *status = Some(mio_model::ToolCallStatus::Interrupted);
-                            *running = false;
-                            if content.trim().is_empty() {
-                                *content = "流式生成中断，未执行".to_string();
-                            }
-                        }
-                        mio_model::ToolCallStatus::AwaitingApproval
-                        | mio_model::ToolCallStatus::Running => {
-                            *status = Some(mio_model::ToolCallStatus::Cancelled);
-                            *running = false;
-                            if content.trim().is_empty() {
-                                *content = "执行已取消".to_string();
-                            }
-                        }
-                        mio_model::ToolCallStatus::Backgrounded => {
-                            *status = Some(mio_model::ToolCallStatus::Backgrounded);
-                            *running = true;
-                        }
-                        terminal => {
-                            *status = Some(terminal);
-                            *running = false;
-                        }
-                    }
-                }
-            }
-            (
-                done_parts,
-                guard.started_at_ms(),
-                super::encode_stats_json(usage, last_usage, stats),
-            )
-        };
-        let finished_at = Some(now_epoch_ms());
-        let db = self.db.clone();
-        let sid = spec.session_id.clone();
-        let rid = active_reply_id.to_string();
-        let mid = model_id.to_string();
-        let slot = (!segment_switched).then(|| spec.target_slot_id.clone()).flatten();
-
-        match db
-            .run_blocking(move |d| {
-                // 纵深防线：若会话行已先被删除则静默放弃落盘，杜绝 SQLite FOREIGN KEY 报错
-                if d.get_session(&sid)?.is_none() {
-                    return Ok(None);
-                }
-                d.save_assistant_reply(
-                    &sid,
-                    &rid,
-                    &parts,
-                    Some(&mid),
-                    created_at,
-                    finished_at,
-                    slot.as_deref(),
-                    &stats_json,
-                )
-                .map(Some)
-            })
-            .await
-        {
-            Ok(Some((saved, versions))) => {
-                let _ = self.events_tx.send(mio_model::ServerEvent::Invalidate {
-                    scope: mio_model::invalidate_scopes::MESSAGES.to_string(),
-                    id: Some(spec.session_id.clone()),
-                    reply_id: Some(active_reply_id.to_string()),
-                    message: Some(saved.clone()),
-                    versions: Some(versions),
-                });
-                Some(saved.id)
-            }
-            Ok(None) => None,
-            Err(e) => {
-                tracing::error!(error = %e, "取消/异常中断后保存半成品回复失败");
-                None
-            }
-        }
-    }
-
-    pub(super) async fn finish_with_error(
-        &self,
-        spec: &super::TurnSpec,
-        message: String,
-    ) -> super::TurnOutcome {
-        let trace_reason = if message.contains("拦截") {
-            "blocked"
-        } else {
-            "failed"
-        };
-        self.trace.record_event_async(
-            spec.session_id.clone(),
-            "turn/end",
-            json!({
-                "runId": spec.run_id,
-                "reason": trace_reason,
-                "error": message,
-            }),
-        );
-        self.clear_live_reply(&spec.session_id);
-        let _ = self.events_tx.send(mio_model::ServerEvent::DisplayFailed {
-            session_id: spec.session_id.clone(),
-            message: message.clone(),
-            run_id: Some(spec.run_id.clone()),
-        });
-        let _ = self.events_tx.send(mio_model::ServerEvent::DisplayEnded {
-            session_id: spec.session_id.clone(),
-            reply_id: Some(spec.reply_id.clone()),
-        });
-        let _ = self.events_tx.send(mio_model::ServerEvent::Terminal {
-            session_id: spec.session_id.clone(),
-            run_id: spec.run_id.clone(),
-            kind: mio_model::terminal_kind::FAILED.to_string(),
-            reply_id: Some(spec.reply_id.clone()),
-            message: Some(message.clone()),
-        });
-        self.hooks
-            .emit(HookEvent::TurnError {
-                session_id: spec.session_id.clone(),
-                run_id: spec.run_id.clone(),
-                error: message.clone(),
-            })
-            .await;
-        self.hooks
-            .emit(HookEvent::TurnAfter {
-                session_id: spec.session_id.clone(),
-                run_id: spec.run_id.clone(),
-                state: "FAILED".to_string(),
-                candidate_text: String::new(),
-            })
-            .await;
-        super::TurnOutcome {
-            state: "FAILED",
-            result_message_id: None,
-            failure_code: Some(message),
         }
     }
 }

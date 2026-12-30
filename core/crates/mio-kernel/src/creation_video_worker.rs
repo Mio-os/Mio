@@ -28,6 +28,7 @@ pub struct VideoWorkerDeps {
     pub cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
     pub events_tx: broadcast::Sender<ServerEvent>,
     pub media_codec: Option<Arc<dyn mio_tools::HostMediaCodecBackend>>,
+    pub keepalive: crate::keepalive_tracker::WeakKeepAliveTracker,
 }
 
 /// RAII 后台视频轮询守卫：保证任意提前返回、abort 或 panic 均回收取消令牌并把异常退出标记为 `FAILED`。
@@ -88,7 +89,9 @@ pub fn spawn_video_worker(
     image_url: Option<String>,
     cancel: Arc<CancellationToken>,
 ) {
+    let worker_lease = deps.keepalive.acquire_background_job_lease();
     tokio::spawn(async move {
+        let _worker_lease = worker_lease;
         let mut guard = VideoWorkerGuard {
             deps: deps.clone(),
             task_id: task_id.clone(),
@@ -655,6 +658,7 @@ mod tests {
             cancels: Arc::new(Mutex::new(cancels_map)),
             events_tx: tx,
             media_codec: None,
+            keepalive: crate::keepalive_tracker::WeakKeepAliveTracker::default(),
         };
         (deps, cancel, dir)
     }

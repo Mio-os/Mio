@@ -639,6 +639,7 @@ impl DbChatPorts {
             "EOF",
             None,
         );
+        self.persist_in_flight_step().await;
         self.hooks
             .emit(HookEvent::RequestAfter {
                 session_id: self.spec.session_id.clone(),

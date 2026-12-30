@@ -100,9 +100,24 @@ export const MessageStatsLine = memo(function MessageStatsLine({
   const decodeMs = modelMs > (stats?.ttftSumMs ?? 0) ? modelMs - (stats?.ttftSumMs ?? 0) : modelMs;
   const tps = completion > 0 && decodeMs > 0 ? (completion * 1000) / decodeMs : 0;
 
-  const hasSpeed = reqCount > 0 || modelMs > 0 || tps > 0;
+  const isInterrupted = Boolean(stats?.interrupted);
+  const hasSpeed = reqCount > 0 || modelMs > 0 || tps > 0 || isInterrupted;
   const hasTokens = total > 0 || prompt > 0 || completion > 0;
   if (!hasSpeed && !hasTokens) return null;
+
+  const speedParts: string[] = [];
+  if (reqCount > 0) {
+    speedParts.push(`${reqCount}req`);
+  } else if (!isInterrupted) {
+    speedParts.push("1req");
+  }
+  if (tps > 0) {
+    speedParts.push(`${tps >= 100 ? Math.round(tps) : tps.toFixed(1)}tok/s`);
+  }
+  if (isInterrupted) {
+    speedParts.push("已中断");
+  }
+  const speedLabel = speedParts.join(" · ");
 
   return (
     <div
@@ -124,11 +139,7 @@ export const MessageStatsLine = memo(function MessageStatsLine({
             <AppIcons.ViewStats
               className={`h-3 w-3 shrink-0 ${streaming ? "text-[var(--mio-accent)]" : "opacity-80"}`}
             />
-            <span>
-              {reqCount > 0 ? `${reqCount}req` : "1req"}
-              {tps > 0 ? ` · ${tps >= 100 ? Math.round(tps) : tps.toFixed(1)}tok/s` : ""}
-              {stats?.interrupted ? " · 已中断" : ""}
-            </span>
+            <span>{speedLabel}</span>
           </Button>
 
           {hovered === "speed" && (

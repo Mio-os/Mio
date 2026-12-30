@@ -17,6 +17,7 @@ struct ActiveSubagent {
 }
 
 type ActiveSubagentMap = HashMap<String, Vec<(String, ActiveSubagent)>>;
+type SubagentChangeCb = Arc<dyn Fn() + Send + Sync>;
 
 /// RAII 子代理并发槽位守卫：凡提前返回、`?` 出错或 Panic 未移交给后台监视器（未调用 `disarm()`），
 /// `Drop` 时自动将子代理置为 `Failed` 并归还并发槽位，从编译期彻底杜绝槽位泄漏。
@@ -66,6 +67,7 @@ pub struct SubagentManager {
     dir: PathBuf,
     state: Arc<Mutex<SubagentState>>,
     max_terminal_snapshots: usize,
+    on_change: Arc<Mutex<Option<SubagentChangeCb>>>,
 }
 
 impl SubagentManager {
@@ -85,7 +87,30 @@ impl SubagentManager {
                 active_by_parent: HashMap::new(),
             })),
             max_terminal_snapshots,
+            on_change: Arc::new(Mutex::new(None)),
         }
+    }
+
+    pub fn set_on_change(&self, cb: SubagentChangeCb) {
+        if let Ok(mut guard) = self.on_change.lock() {
+            *guard = Some(cb);
+        }
+    }
+
+    fn notify_change(&self) {
+        let cb = self.on_change.lock().ok().and_then(|g| g.clone());
+        if let Some(cb) = cb {
+            cb();
+        }
+    }
+
+    /// 返回当前全树所有处于活跃运行态的子代理总数。
+    pub fn total_active_count(&self) -> usize {
+        self.state
+            .lock()
+            .ok()
+            .map(|st| st.active_by_parent.values().map(Vec::len).sum())
+            .unwrap_or(0)
     }
 
     /// 冷启动对账：把进程异常退出遗留的 `RUNNING` 子代理标记为 `LOST` 并返回列表。
@@ -197,6 +222,7 @@ impl SubagentManager {
             state.snapshots.insert(agent_id.clone(), snap.clone());
             self.persist_snapshot(&snap);
         }
+        self.notify_change();
         let guard = SubagentSlotGuard {
             manager: self.clone(),
             agent_id: Some(agent_id),
@@ -267,6 +293,7 @@ impl SubagentManager {
                     },
                 ));
         }
+        self.notify_change();
         snap
     }
 
@@ -276,22 +303,25 @@ impl SubagentManager {
         status: SubagentStatus,
         result_summary: Option<String>,
     ) {
-        let mut state = self.state.lock().expect("subagent state lock poisoned");
-        let Some(snap) = state.snapshots.get_mut(agent_id) else {
-            return;
-        };
-        snap.status = status;
-        snap.finished_at = Some(now_epoch_ms());
-        snap.result_summary = result_summary;
-        self.persist_snapshot(snap);
-        let parent_id = snap.parent_session_id.clone();
-        prune_terminal_snapshots(&mut state.snapshots, self.max_terminal_snapshots);
-        if let Some(children) = state.active_by_parent.get_mut(&parent_id) {
-            children.retain(|(id, _)| id != agent_id);
-            if children.is_empty() {
-                state.active_by_parent.remove(&parent_id);
+        {
+            let mut state = self.state.lock().expect("subagent state lock poisoned");
+            let Some(snap) = state.snapshots.get_mut(agent_id) else {
+                return;
+            };
+            snap.status = status;
+            snap.finished_at = Some(now_epoch_ms());
+            snap.result_summary = result_summary;
+            self.persist_snapshot(snap);
+            let parent_id = snap.parent_session_id.clone();
+            prune_terminal_snapshots(&mut state.snapshots, self.max_terminal_snapshots);
+            if let Some(children) = state.active_by_parent.get_mut(&parent_id) {
+                children.retain(|(id, _)| id != agent_id);
+                if children.is_empty() {
+                    state.active_by_parent.remove(&parent_id);
+                }
             }
         }
+        self.notify_change();
     }
 
     /// 取消指定父会话的直接子代理（1 层），返回被通知取消的子会话 ID 列表。
@@ -314,6 +344,10 @@ impl SubagentManager {
             }
         }
         prune_terminal_snapshots(&mut state.snapshots, self.max_terminal_snapshots);
+        drop(state);
+        if !child_sessions.is_empty() {
+            self.notify_change();
+        }
         child_sessions
     }
 
@@ -352,6 +386,10 @@ impl SubagentManager {
             }
         }
         prune_terminal_snapshots(&mut state.snapshots, self.max_terminal_snapshots);
+        drop(state);
+        if !child_sessions.is_empty() {
+            self.notify_change();
+        }
         child_sessions
     }
 
@@ -385,6 +423,8 @@ impl SubagentManager {
                 self.persist_snapshot(snap);
             }
             prune_terminal_snapshots(&mut state.snapshots, self.max_terminal_snapshots);
+            drop(state);
+            self.notify_change();
             return Some(child_sid);
         }
         None
@@ -429,8 +469,9 @@ impl SubagentManager {
             return 0;
         }
         let mut removed_ids = std::collections::HashSet::new();
-        {
+        let active_changed = {
             let mut state = self.state.lock().expect("subagent state lock poisoned");
+            let before_active: usize = state.active_by_parent.values().map(Vec::len).sum();
             state.snapshots.retain(|id, snap| {
                 let drop_it = session_ids.contains(&snap.parent_session_id)
                     || session_ids.contains(&snap.child_session_id);
@@ -456,6 +497,11 @@ impl SubagentManager {
                 });
                 !children.is_empty()
             });
+            let after_active: usize = state.active_by_parent.values().map(Vec::len).sum();
+            before_active != after_active
+        };
+        if active_changed {
+            self.notify_change();
         }
         if let Ok(rd) = fs::read_dir(&self.dir) {
             for entry in rd.flatten() {

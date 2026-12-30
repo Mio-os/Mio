@@ -53,6 +53,7 @@ pub struct CreationProfileStore {
     pub(crate) video_cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
     pub(crate) comfy_cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
     pub(crate) media_codec: Option<Arc<dyn mio_tools::HostMediaCodecBackend>>,
+    pub(crate) keepalive: crate::keepalive_tracker::WeakKeepAliveTracker,
 }
 
 impl CreationProfileStore {
@@ -85,6 +86,7 @@ impl CreationProfileStore {
             video_cancels: Arc::new(Mutex::new(HashMap::new())),
             comfy_cancels: Arc::new(Mutex::new(HashMap::new())),
             media_codec: None,
+            keepalive: crate::keepalive_tracker::WeakKeepAliveTracker::default(),
             root,
             videos_dir,
             db,
@@ -101,6 +103,35 @@ impl CreationProfileStore {
     ) -> Self {
         self.media_codec = codec;
         self
+    }
+
+    pub(crate) fn with_keepalive(
+        mut self,
+        keepalive: crate::keepalive_tracker::WeakKeepAliveTracker,
+    ) -> Self {
+        self.keepalive = keepalive;
+        self
+    }
+
+    /// 判定 ComfyUI 任务状态是否属于冷启动可恢复活跃态（与 `spawn_startup_housekeeping` 严格同源）。
+    pub fn is_resumable_comfy_job_state(state: &str) -> bool {
+        let trimmed = state.trim();
+        matches!(trimmed, "排队中" | "生成中" | "待提交")
+            || matches!(
+                trimmed.to_ascii_uppercase().as_str(),
+                "QUEUED" | "RUNNING" | "PENDING"
+            )
+    }
+
+    /// 返回当前 `comfy_jobs.json` 中所有待冷启动续跑的 ComfyUI `job_id` 集合。
+    pub fn resumable_comfy_job_ids(&self) -> std::collections::HashSet<String> {
+        self.comfy_jobs
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|j| Self::is_resumable_comfy_job_state(&j.state) && !j.id.trim().is_empty())
+            .map(|j| j.id.trim().to_string())
+            .collect()
     }
 
     // ── Voice Profiles & Operations ───────────────────────────────────────────
@@ -296,6 +327,7 @@ impl CreationProfileStore {
             comfy_jobs: self.comfy_jobs.clone(),
             cancels: self.comfy_cancels.clone(),
             events_tx: self.events_tx.clone(),
+            keepalive: self.keepalive.clone(),
         }
     }
 
@@ -308,6 +340,7 @@ impl CreationProfileStore {
             cancels: self.video_cancels.clone(),
             events_tx: self.events_tx.clone(),
             media_codec: self.media_codec.clone(),
+            keepalive: self.keepalive.clone(),
         }
     }
 }

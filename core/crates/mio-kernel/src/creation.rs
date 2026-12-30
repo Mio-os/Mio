@@ -64,6 +64,7 @@ pub struct CreationService {
     /// 私有加密凭据侧表（`task_id -> enc:v1:...`），严禁写入可对外序列化的 `CreationTaskDto.provider_id`。
     task_secrets: Arc<Mutex<HashMap<String, String>>>,
     events_tx: Option<tokio::sync::broadcast::Sender<mio_model::ServerEvent>>,
+    keepalive: crate::keepalive_tracker::WeakKeepAliveTracker,
 }
 
 impl CreationService {
@@ -106,6 +107,7 @@ impl CreationService {
             tasks: Arc::new(Mutex::new(loaded)),
             task_secrets: Arc::new(Mutex::new(secrets)),
             events_tx: None,
+            keepalive: crate::keepalive_tracker::WeakKeepAliveTracker::default(),
         }
     }
 
@@ -114,6 +116,14 @@ impl CreationService {
         events_tx: tokio::sync::broadcast::Sender<mio_model::ServerEvent>,
     ) -> Self {
         self.events_tx = Some(events_tx);
+        self
+    }
+
+    pub(crate) fn with_keepalive(
+        mut self,
+        keepalive: crate::keepalive_tracker::WeakKeepAliveTracker,
+    ) -> Self {
+        self.keepalive = keepalive;
         self
     }
 
@@ -422,10 +432,13 @@ impl CreationService {
             updated_at: now,
         });
         if saved.status == "running" && tokio::runtime::Handle::try_current().is_ok() {
+            let worker_lease = self.keepalive.acquire_background_job_lease();
             let svc = self.clone();
             let tid = saved.task_id.clone();
             tokio::spawn(async move {
+                let _worker_lease = worker_lease;
                 svc.poll_comfy_task_until_terminal(&tid).await;
+                tokio::task::yield_now().await;
             });
         }
         Ok(saved)

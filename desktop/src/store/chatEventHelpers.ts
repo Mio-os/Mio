@@ -341,6 +341,8 @@ export const INVALIDATE_DISPATCH: Record<string, InvalidateHandler> = {
           committed.id,
           evReplyId,
           merged.siblingIds,
+          committed.finishedAt,
+          committed.role,
         );
         return {
           messages: merged.messages,

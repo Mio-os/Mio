@@ -190,6 +190,7 @@ pub struct ComfyWorkerDeps {
     pub comfy_jobs: Arc<Mutex<Vec<ComfyImageJobDto>>>,
     pub cancels: Arc<Mutex<HashMap<String, Arc<CancellationToken>>>>,
     pub events_tx: broadcast::Sender<ServerEvent>,
+    pub keepalive: crate::keepalive_tracker::WeakKeepAliveTracker,
 }
 
 /// RAII 后台 ComfyUI 轮询守卫：保证任意提前返回、abort 或 panic 均回收取消令牌并把异常退出标记为「失败」。
@@ -237,7 +238,9 @@ pub fn spawn_comfy_job_worker(
     prompt_text: String,
     cancel: Arc<CancellationToken>,
 ) {
+    let worker_lease = deps.keepalive.acquire_background_job_lease();
     tokio::spawn(async move {
+        let _worker_lease = worker_lease;
         let mut guard = ComfyWorkerGuard {
             deps: deps.clone(),
             job_id: job_id.clone(),

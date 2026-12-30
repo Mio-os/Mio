@@ -156,6 +156,9 @@ val appModule = module {
             wakeupScheduler = { nextFireAtMs ->
                 com.mine.mio.infra.AutomationWakeupScheduler.schedule(ctx, nextFireAtMs)
             },
+            workloadUpdater = { turns, subagents, bgJobs ->
+                com.mine.mio.infra.MioDaemonService.updateTransientWorkload(ctx, turns, subagents, bgJobs)
+            },
         )
     }
     // 后台流体云（Android 16 原生 Live Updates + 就地工具审批，聊天与桌宠统一覆盖）

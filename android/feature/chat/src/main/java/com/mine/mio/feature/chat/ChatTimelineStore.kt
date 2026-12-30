@@ -173,13 +173,29 @@ internal class ChatTimelineStore(
 
         val existing = st.activeReply?.takeIf { it.replyId == rid }
         if (existing == null) {
+            val persistedInFlight = if (fromRegen == null && fromSend == null) {
+                st.messages.firstOrNull { it.id == rid }
+            } else {
+                null
+            }
+            val inheritedCreatedAt = fromRegen?.createdAt
+                ?: fromSend?.createdAt
+                ?: persistedInFlight?.createdAt?.takeIf { it > 0L }
+            val prewarmParts = persistedInFlight
+                ?.takeIf { it.finishedAt == null && it.parts.any { p -> p !is ChatMessagePart.NativeState } }
+                ?.parts
             st.activeReply = ActiveReply(
                 replyId = rid,
                 replacedId = fromRegen?.replacedId,
-                slotId = fromRegen?.slotId,
+                slotId = fromRegen?.slotId ?: persistedInFlight?.slotId,
                 assistantId = fromRegen?.assistantId ?: fromSend?.assistantId.orEmpty(),
-                modelId = fromRegen?.modelId ?: fromSend?.modelId,
-                createdAt = fromRegen?.createdAt ?: fromSend?.createdAt ?: System.currentTimeMillis(),
+                modelId = fromRegen?.modelId ?: fromSend?.modelId ?: persistedInFlight?.modelId,
+                createdAt = inheritedCreatedAt ?: System.currentTimeMillis(),
+                hasAuthoritativeCreatedAt = inheritedCreatedAt != null,
+                parts = prewarmParts.orEmpty(),
+                usage = if (prewarmParts != null) persistedInFlight.usage else null,
+                stats = if (prewarmParts != null) persistedInFlight.stats else null,
+                hasBubble = prewarmParts != null,
             )
             replyToSession[rid] = sessionId
         }

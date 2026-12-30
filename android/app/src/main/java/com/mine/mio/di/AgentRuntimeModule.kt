@@ -14,8 +14,14 @@ import org.koin.dsl.module
 internal val agentRuntimeModule: Module = module {
     single {
         KeepAliveControlImpl(androidContext()) {
-            get<MioApi>().tools.pluginRuntimeStatus
-                .statuses.value.values.count { it.state == PluginRuntimeStatus.State.RUNNING }
+            if (get<com.mine.mio.core.remote.BackendRouter>().nodeStore.activeNodeId.value !=
+                com.mine.mio.core.server.api.LOCAL_NODE_ID
+            ) {
+                null
+            } else {
+                get<MioApi>().tools.pluginRuntimeStatus
+                    .statuses.value.values.count { it.state == PluginRuntimeStatus.State.RUNNING }
+            }
         }
     }
     single<KeepAliveControl> { get<KeepAliveControlImpl>() }

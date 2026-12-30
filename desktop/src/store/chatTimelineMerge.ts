@@ -130,13 +130,22 @@ export function mergeCommittedMessage(
   return { messages: nextMessages, versions: nextVersions, siblingIds };
 }
 
+function isAssistantRole(role?: string | null): boolean {
+  return typeof role === "string" && role.trim().toLowerCase() === "assistant";
+}
+
 export function shouldClearLiveReplyOnCommit(
   liveReply: { replyId: string; replacingMessageId?: string | null } | null,
   committedId: string,
   replyId: string | null | undefined,
   siblingIds: Set<string>,
+  committedFinishedAt?: number | null,
+  committedRole?: string | null,
 ): boolean {
   if (!liveReply) return false;
+  if (committedRole != null && !isAssistantRole(committedRole)) return false;
+  if (committedFinishedAt === null) return false;
+  if (isAssistantRole(committedRole) && committedFinishedAt == null) return false;
   if (liveReply.replyId === committedId) return true;
   if (replyId && liveReply.replyId === replyId) return true;
   if (liveReply.replacingMessageId && siblingIds.has(liveReply.replacingMessageId)) return true;

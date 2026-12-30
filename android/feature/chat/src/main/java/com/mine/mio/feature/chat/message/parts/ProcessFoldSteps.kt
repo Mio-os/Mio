@@ -88,7 +88,7 @@ private fun FoldThinkRow(
     timeline: StepTimelineLinks,
     topSpacing: Dp,
 ) {
-    val loading = part.finishedAt == null
+    val loading = LocalBodyStreaming.current && part.finishedAt == null
     var seconds by remember(part.createdAt) { mutableFloatStateOf(initialFoldSeconds(part)) }
     LaunchedEffect(loading, part.createdAt, part.finishedAt) {
         if (loading) {
@@ -323,15 +323,18 @@ private fun FoldHookRow(
     topSpacing: Dp,
 ) {
     var expanded by rememberSaveable { mutableStateOf(false) }
+    val failedOrBlocked = part.status.equals("failed", ignoreCase = true) ||
+        part.status.equals("blocked", ignoreCase = true)
     val statusText = when {
         part.running -> stringResource(R.string.chat_hook_status_running)
-        part.status == "blocked" -> stringResource(R.string.chat_hook_status_blocked)
-        part.status == "failed" -> stringResource(R.string.chat_hook_status_failed)
+        part.status.equals("blocked", ignoreCase = true) -> stringResource(R.string.chat_hook_status_blocked)
+        part.status.equals("failed", ignoreCase = true) -> stringResource(R.string.chat_hook_status_failed)
+        part.isInterruptedHook() -> stringResource(R.string.chat_tool_status_interrupted)
         else -> formatHookDuration(part.durationMs) ?: stringResource(R.string.chat_hook_status_completed)
     }
     val tint = when {
         part.running -> MaterialTheme.styleColors.colorScheme.primary
-        part.status == "failed" || part.status == "blocked" -> MaterialTheme.textColors.danger
+        failedOrBlocked -> MaterialTheme.textColors.danger
         else -> MaterialTheme.styleColors.colorScheme.onSurfaceVariant
     }
     ThinkingStepRow(
@@ -354,7 +357,7 @@ private fun FoldHookRow(
             Text(
                 text = statusText,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (part.status == "failed" || part.status == "blocked") {
+                color = if (failedOrBlocked) {
                     MaterialTheme.textColors.danger
                 } else {
                     MaterialTheme.textColors.tertiary

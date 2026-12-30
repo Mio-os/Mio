@@ -46,7 +46,7 @@ class DaemonBootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
         if (action !in ALLOWED_ACTIONS) return
-        if (!MioDaemonService.shouldKeepAlive(context)) return
+        if (!MioDaemonService.shouldPersistentlyKeepAlive(context)) return
         val pending = goAsync()
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
             try {
@@ -83,7 +83,7 @@ class DaemonWatchdogJob : JobService() {
     private var job: Job? = null
 
     override fun onStartJob(params: JobParameters): Boolean {
-        if (!MioDaemonService.shouldKeepAlive(applicationContext)) {
+        if (!MioDaemonService.shouldPersistentlyKeepAlive(applicationContext)) {
             DaemonWatchdogScheduler.cancel(applicationContext)
             return false
         }

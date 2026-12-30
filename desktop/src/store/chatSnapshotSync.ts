@@ -18,11 +18,21 @@ export interface SnapshotApplyOptions {
   pendingVersionAtStart?: number;
 }
 
+function resolvePersistedCreatedAt(
+  messages: ChatState["messages"],
+  replyId?: string | null,
+): number | undefined {
+  if (!replyId || !Array.isArray(messages)) return undefined;
+  const raw = messages.find((m) => m.id === replyId)?.createdAt;
+  return typeof raw === "number" && Number.isFinite(raw) && raw > 0 ? raw : undefined;
+}
+
 function reconcileLiveReply(
   prevLive: LiveReplyOverlay | null,
   sid: string,
   snap: SessionSnapshot,
   effectiveRunning: boolean,
+  persistedCreatedAt?: number,
 ): LiveReplyOverlay | null {
   if (effectiveRunning && snap.liveReplyId) {
     const sameReply = prevLive?.sessionId === sid && prevLive.replyId === snap.liveReplyId;
@@ -36,7 +46,7 @@ function reconcileLiveReply(
       replyId: snap.liveReplyId,
       parts: snap.liveReplyParts ?? (sameReply ? prevLive!.parts : []),
       rev: snapRev > 0 ? snapRev : (sameReply ? prevLive!.rev : 0),
-      startedAt: (sameReply ? prevLive?.startedAt : undefined) ?? Date.now(),
+      startedAt: (sameReply ? prevLive?.startedAt : undefined) ?? persistedCreatedAt ?? Date.now(),
       replacingMessageId: sameReply ? prevLive!.replacingMessageId : null,
     };
   }
@@ -67,6 +77,7 @@ export function applySnapshotPatch(
   const liveVersionCurrent =
     versions === undefined || isSessionDomainCurrent(sid, "liveState", versions.liveState);
 
+  const persistedCreatedAt = resolvePersistedCreatedAt(prev.messages, snap.liveReplyId);
   const patch: Partial<ChatState> = {};
 
   if (liveVersionCurrent) {
@@ -77,7 +88,13 @@ export function applySnapshotPatch(
     patch.generatingSessions = nextGen;
 
     if (isCurrent) {
-      patch.liveReply = reconcileLiveReply(prev.liveReply, sid, snap, effectiveRunning);
+      patch.liveReply = reconcileLiveReply(
+        prev.liveReply,
+        sid,
+        snap,
+        effectiveRunning,
+        persistedCreatedAt,
+      );
       patch.activeRunId = effectiveRunning ? (snap.live?.runId ?? prev.activeRunId) : null;
       patch.liveView = effectiveRunning ? (snap.live ?? prev.liveView) : null;
       patch.activeGoal = staleRunning ? prev.activeGoal : normalizeActiveGoal(snap.goal);
@@ -106,7 +123,7 @@ export function applySnapshotPatch(
         replyId: snap.liveReplyId,
         parts: snap.liveReplyParts,
         rev: snapRev,
-        startedAt: Date.now(),
+        startedAt: persistedCreatedAt ?? Date.now(),
         replacingMessageId: null,
       };
     } else if (sameLive && snapRev > prev.liveReply.rev) {

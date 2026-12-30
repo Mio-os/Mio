@@ -22,7 +22,9 @@ pub use device_bridge::AndroidDeviceBridge;
 pub use host_fs_bridge::AndroidHostFsBridge;
 pub use linux_env_bridge::AndroidLinuxEnvBridge;
 pub use sandbox_bridge::AndroidProotSandboxExecutor;
-pub use tools_bridge::{AndroidMediaCodecBridge, AndroidWakeupBridge, AndroidWebGrabBridge};
+pub use tools_bridge::{
+    AndroidKeepAliveBridge, AndroidMediaCodecBridge, AndroidWakeupBridge, AndroidWebGrabBridge,
+};
 
 use base64::Engine;
 use mio_db::KeyProtector;
@@ -203,6 +205,14 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         } else {
             None
         };
+    let host_keepalive: Option<Arc<dyn mio_tools::HostKeepAliveBackend>> =
+        if AndroidKeepAliveBridge::is_available(dispatcher.as_ref()) {
+            Some(Arc::new(AndroidKeepAliveBridge::new(Arc::clone(
+                &dispatcher,
+            ))))
+        } else {
+            None
+        };
     PlatformAdapters {
         platform_name: "android".to_string(),
         browser: Some(Arc::new(AndroidBrowserBridge::new(Arc::clone(&dispatcher)))),
@@ -215,6 +225,7 @@ pub fn android_adapters(dispatcher: Arc<dyn AndroidBridgeDispatcher>) -> Platfor
         media_codec,
         web_grab,
         wakeup_scheduler,
+        host_keepalive,
         extra_tools: Vec::new(),
         extra_capabilities,
     }

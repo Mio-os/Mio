@@ -212,6 +212,7 @@ impl SessionActor {
         let discard_for_task = discard_on_cancel.clone();
         let automation_task_id = spec.automation_task_id.clone();
         let automation_task_id_for_task = automation_task_id.clone();
+        let turn_lease = self.keepalive.acquire_turn_lease();
         let mut cleanup_guard = ActiveRunCleanupGuard::new(
             self.automations.clone(),
             self.session_id.clone(),
@@ -230,6 +231,7 @@ impl SessionActor {
                     run_id: run_id_for_task,
                     outcome,
                     automation_task_id: automation_task_id_for_task,
+                    turn_lease: Some(turn_lease),
                 })
                 .await
                 .is_ok()

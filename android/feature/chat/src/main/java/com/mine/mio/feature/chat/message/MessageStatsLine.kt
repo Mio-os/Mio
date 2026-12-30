@@ -106,7 +106,7 @@ fun MessageStatsLine(
     val tps = if (receiveSec > 0.0) u.completionTokens / receiveSec else 0.0
     val cachePct = if (u.promptTokens > 0) u.cachedTokens * 100 / u.promptTokens else 0
     val ttftAvgMs = if (st.ttftCount > 0) st.ttftSumMs / st.ttftCount else -1L
-    val speedText = "${st.requestCount}req · ${tps.oneDecimal()}tok/s"
+    val speedText = "${st.requestCount}req · ${tps.oneDecimal()}tok/s" + if (st.interrupted) " · 已中断" else ""
     val tokenText = "${(u.promptTokens + u.completionTokens).compactNumber()} tok · 缓存${cachePct}%"
 
     val speedDetail: @Composable () -> Unit = {

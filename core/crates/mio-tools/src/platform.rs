@@ -422,6 +422,19 @@ pub trait WakeupSchedulerBackend: Send + Sync {
     fn schedule_wakeup(&self, next_fire_at_ms: Option<i64>);
 }
 
+/// 本机嵌入式内核当前瞬态活跃工作快照（供宿主机前台服务保活单向订阅）。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct HostWorkloadSnapshot {
+    pub active_turns: usize,
+    pub active_subagents: usize,
+    pub active_background_jobs: usize,
+}
+
+/// 可选宿主机活跃工作保活插座（Android 注入 `MioDaemonService` 瞬态保活桥；桌面/无头服务端保持 `None`）。
+pub trait HostKeepAliveBackend: Send + Sync {
+    fn update_workload(&self, workload: HostWorkloadSnapshot);
+}
+
 /// 启动时由发行壳一次性注入的平台适配插头包。
 #[derive(Clone, Default)]
 pub struct PlatformAdapters {
@@ -436,6 +449,7 @@ pub struct PlatformAdapters {
     pub media_codec: Option<Arc<dyn HostMediaCodecBackend>>,
     pub web_grab: Option<Arc<dyn WebGrabBackend>>,
     pub wakeup_scheduler: Option<Arc<dyn WakeupSchedulerBackend>>,
+    pub host_keepalive: Option<Arc<dyn HostKeepAliveBackend>>,
     pub extra_tools: Vec<Arc<dyn Tool>>,
     pub extra_capabilities: Vec<String>,
 }

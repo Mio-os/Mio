@@ -107,12 +107,22 @@ internal object AndroidMediaAndToolsHostBridge {
         op: String,
         payload: JsonObject,
         wakeupScheduler: ((Long?) -> Unit)?,
+        workloadUpdater: ((activeTurns: Int, activeSubagents: Int, activeBackgroundJobs: Int) -> Unit)? = null,
     ): JsonElement = when (op) {
         "wakeup_available" -> JsonPrimitive(wakeupScheduler != null)
         "schedule_wakeup" -> {
             val fn = wakeupScheduler ?: return JsonPrimitive(false)
             val nextMs = payload.optLong("nextFireAtMs")
             fn(nextMs)
+            JsonPrimitive(true)
+        }
+        "keepalive_available" -> JsonPrimitive(workloadUpdater != null)
+        "update_workload" -> {
+            val turns = (payload.optInt("activeTurns") ?: 0).coerceAtLeast(0)
+            val subagents = (payload.optInt("activeSubagents") ?: 0).coerceAtLeast(0)
+            val bgJobs = (payload.optInt("activeBackgroundJobs") ?: 0).coerceAtLeast(0)
+            val fn = workloadUpdater ?: return JsonPrimitive(false)
+            fn(turns, subagents, bgJobs)
             JsonPrimitive(true)
         }
         else -> error("未知 system 操作：$op")

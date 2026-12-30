@@ -86,8 +86,9 @@ pub use mcp::{
 pub use patch_git::{apply_unified_patch_atomic, export_workspace_zip, WorkEnvApplyPatchTool};
 pub use platform::{
     BrowserBackend, BrowserScreenshotCapture, BrowserSessionStatus, BrowserTabInfo, HostFsBackend,
-    HostMediaCodecBackend, HostOsFsEnv, LinuxEnvBackend, PlatformAdapters, PrivilegedDirEntry,
-    PrivilegedFileBackend, VideoInspection, WakeupSchedulerBackend, WebGrabBackend,
+    HostKeepAliveBackend, HostMediaCodecBackend, HostOsFsEnv, HostWorkloadSnapshot,
+    LinuxEnvBackend, PlatformAdapters, PrivilegedDirEntry, PrivilegedFileBackend, VideoInspection,
+    WakeupSchedulerBackend, WebGrabBackend,
 };
 pub use process::{
     ProcessManager, ProcessStatus, ProcessStopOutcome, ProcessTerminalEvent, WorkEnvProcessTool,

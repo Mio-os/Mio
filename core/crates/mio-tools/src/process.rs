@@ -487,10 +487,7 @@ impl ProcessManager {
                     .unwrap_or(0),
             );
             *m_wait.stdin_tx.lock().unwrap() = None;
-            // 先发射 background_jobs 失效事件再唤醒前台等待者，保证 Terminal(CANCELLED) 前状态与通知均已落定。
-            if let Some(cb) = on_change {
-                cb();
-            }
+            // 先触发后台终态回调（让内核在 running_job_count 归零刷新前无缝接管回执保活租约），再发射 background_jobs 失效事件与唤醒前台等待者。
             if emit_terminal {
                 if let Some(cb) = on_terminal.lock().ok().and_then(|g| g.clone()) {
                     cb(ProcessTerminalEvent {
@@ -502,6 +499,9 @@ impl ProcessManager {
                         silent: m_wait.silent,
                     });
                 }
+            }
+            if let Some(cb) = on_change {
+                cb();
             }
             m_wait.done_notify.notify_waiters();
         });
@@ -671,6 +671,16 @@ impl ProcessManager {
         out
     }
 
+    /// 统计当前处于 `Running` 状态的后台作业数量。
+    pub fn running_job_count(&self) -> usize {
+        let guard = self.state.lock().expect("process map lock poisoned");
+        guard
+            .processes
+            .values()
+            .filter(|p| matches!(*p.status.lock().unwrap(), ProcessStatus::Running))
+            .count()
+    }
+
     pub fn read_job_output(&self, job_id: &str) -> String {
         let guard = self.state.lock().expect("process map lock poisoned");
         guard
@@ -775,6 +785,36 @@ mod tests {
         assert_eq!(normal, "file not found");
         let posix = append_shell_syntax_hint("echo a && ls", 1, ps5_err, false);
         assert_eq!(posix, ps5_err);
+    }
+
+    #[tokio::test]
+    async fn running_job_count_tracks_live_background_processes_to_zero() {
+        let dir = std::env::temp_dir().join(format!("mio_proc_cnt_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let pm = ProcessManager::new();
+        assert_eq!(pm.running_job_count(), 0);
+
+        #[cfg(target_os = "windows")]
+        let cmd = "Start-Sleep -Seconds 5";
+        #[cfg(not(target_os = "windows"))]
+        let cmd = "sleep 5";
+
+        let (proc_id, status, _) = pm
+            .spawn_shell("s-cnt", cmd, dir.clone(), 0, true)
+            .await
+            .unwrap();
+        assert_eq!(status, ProcessStatus::Running);
+        assert_eq!(pm.running_job_count(), 1);
+
+        let _ = pm.stop("s-cnt", &proc_id);
+        for _ in 0..40 {
+            if pm.running_job_count() == 0 {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }
+        assert_eq!(pm.running_job_count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[tokio::test]

@@ -328,7 +328,7 @@ impl AgentKernel {
                 }
             }
             for job in kernel.creation_profiles.list_comfy_jobs() {
-                if matches!(job.state.as_str(), "排队中" | "生成中" | "QUEUED" | "RUNNING") {
+                if crate::CreationProfileStore::is_resumable_comfy_job_state(&job.state) {
                     kernel.creation_profiles.resume_comfy_job(&job.id, &job.owner);
                 }
             }
@@ -440,6 +440,7 @@ impl AgentKernel {
             self.round_auto_tx.clone(),
             self.user_profile.clone(),
             self.media_resolver(),
+            self.keepalive_tracker.downgrade(),
         );
         self.sessions
             .lock()
@@ -452,4 +453,53 @@ impl AgentKernel {
     pub(crate) async fn has_session_actor(&self, session_id: &str) -> bool {
         self.sessions.lock().await.contains_key(session_id)
     }
+}
+
+pub(crate) fn build_kernel_wire_observer(
+    trace: &mio_session::SessionTraceStore,
+    events_tx: &broadcast::Sender<ServerEvent>,
+) -> mio_llm::WireLogObserver {
+    let net_logs = trace.network_logs.clone();
+    let ev_tx = events_tx.clone();
+    std::sync::Arc::new(move |wire, dur_ms, err| {
+        let now = crate::runner::now_epoch_ms();
+        let status = if err.is_some() { "FAILED" } else { "EOF" };
+        net_logs.record(
+            mio_model::NetworkLogEntry {
+                id: Uuid::new_v4().to_string(),
+                timestamp: (now - dur_ms).max(0),
+                method: if wire.method.is_empty() {
+                    "POST".to_string()
+                } else {
+                    wire.method
+                },
+                url: wire.url,
+                request_headers: wire.request_headers,
+                request_body_bytes: wire.request_body_bytes,
+                request_body_capture_failed: false,
+                response_code: wire.response_code,
+                response_headers: wire.response_headers,
+                response_body: wire.response_body,
+                response_body_truncated: wire.response_body_truncated,
+                response_body_bytes: wire.response_body_bytes,
+                response_body_done: err.is_none(),
+                response_body_status: status.to_string(),
+                response_body_error: err.map(ToString::to_string),
+                last_byte_at: wire.last_byte_at,
+                cancel_source: None,
+                run_id: None,
+                session_id: None,
+                duration_ms: Some(dur_ms),
+                error: err.map(ToString::to_string),
+            },
+            wire.request_body,
+        );
+        let _ = ev_tx.send(ServerEvent::Invalidate {
+            scope: mio_model::invalidate_scopes::NET_LOG.to_string(),
+            id: None,
+            reply_id: None,
+            message: None,
+            versions: None,
+        });
+    })
 }

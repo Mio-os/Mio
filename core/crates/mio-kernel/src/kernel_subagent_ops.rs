@@ -97,6 +97,17 @@ impl AgentKernel {
         receipt_id: String,
         content: String,
     ) {
+        self.deliver_subagent_receipt_with_lease(parent_session_id, receipt_id, content, None)
+            .await;
+    }
+
+    pub(crate) async fn deliver_subagent_receipt_with_lease(
+        &self,
+        parent_session_id: &str,
+        receipt_id: String,
+        content: String,
+        keepalive_lease: Option<crate::keepalive_tracker::BackgroundJobKeepAliveLease>,
+    ) {
         if self.is_session_deleting(parent_session_id) {
             return;
         }
@@ -117,6 +128,7 @@ impl AgentKernel {
                 receipt_id,
                 parts: vec![ChatMessagePart::Text { content }],
                 source: mio_model::message_source::SUBAGENT.to_string(),
+                keepalive_lease,
             })
             .await;
     }
@@ -493,6 +505,8 @@ impl AgentKernel {
                 },
             );
             stall_guard.unregister_now();
+            let receipt_lease = (async_receipt_fanout && req.require_result)
+                .then(|| kernel_bg.keepalive_tracker.downgrade().acquire_background_job_lease());
             kernel_bg
                 .subagents
                 .mark_terminal(&agent_bg, status, summary.clone());
@@ -506,10 +520,11 @@ impl AgentKernel {
                     "[子代理回执] 「{title_bg}」（agent_id={agent_bg}，child_session_id={child_bg}，status={status:?}）：\n{text}"
                 );
                 kernel_bg
-                    .deliver_subagent_receipt(
+                    .deliver_subagent_receipt_with_lease(
                         &parent_bg,
                         format!("subagent:{agent_bg}"),
                         receipt_body,
+                        receipt_lease,
                     )
                     .await;
             }

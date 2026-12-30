@@ -752,4 +752,41 @@ class AndroidRustHostBridgeTest {
         assertTrue(okResp["ok"]!!.jsonPrimitive.boolean, "$okResp")
         assertEquals(listOf("https://example.com/path?q=1"), opened)
     }
+
+    @Test
+    fun `system keepalive_available and update_workload bridges track chronological workload and clamp negatives`() {
+        val unconfigured = AndroidRustHostBridge()
+        val unavail = json.parseToJsonElement(unconfigured.dispatch("system", "keepalive_available", "{}")).jsonObject
+        assertTrue(unavail["ok"]!!.jsonPrimitive.boolean, "$unavail")
+        assertFalse(unavail["data"]!!.jsonPrimitive.boolean)
+
+        val noOpUpdate = json.parseToJsonElement(
+            unconfigured.dispatch("system", "update_workload", """{"activeTurns":1,"activeSubagents":0,"activeBackgroundJobs":0}"""),
+        ).jsonObject
+        assertTrue(noOpUpdate["ok"]!!.jsonPrimitive.boolean, "$noOpUpdate")
+        assertFalse(noOpUpdate["data"]!!.jsonPrimitive.boolean)
+
+        val timeline = mutableListOf<Triple<Int, Int, Int>>()
+        val bridge = AndroidRustHostBridge(
+            workloadUpdater = { turns, subagents, bgJobs -> timeline += Triple(turns, subagents, bgJobs) },
+        )
+        val avail = json.parseToJsonElement(bridge.dispatch("system", "keepalive_available", "{}")).jsonObject
+        assertTrue(avail["ok"]!!.jsonPrimitive.boolean)
+        assertTrue(avail["data"]!!.jsonPrimitive.boolean)
+
+        for (payload in listOf(
+            """{"activeTurns":0,"activeSubagents":0,"activeBackgroundJobs":0}""",
+            """{"activeTurns":1,"activeSubagents":2,"activeBackgroundJobs":1}""",
+            """{"activeTurns":0,"activeSubagents":1,"activeBackgroundJobs":0}""",
+            """{"activeTurns":-3,"activeSubagents":-1}""",
+        )) {
+            val resp = json.parseToJsonElement(bridge.dispatch("system", "update_workload", payload)).jsonObject
+            assertTrue(resp["ok"]!!.jsonPrimitive.boolean, "$resp")
+            assertTrue(resp["data"]!!.jsonPrimitive.boolean)
+        }
+        assertEquals(
+            listOf(Triple(0, 0, 0), Triple(1, 2, 1), Triple(0, 1, 0), Triple(0, 0, 0)),
+            timeline,
+        )
+    }
 }

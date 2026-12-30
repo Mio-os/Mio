@@ -282,7 +282,13 @@ fn append_assistant_history_lines(
                 ..
             } => {
                 // 流式参数中途断流/损坏的工具卡仅作 UI 留痕，严禁编码成孤儿 tool_use 送往上游 API
-                if *status == Some(mio_model::ToolCallStatus::Interrupted) {
+                if matches!(
+                    status,
+                    Some(
+                        mio_model::ToolCallStatus::Interrupted
+                            | mio_model::ToolCallStatus::StreamingArgs
+                    )
+                ) {
                     continue;
                 }
                 tool_seq += 1;
@@ -443,9 +449,26 @@ fn append_assistant_history_lines(
         acc.flush_tool_batch(out);
     }
     if acc.has_content() || out.last().is_none_or(|m| m.role != "tool") {
+        let is_interrupted = msg
+            .stats
+            .as_ref()
+            .and_then(|s| s.get("interrupted"))
+            .and_then(Value::as_bool)
+            .unwrap_or(false);
+        let content = if acc.texts.is_empty()
+            && acc.images.is_empty()
+            && acc.videos.is_empty()
+            && acc.native_blocks.is_empty()
+            && (!acc.reasoning.is_empty()
+                || (out.last().is_none_or(|m| m.role != "tool") && is_interrupted))
+        {
+            "[生成已中断]".to_string()
+        } else {
+            acc.texts.join("\n")
+        };
         out.push(ChatHistoryLine {
             role: "assistant".to_string(),
-            content: acc.texts.join("\n"),
+            content,
             reasoning: acc.reasoning,
             images: acc.images,
             videos: acc.videos,
@@ -693,6 +716,73 @@ mod tests {
         assert_eq!(lines[0].role, "assistant");
         assert!(lines[0].tool_calls.is_empty());
         assert_eq!(lines[0].content, "准备写文件");
+    }
+
+    #[test]
+    fn t03_pure_thinking_and_streaming_args_interrupted_message_synthesizes_non_empty_placeholder() {
+        let mut msg = asst_msg(
+            "m-think-crash",
+            vec![
+                ChatMessagePart::Thinking {
+                    content: "正在思考复杂架构...".into(),
+                    created_at: 1,
+                    finished_at: Some(2),
+                    signature: None,
+                },
+                ChatMessagePart::Tool {
+                    name: "workenv_write_file".into(),
+                    content: String::new(),
+                    arguments: r#"{"path":"half"#.into(),
+                    running: false,
+                    tool_call_id: Some("tc_half_1".into()),
+                    thought_signature: None,
+                    status: Some(mio_model::ToolCallStatus::Interrupted),
+                    job_id: None,
+                },
+                ChatMessagePart::Tool {
+                    name: "workenv_shell".into(),
+                    content: String::new(),
+                    arguments: r#"{"command":"ec"#.into(),
+                    running: true,
+                    tool_call_id: Some("tc_half_2".into()),
+                    thought_signature: None,
+                    status: Some(mio_model::ToolCallStatus::StreamingArgs),
+                    job_id: None,
+                },
+            ],
+        );
+        msg.stats = Some(json!({
+            "requestCount": 1,
+            "interrupted": true,
+        }));
+
+        for (proto, passback) in [
+            (ProviderType::Claude, true),
+            (ProviderType::Claude, false),
+            (ProviderType::Google, true),
+            (ProviderType::GeminiInteractions, false),
+            (ProviderType::OpenAI, true),
+            (ProviderType::OpenAIResponses, false),
+        ] {
+            let ctx = HistoryReplayContext::for_target(
+                proto,
+                "2:p1@https://api.example.com/v1",
+                "model-x",
+                true,
+                passback,
+            );
+            let lines = history_from_timeline_for_target(std::slice::from_ref(&msg), &ctx);
+            assert_eq!(lines.len(), 1, "proto={proto:?} passback={passback}");
+            assert_eq!(lines[0].role, "assistant");
+            assert!(
+                lines[0].tool_calls.is_empty(),
+                "Interrupted and StreamingArgs tools must never leak as orphan tool_calls: {lines:?}"
+            );
+            assert_eq!(
+                lines[0].content, "[生成已中断]",
+                "proto={proto:?} passback={passback} must synthesize non-empty placeholder"
+            );
+        }
     }
 
     #[test]

@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.StateFlow
 // Android 后台保活与系统权限引导实现（app/infra，供 KeepAliveControl 与 SystemPermissionGateway 复用）。
 class KeepAliveControlImpl(
     private val context: Context,
-    private val activeChannelCount: () -> Int,
+    private val activeChannelCount: () -> Int?,
 ) : KeepAliveControl {
 
     override val daemonState: StateFlow<DaemonState> = MioDaemonService.state
@@ -102,7 +102,12 @@ class KeepAliveControlImpl(
     }
 
     override fun syncDaemonState() {
-        MioDaemonService.sync(context, activeChannelCount())
+        val localCount = activeChannelCount()
+        if (localCount != null) {
+            MioDaemonService.sync(context, localCount)
+        } else {
+            MioDaemonService.reconcile(context)
+        }
     }
 
     fun openAppDetails() {

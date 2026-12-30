@@ -499,7 +499,7 @@ export async function runSelectSession(
         activeSubagents: subs,
         loadingTimeline: false,
         ...(snap
-          ? applySnapshotPatch(s, sessionId, snap, {
+          ? applySnapshotPatch({ ...s, messages: resolved.messages }, sessionId, snap, {
               startedAtTick: snapStartTick,
               domainVersions,
             })

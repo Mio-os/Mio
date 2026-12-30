@@ -452,6 +452,7 @@ impl AgentKernel {
             self.round_auto_tx.clone(),
             self.user_profile.clone(),
             self.media_resolver(),
+            self.keepalive_tracker.downgrade(),
         )
     }
 

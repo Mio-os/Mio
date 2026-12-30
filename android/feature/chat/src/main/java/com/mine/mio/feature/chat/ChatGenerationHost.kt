@@ -277,6 +277,10 @@ internal class ChatGenerationHost(
                         }
                         return@collect
                     }
+                    if (committed.finishedAt == null) {
+                        // 在飞步级快照防御守卫：绝不提前调用 commitLiveReply / finishReply 将活跃 replyId 标记为 settled。
+                        return@collect
+                    }
                     // 单轨原位升格（0ms 同步原子事务）：原位落定权威终态并清 activeReply/running，后台静默写 .mdpack 与通知。
                     val promoted = sessions.commitLiveReply(update.sessionId, committed, update.slotVersions)
                     if (!promoted) {

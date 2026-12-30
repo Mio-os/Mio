@@ -134,9 +134,14 @@ pub(crate) fn bind_process_terminal_callback(
         }
         let Some(kernel) = upgrader() else { return };
         let completion = shell_event_to_completion(evt);
+        // 在 ProcessManager.on_change 采样 running_job_count 归零前同步接管回执保活租约，闭合 1 -> 0 -> 1 空窗
+        let keepalive_lease = (!completion.silent && completion.status != ToolCallStatus::Cancelled)
+            .then(|| kernel.keepalive_tracker.downgrade().acquire_background_job_lease());
         if let Ok(handle) = tokio::runtime::Handle::try_current() {
             handle.spawn(async move {
-                kernel.handle_background_job_completion(completion).await;
+                kernel
+                    .handle_background_job_completion_with_lease(completion, keepalive_lease)
+                    .await;
             });
         }
     }));
@@ -174,18 +179,22 @@ impl AgentKernel {
                         if scope == invalidate_scopes::VIDEO_GEN {
                             if let Some(comp) = kernel_media.resolve_terminal_video_job(&job_id) {
                                 if record_terminal_once(&seen_media, &comp.job_id) {
+                                    let lease = (!comp.silent && comp.status != ToolCallStatus::Cancelled)
+                                        .then(|| kernel_media.keepalive_tracker.downgrade().acquire_background_job_lease());
                                     let k = kernel_media.clone();
                                     tokio::spawn(async move {
-                                        k.handle_background_job_completion(comp).await;
+                                        k.handle_background_job_completion_with_lease(comp, lease).await;
                                     });
                                 }
                             }
                         } else if scope == invalidate_scopes::IMAGE_GEN {
                             if let Some(comp) = kernel_media.resolve_terminal_comfy_job(&job_id) {
                                 if record_terminal_once(&seen_media, &comp.job_id) {
+                                    let lease = (!comp.silent && comp.status != ToolCallStatus::Cancelled)
+                                        .then(|| kernel_media.keepalive_tracker.downgrade().acquire_background_job_lease());
                                     let k = kernel_media.clone();
                                     tokio::spawn(async move {
-                                        k.handle_background_job_completion(comp).await;
+                                        k.handle_background_job_completion_with_lease(comp, lease).await;
                                     });
                                 }
                             }
@@ -202,6 +211,17 @@ impl AgentKernel {
     /// 处理一条后台作业终态：先原地回填数据库工具卡并广播 `MESSAGES` 失效，
     /// 若为非静默且非取消任务再向所属会话投递 `Receipt` 回执。
     pub async fn handle_background_job_completion(&self, req: BackgroundJobCompletion) {
+        let lease = (!req.silent && req.status != ToolCallStatus::Cancelled)
+            .then(|| self.keepalive_tracker.downgrade().acquire_background_job_lease());
+        self.handle_background_job_completion_with_lease(req, lease)
+            .await;
+    }
+
+    pub(crate) async fn handle_background_job_completion_with_lease(
+        &self,
+        req: BackgroundJobCompletion,
+        keepalive_lease: Option<crate::keepalive_tracker::BackgroundJobKeepAliveLease>,
+    ) {
         let sid = req.session_id.trim().to_string();
         if sid.is_empty() || req.job_id.trim().is_empty() {
             return;
@@ -264,6 +284,7 @@ impl AgentKernel {
                 receipt_id: format!("bgjob:{}", req.job_id),
                 parts: vec![ChatMessagePart::Text { content }],
                 source: message_source::JOB.to_string(),
+                keepalive_lease,
             })
             .await;
     }

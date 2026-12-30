@@ -192,8 +192,24 @@ internal fun mergeWindowIntoTimeline(
             st.recordSettled(active.replyId)
             st.activeReply = null
             reconcileFinishedReplyTurn(st, active.replyId)
-        } else if (active.hasBubble) {
-            merged = upsertTimelineMessage(merged, active.toMessage(), active.replacedId)
+        } else {
+            if (persisted != null && persisted.finishedAt == null) {
+                if (active.slotId == null) active.slotId = persisted.slotId
+                if (active.modelId.isNullOrBlank()) active.modelId = persisted.modelId
+                if (!active.hasAuthoritativeCreatedAt && persisted.createdAt > 0L) {
+                    active.createdAt = persisted.createdAt
+                    active.hasAuthoritativeCreatedAt = true
+                }
+                if (!active.hasBubble && persisted.parts.any { it !is ChatMessagePart.NativeState }) {
+                    active.parts = persisted.parts
+                    if (active.usage == null) active.usage = persisted.usage
+                    if (active.stats == null) active.stats = persisted.stats
+                    active.hasBubble = true
+                }
+            }
+            if (active.hasBubble) {
+                merged = upsertTimelineMessage(merged, active.toMessage(), active.replacedId)
+            }
         }
     } else {
         val turnReplyId = st.turn.replyId
