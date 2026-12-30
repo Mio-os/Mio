@@ -36,7 +36,9 @@ flowchart TD
 | 新增、重构或精简 L4 流程技能（`.agents/skills/<name>/SKILL.md` 及 `references/`） | [references/write-skill.md](references/write-skill.md) |
 | 新增或修改 L2 / L5 工程文档（`ARCHITECTURE.md`、模块 `README.md`、`docs/{specs,adr,guides}`、会话 Artifact） | [references/write-doc.md](references/write-doc.md) |
 | 对纪律/门禁类技能或规则做 RED→GREEN→REFACTOR 压力验证 | [references/pressure-testing.md](references/pressure-testing.md) |
-| 现场复盘规则冲突/误判、提示词除垢、Harness 17 病态审计或技能双盲 A/B 评测 | [references/prompt-and-harness-audit.md](references/prompt-and-harness-audit.md) |
+| 现场复盘规则冲突/误判、提示词除垢、Harness 17 病态审计或技能双盲 A/B 评测（精简总览） | [references/prompt-and-harness-audit.md](references/prompt-and-harness-audit.md) |
+| 开展 Agent Harness 深度审计（Step 0–7、零信任路径/Git 取证、H1–H4 含全量 17 项跨代病态与 7 项保留清单） | [references/harness-audit-full.md](references/harness-audit-full.md) |
+| 编写/迭代技能全解剖、20-Query 触发调优闭环，以及 `grader` / `comparator` / `analyzer` 三角色双盲评测协议 | [references/skill-creator-and-blind-eval.md](references/skill-creator-and-blind-eval.md) |
 
 ## 三、全层级统一底线与上线验收
 

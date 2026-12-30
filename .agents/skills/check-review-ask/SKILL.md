@@ -21,7 +21,7 @@ description: 在 Standard / Deep 变更、>3 文件改动、Bug 修复、安全/
    # 多轨并行未提交工作区评审：git status -s 核清全部生产+测试文件后显式传入 git diff -- <全量清单>
    ```
 2. **派发全新只读评审子代理（`invoke_subagent(TypeName="research")`）**：绝不传入当前会话自我辩解历史。
-   - 一审填 [references/code-reviewer-prompt.md](references/code-reviewer-prompt.md)（复杂改动同步启用 [references/quiet-bugs-and-prover.md](references/quiet-bugs-and-prover.md) 的发现/过滤解耦与二次静默 Bug 深扫）；
+   - 一审填 [references/code-reviewer-prompt.md](references/code-reviewer-prompt.md)（复杂改动同步启用 [references/quiet-bugs-and-prover.md](references/quiet-bugs-and-prover.md) 的发现/过滤解耦与二次静默 Bug 深扫；Rust 专项深审与重复轮子猎杀按 [references/rust-and-duplication-review.md](references/rust-and-duplication-review.md) 执行）；
    - 返工二审填 [references/re-review-prompt.md](references/re-review-prompt.md)（附上轮问题清单与修复说明）；若作者拟驳回 `P0/P1`，按 [references/quiet-bugs-and-prover.md](references/quiet-bugs-and-prover.md) 启动「二审举证申诉（`2nd-prover appeal on dismissal`）」。
 3. **核实与返工纪律（对齐 `REVIEW.md`）**：
    - 收到意见先走 **`check-review-reply`** 逐条对照源码核实（禁盲从与点状补丁）；返工前对同族变体（`check-for-relatives`）跑最小对抗矩阵自测；

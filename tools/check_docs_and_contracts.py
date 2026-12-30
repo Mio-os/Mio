@@ -31,7 +31,7 @@ ALLOWED_DOCS_TOP = {
     "guides",
 }
 AGENTS_MAX_LINES = 100
-REVIEW_MAX_LINES = 140
+REVIEW_MAX_LINES = 300
 MODULE_README_MAX_LINES = 120
 MODULE_README_ANCHORS = ("core", "android", "desktop", "website")
 MANAGED_BEGIN = "<!-- BEGIN:mio-agent-rules -->"

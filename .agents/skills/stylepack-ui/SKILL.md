@@ -7,7 +7,7 @@ description: 在 Android（:client:color / :client:designsystem / :client:stylep
 
 **核心原则：双端统一三层无环插件架构（L1 色彩引擎 / L2A 契约插槽核心 / L2B 风格包插件），业务层 100% 面向插槽编程，绝不硬编码颜色、风格 ID 特判或魔法叠层。**
 
-动手前必读对应端静态红线：[android-ui.md](../../rules/android-ui.md) · [desktop-ui.md](../../rules/desktop-ui.md) · [ux-copy-and-strings.md](../../rules/ux-copy-and-strings.md)，架构详情见 [docs/guides/design-system-and-stylepacks.md](../../../docs/guides/design-system-and-stylepacks.md) 与 [ADR-0011](../../../docs/adr/0011-color-engine-stylepack-three-tier-decoupling.md)。
+动手前必读对应端静态红线：[android-ui.md](../../rules/android-ui.md) · [desktop-ui.md](../../rules/desktop-ui.md) · [ux-copy-and-strings.md](../../rules/ux-copy-and-strings.md)，面向用户文案、设置项开关与全量词汇审查清单见 [references/ux-string-review-guide.md](references/ux-string-review-guide.md)，架构详情见 [docs/guides/design-system-and-stylepacks.md](../../../docs/guides/design-system-and-stylepacks.md) 与 [ADR-0011](../../../docs/adr/0011-color-engine-stylepack-three-tier-decoupling.md)。
 
 ## 一、双端三层接线边界（静态门禁强拦）
 

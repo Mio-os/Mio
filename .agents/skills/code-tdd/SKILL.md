@@ -7,7 +7,7 @@ description: 在 Mio 中实现任何新功能或修复任何 Bug 时，于编写
 
 **铁律：没有先看到失败的真入口测试，严禁写一行生产代码。**
 
-本技能承担三阶段测试体系的**阶段二（编码中测试落地）**：承接 `plan-spec` 前置测试题先红后绿落地，写测前先读 [references/writing-good-tests.md](references/writing-good-tests.md)（写 Android 测试同时遵守 [android-testing.md](../../rules/android-testing.md)）。
+本技能承担三阶段测试体系的**阶段二（编码中测试落地）**：承接 `plan-spec` 前置测试题先红后绿落地，写测前先读 [references/writing-good-tests.md](references/writing-good-tests.md) 与 [references/strict-development-rules.md](references/strict-development-rules.md)（严格开发准则、反过度工程、黄金快照与反假绿完整正反范本；写 Android 测试同时遵守 [android-testing.md](../../rules/android-testing.md)）。
 
 ## 一、红 → 绿 → 重构循环
 

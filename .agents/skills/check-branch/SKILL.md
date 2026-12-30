@@ -22,7 +22,7 @@ description: 当实现与 check-verify 全量验证均已通过，需要决定�
    2. **推送到远端并创建 Pull Request**（用 `gh pr create --body-file <file>` 零转义建 PR 并诚实勾选核对框；保留分支方便响应评审）；
    3. **保持当前分支不动**（仅汇报当前分支名与最新 SHA）。
    *(仅当用户主动明确要求丢弃工作时，才先列出将被永久删除的分支与提交列表，要求用户输入精确词 `discard` 二次确认后再执行。)*
-4. **执行用户选定动作（含浅克隆变基、回移植与堆叠 PR）**：按 [references/branch-actions.md](references/branch-actions.md) 执行（严守 `global-redlines.md` #8：严禁 `--no-verify` 或未授权 `--force`）。
+4. **执行用户选定动作（含浅克隆变基、回移植与堆叠 PR）**：按 [references/branch-actions.md](references/branch-actions.md) 执行（严守 `global-redlines.md` #8：严禁 `--no-verify` 或未授权 `--force`）；浅克隆渐进变基、`git range-diff`、精确 SHA 租约强推、历史分支回移植（Backport）、堆叠 PR 与零转义规范化 PR 创建完整手册见 [references/git-pr-rebase-backport.md](references/git-pr-rebase-backport.md)。
 
 ## 二、红旗警报
 

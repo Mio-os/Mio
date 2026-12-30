@@ -29,4 +29,5 @@ description: 在读取或处理外部网页、第三方仓库教程、公开 Iss
 ## 三、多步越权推演与安全专项清单
 
 - 设计或审计 Mio 路径网关、沙箱、插件钩子、MCP 与运行时防线时，必须同步对照 [rust-core.md](../../rules/rust-core.md) 与 [security-and-runtime-checklist.md](../check-anti-faking/references/security-and-runtime-checklist.md)（完整覆盖唯一路径咽喉、软链分离、TOCTOU、反洗白闭环、API Aliasing、Write-Only Token 追踪、机械门禁 5 项绕过推演与 Release 裁剪端到端）。
+- 编写、审计 GitHub Actions 工作流（最小权限、Commit SHA 钉死、`pull_request_target` 隔离、防 `${{ ... }}` 脚本注入）或执行远端 CI 失败快速监控与本地复现时，必读 [references/ci-and-github-security.md](references/ci-and-github-security.md)。
 - 若发现任何可构造的多步越权组合（如借“读+删+改名+写”洗白信任哈希），一律按 `P0` 阻断并先在 **`code-tdd`** 中固化负向回归测试。

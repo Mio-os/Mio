@@ -23,6 +23,7 @@ description: 在 core/crates/mio-tools 或 mio-plugin 新增或修改内置 Agen
 1. **双下划线命名与防劫持**：MCP 工具统一按 `<server>__<tool>` 双下划线命名空间隔离；强校验 URI 归属与保留前缀冲突，禁止外部 MCP 服务冒充内置核心工具。
 2. **每次请求新建无状态 MCP 实例与连接安全**：处理无状态外部/代理 MCP 请求时为**每次请求新建无状态 MCP 实例（per-request stateless instance）**，防止跨会话凭证或状态串线。
 3. **超长输出二分分页与溢出（Spill）**：单次工具或 MCP 输出超过阈值（`> 25K` 字符或 `agentLimits.spillThresholdChars`）时自动落盘并向模型返回可控头尾摘要 + 偏移分页指引，防止单次工具结果冲爆上下文窗口。
+4. **完整工程实践与黑盒评估手册**：MCP 服务命名、双模响应、分页、安全/注解/错误处理最佳实践，以及 10 题零源码静态多跳黑盒评估编制 13 条军规与运行全流程见 [references/mcp-design-and-eval.md](references/mcp-design-and-eval.md)。
 
 ## 三、9 域宿主机桥接（`PlatformAdapters`）
 

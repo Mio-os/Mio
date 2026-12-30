@@ -17,7 +17,7 @@ description: 在 Mio 中遇到任何 Bug、测试失败、安全绕过、竞态�
      - **Android 链路**：Compose UI / ViewModel → `android/api/remote`（HTTP + SSE）→ `android/platform/rustcore` `AndroidRustHostBridge` JNI → `libmio_ffi.so` / PRoot；
      - **Desktop 链路**：React UI / Store → `MioBackendClient` → Tauri Sidecar / `mio-server`。
    - 报错爆发在深层函数或出现测试污染时，按 [references/root-cause-tracing.md](references/root-cause-tracing.md) 倒推源头。
-   - **Flaky 偶发与 CI 失败专项**：
+   - **Flaky 偶发与 CI 失败专项**（完整绑核复现、CI 日志直读 10 大陷阱与本地对齐步骤见 [references/flaky-and-ci-triage.md](references/flaky-and-ci-triage.md)）：
      - **CPU 饥饿稳定复现**：Windows PowerShell 绑核 `(Get-Process -Id $PID).ProcessorAffinity = 3`（Linux 用 `taskset -c 0-1`），配 `--retries 0 --runs 30 --concurrency 1` 并汇报**原始 `X of Y` 分母**（禁仅报百分比）；回归定位用 Fail-Closed `git bisect`（构建/环境失败返回 `exit 125` 跳过，严禁误标 good/bad）。
      - **CI 分诊优先级**：严格按 **`Build > Lint > Types > Tests`** 自顶向下清障，先修编译与静态检查级联错误，避免追假测试噪音（核查环境变量缺失、工作目录、路径大小写、缓存污染、并行锁争用等 CI 常见坑）。
 2. **第二阶段：模式对照（按需查对应端 Rules）**

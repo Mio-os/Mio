@@ -7,6 +7,8 @@ description: 在代码功能、模块目录、CLI 参数、MIO_* 环境变量、
 
 **核心原则：源码是唯一事实源，文档只记录真实已实装行为与明确隔离的规划储备；绝不把未落地蓝图写成现行功能，也绝不遗留陈旧数字与死路径。**
 
+完整排版/文风/三角色审计规程见 [references/doc-conventions-and-auditing.md](references/doc-conventions-and-auditing.md)，明暗双主题架构图绘制与 4px 墨迹审图规范见 [references/docs-diagrams-spec.md](references/docs-diagrams-spec.md)。
+
 ## 一、源码变更 → 必同步文档映射表
 
 | 代码变更域 | 必同步文档锚点 |

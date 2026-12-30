@@ -19,15 +19,15 @@ description: 在 Mio 项目的任何对话或任务开始时使用——在回�
 | | `skill-author` | 新增、修改、重构或精简任何规则、技能、钩子、门禁、系统提示词或工程文档之前 |
 | **通用认知与零信任安全** | [grounding-and-discernment](../grounding-and-discernment/SKILL.md) | 架构问答、第三方 SDK/API 对接、跨会话记忆引用或技术决策前执行防幻觉事实锚定与前提审辨 |
 | | [untrusted-input-and-security](../untrusted-input-and-security/SKILL.md) | 读取外部网页/PR/归档/陌生分支，或设计审计路径网关、沙箱、钩子与 MCP 安全边界时 |
-| **开发前（`plan-*`，40%）** | `plan-brainstorm` | 新功能、行为变更、跨端改造、重构或架构决策前，拍板方向与大方案 |
+| **开发前（`plan-*`）** | `plan-brainstorm` | 新功能、行为变更、跨端改造、重构或架构决策前，拍板方向与大方案 |
 | | `plan-recon` | 摸排全仓调用链、同类旁路、复用旧函数假设、反重复造轮子与退役死代码 |
 | | `plan-spec` | 锁定唯一权威咽喉、跨端契约、安全边界与**前置测试题单** |
 | | `plan-tasks` | 设计与契约获批后、动代码前，按架构锚点定级并拆解无重叠分波任务清单 |
-| **开发中（`code-*`，20%）** | `code-tdd` | 实现任何功能或修复 Bug 时，写生产代码**之前**（先红后绿） |
+| **开发中（`code-*`）** | `code-tdd` | 实现任何功能或修复 Bug 时，写生产代码**之前**（先红后绿） |
 | | `code-execute` | 在当前会话按已批准 `plan-tasks` 方案逐步单兵编码 |
 | | `code-subagent` | 多任务方案或 2+ 无共享状态独立轨道的单层扁平子代理并行编排 |
 | | `code-debug` | 遇到任何 Bug、测试失败、Flaky、安全绕过、CI 失败或挂死异常时，提修复方案**之前** |
-| **开发后（`check-*`，40%）** | `check-review-ask` | Standard/Deep 改动完成、返工二审或合并前，派发全新独立只读 `research` 子代理评审 |
+| **开发后（`check-*`）** | `check-review-ask` | Standard/Deep 改动完成、返工二审或合并前，派发全新独立只读 `research` 子代理评审 |
 | | `check-anti-faking` | 多提交/跨端/安全/性能/大迁移批次宣称完成前、发版前或深度反掺假全分母核销 |
 | | `check-review-reply` | 收到任何评审意见或人工反馈后、动手改代码前（先查证禁盲从，修后必回流独立二审） |
 | | `check-verify` | 做出任何“已完成/已修复/全通过”断言前及提交前——校验复检闭环并无缓存实跑取证 |

@@ -7,7 +7,7 @@ description: 在为 Mio 的 Rust Agent 运行时（mio-agent / mio-prompt / mio-
 
 **核心原则：单测能测函数逻辑，测不出 Agent 在真实多步工具循环里的推理退化、工具误选或安全屈服；行为评测必须在完整未阉割工具集下用可复现统计口径量化。**
 
-完整 10 题零源码静态多跳黑盒考卷 13 条出题军规与 7-CUJ 三列表见 [references/blackbox-eval-and-7cuj.md](references/blackbox-eval-and-7cuj.md)。
+完整 10 题零源码静态多跳黑盒考卷 13 条出题军规与 7-CUJ 三列表见 [references/blackbox-eval-and-7cuj.md](references/blackbox-eval-and-7cuj.md)；行为评测创建（Rig 选型/4 大断言/3 项护栏）、失败排修与 `USUALLY → ALWAYS` 晋升全规程见 [references/behavioral-evals-playbook.md](references/behavioral-evals-playbook.md)。
 
 ## 一、行为评测（EDK）五项铁律
 

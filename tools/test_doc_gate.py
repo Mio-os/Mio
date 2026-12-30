@@ -323,10 +323,10 @@ class LeanDocGateAndH20Tests(unittest.TestCase):
             gemini_md.write_bytes(agents_md.read_bytes())
             self.assertEqual(cdc.run_doc_gate(root), [])
 
-            # (5) REVIEW.md > 140 lines -> rejected
-            review_md.write_text("line\n" * 141, encoding="utf-8")
+            # (5) REVIEW.md > 300 lines -> rejected
+            review_md.write_text("line\n" * 301, encoding="utf-8")
             errs_rev = cdc.run_doc_gate(root)
-            self.assertTrue(any("REVIEW.md" in e and "140" in e for e in errs_rev), f"got: {errs_rev}")
+            self.assertTrue(any("REVIEW.md" in e and "300" in e for e in errs_rev), f"got: {errs_rev}")
             review_md.write_text("# Review\n", encoding="utf-8")
 
             # (6) AGENTS.md > 24,000 UTF-8 bytes (even under 100 lines) -> rejected

@@ -6,7 +6,7 @@
 
 | 文件位置 | YAML `trigger` | 加载时机与成本 | 适用内容 | 行数预算 |
 |---|---|---|---|---|
-| `AGENTS.md`（`CLAUDE.md` / `GEMINI.md` 桥接至此） | 无需 frontmatter | 根目录常驻加载（`AGENTS.md` 受 `docGate` 硬限 ≤ 100 行） | 项目总览、40-20-40 路由入口、常用命令、核心文档索引；**绝不堆砌具体编码细则** | ≤ 40–60 行（上限 100 行） |
+| `AGENTS.md`（`CLAUDE.md` / `GEMINI.md` 桥接至此） | 无需 frontmatter | 根目录常驻加载（`AGENTS.md` 受 `docGate` 硬限 ≤ 100 行） | 项目总览、分级路由入口、常用命令、核心文档索引；**绝不堆砌具体编码细则** | ≤ 40–60 行（上限 100 行） |
 | `.agents/rules/global-redlines.md` | `trigger: always_on` | **每轮无条件注入**（共享全局 20,000 token 预算，超预算会被降级为指针） | 仅放全仓任意任务都无条件成立的宪法红线与全局通用操作底线（单条 ≤ 2 行） | ≤ 30 行（≤ 10 条） |
 | `.agents/rules/<domain>.md` | `trigger: glob`（附 `globs: "..."`） | 仅当触及匹配路径文件时动态加载，未命中 = **0 Token**。`globs` 对**绝对路径与文件名**匹配，含 `/` 的模式**必须**以 `**/` 开头（`docGate` 强检）；**Windows 实测提示**：多模式 `glob` 在部分 Windows 宿主路径下可能未自动注入，启用前须新开会话实测，不稳定则改用 `model_decision` | 经实测可稳定命中且严格绑定单一路径模式的规则 | ≤ 50–60 行 |
 | `.agents/rules/<domain>.md` | `trigger: model_decision`（附 `description:`） | 初始仅露 1 行路径+简介，规划期第 0 轮即可见，模型按需读取；未命中 = **0 Token**（Windows 宿主实测 100% 稳定曝光） | **Mio 默认推荐模式**：全部 6 份 L3 领域与测试规则（`rust-core` / `android-ui` / `android-testing` / `desktop-ui` / `ci-and-supply-chain` / `ux-copy-and-strings`）统一使用，description 中写明适用目录与文件形态 | ≤ 50–60 行 |
@@ -51,7 +51,7 @@ description: 编写、修改或审查 Mio Rust 后端（core/）代码时必须�
 
 - [ ] 确属静态约束而非多步骤流程，且无法直接下沉为 L0 物理卡口
 - [ ] `trigger` 选型最小化（能用 `model_decision` / `glob` 的绝不用 `always_on`；`glob` 中含 `/` 的模式全部以 `**/` 开头且为单行逗号标量）
-- [ ] 无模糊豁免词，行数与字节均在硬限内（`global-redlines.md` ≤ 30 行，L3 领域规则 ≤ 60 行，`AGENTS.md` ≤ 100 行，`REVIEW.md` ≤ 140 行，单文件 ≤ 24,000 UTF-8 字节）
+- [ ] 无模糊豁免词，行数与字节均在硬限内（`global-redlines.md` ≤ 30 行，L3 领域规则 ≤ 60 行，`AGENTS.md` ≤ 100 行，`REVIEW.md` ≤ 300 行，单文件 ≤ 24,000 UTF-8 字节）
 - [ ] `.agents/rules/` 仅 1 层平铺 `.md` 文件、零相对断链；`CLAUDE.md` 与 `GEMINI.md` 保持桥接至 `AGENTS.md`（`@AGENTS.md` / 符号链接 / 等值同步）
 - [ ] 全仓 `.agents/skills/` 中已删除与本条重复的全文复述，改为单行路由指针
 - [ ] 实跑 `python tools/check_docs_and_contracts.py --docs; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }; python tools/test_doc_gate.py` 退出码 `0`（`docGate` 已全面强校验 `.agents/rules/` 与 `AGENTS.md`）

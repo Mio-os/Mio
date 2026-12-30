@@ -5,7 +5,7 @@ description: 在 Mio 中开展任何新功能、行为变更、跨端改造、�
 
 # 需求审讯与方案拍板
 
-写代码之前，先把**用户真正想要什么、为什么做、选哪条大路子**对齐。本技能只管方向与方案拍板；调用链测绘交 `plan-recon`，架构契约交 `plan-spec`，任务拆解交 `plan-tasks`。
+写代码之前，先把**用户真正想要什么、为什么做、选哪条大路子**对齐。本技能只管方向与方案拍板；调用链测绘交 `plan-recon`，架构契约交 `plan-spec`，任务拆解交 `plan-tasks`；需协作起草大型规格书、PRD、决策文档或 RFC 时，按 [references/doc-coauthoring-workflow.md](references/doc-coauthoring-workflow.md) 执行三阶段文档共创工作流。
 
 ## 一、四步流程
 
