@@ -13,6 +13,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -29,6 +30,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.window.DialogProperties
+import com.mine.mio.core.designsystem.component.AppSnackbarHost
+import com.mine.mio.core.designsystem.component.AppSnackbarPlacement
+import com.mine.mio.core.designsystem.component.AppSnackbarState
+import com.mine.mio.core.designsystem.component.LocalAppSnackbarState
 import com.mine.mio.core.designsystem.component.MioDialog
 import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
@@ -63,8 +68,22 @@ fun MediaImagePreviewDialog(
             decorFitsSystemWindows = false,
         ),
     ) {
-        MediaImagePreviewContent(repository, reference, onDismiss, Modifier.fillMaxSize(),
-            showActions = showActions, initialImageSize = initialImageSize)
+        val dialogSnackbar = remember { AppSnackbarState() }
+        CompositionLocalProvider(LocalAppSnackbarState provides dialogSnackbar) {
+            Box(Modifier.fillMaxSize()) {
+                MediaImagePreviewContent(
+                    repository, reference, onDismiss, Modifier.fillMaxSize(),
+                    showActions = showActions, initialImageSize = initialImageSize,
+                )
+                AppSnackbarHost(
+                    state = dialogSnackbar,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .navigationBarsPadding(),
+                    placement = AppSnackbarPlacement.Bottom,
+                )
+            }
+        }
     }
 }
 

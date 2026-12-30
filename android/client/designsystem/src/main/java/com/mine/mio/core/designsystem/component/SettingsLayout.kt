@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
@@ -37,6 +36,7 @@ import com.kyant.backdrop.Backdrop
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SchemeColorSlot
 import com.mine.mio.core.designsystem.theme.style.solidColor
@@ -126,7 +126,7 @@ internal fun SettingsFloatingScaffold(
     val navBarBottom = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val topClearance = statusBarTop + SettingsFloatingTopBarHeight
 
-    Scaffold(
+    LocalMioStyleKit.current.chromeRenderer.Scaffold(
         containerColor = pageBg,
         contentWindowInsets = WindowInsets(0),
         bottomBar = bottomBar ?: {},

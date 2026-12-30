@@ -2,6 +2,8 @@ package com.mine.mio.core.designsystem.theme
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -53,6 +55,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 val LocalDarkMode = compositionLocalOf { false }
+
+/** 零时长直切动效方案：在 `MotionParadigm.Instant` 或系统减动效时注入 Material 3 内部控件，彻底消除默认弹簧/渐变泄漏。 */
+internal object InstantMotionScheme : MotionScheme {
+    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
+}
 
 @Composable
 private fun animatedColorScheme(
@@ -222,6 +234,7 @@ fun MioTheme(
     val currentContent by rememberUpdatedState(content)
     val stableContent = remember { movableContentOf { currentContent() } }
 
+    val isInstantMotion = reducedMotion || activePack.tokens.motion.paradigm == MotionParadigm.Instant
     CompositionLocalProvider(
         LocalDarkMode provides darkTheme,
         LocalStyleColors provides effectiveStyleColors,
@@ -236,7 +249,7 @@ fun MioTheme(
         if (activePack.tokens.motion.paradigm == MotionParadigm.Expressive) {
             MaterialExpressiveTheme(
                 colorScheme = animatedScheme,
-                motionScheme = MotionScheme.expressive(),
+                motionScheme = if (isInstantMotion) InstantMotionScheme else MotionScheme.expressive(),
                 typography = resolvedTypography,
                 shapes = shapes,
                 content = stableContent,
@@ -244,7 +257,7 @@ fun MioTheme(
         } else {
             MaterialTheme(
                 colorScheme = animatedScheme,
-                motionScheme = MotionScheme.standard(),
+                motionScheme = if (isInstantMotion) InstantMotionScheme else MotionScheme.standard(),
                 typography = resolvedTypography,
                 shapes = shapes,
                 content = stableContent,

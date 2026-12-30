@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,8 +33,6 @@ import com.mine.mio.core.contentui.render.LocalMessageSurfaceVisible
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.motion.MioEaseOut
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.style.ContinuousRoundedCornerShape
-import com.mine.mio.core.designsystem.theme.style.CornerCurve
 import com.mine.mio.core.designsystem.theme.style.LocalEffectiveEffectPreferences
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
@@ -135,7 +132,7 @@ internal fun chatBubbleShapeForPack(
         position == BubbleGroupPosition.Solo || position == BubbleGroupPosition.Last -> outer
         else -> inner
     }
-    if (bubbleToken !is RoundedCornerShape && bubbleToken !is ContinuousRoundedCornerShape) {
+    if (!shapes.usesStandardBubbleCurve()) {
         return bubbleToken.copy(
             topStart = CornerSize(topStart),
             topEnd = CornerSize(topEnd),
@@ -143,13 +140,8 @@ internal fun chatBubbleShapeForPack(
             bottomStart = CornerSize(bottomStart),
         )
     }
-    val effectiveCurve = if (bubbleToken is ContinuousRoundedCornerShape) {
-        CornerCurve.Squircle
-    } else {
-        shapes.cornerCurve
-    }
     return cornerShapeFor(
-        curve = effectiveCurve,
+        curve = shapes.bubbleSliceCornerCurve(),
         topStart = topStart,
         topEnd = topEnd,
         bottomEnd = bottomEnd,

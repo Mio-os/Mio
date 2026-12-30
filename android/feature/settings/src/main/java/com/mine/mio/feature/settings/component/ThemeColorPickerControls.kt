@@ -36,9 +36,9 @@ private val HueTrackHeight = 24.dp
 private val PickerCorner = 12.dp
 private val IndicatorRadius = 8.dp
 private val IndicatorStroke = 2.dp
-private val HueColors = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red)
-private val MidGray = Color(0xFF808080)
-private val LightnessGradient = listOf(Color.White, Color.Transparent, Color.Black)
+private val HueColors = listOf(Color.Red, Color.Yellow, Color.Green, Color.Cyan, Color.Blue, Color.Magenta, Color.Red) // optical-color: HSV/HSL mathematical hue wheel spectrum
+private val MidGray = Color(0xFF808080) // optical-color: HSL 0% saturation neutral mid-gray plane anchor
+private val LightnessGradient = listOf(Color.White, Color.Transparent, Color.Black) // optical-color: HSL lightness plane top/bottom optical bounds
 
 internal data class PickerHsl(val hue: Float, val saturation: Float, val lightness: Float) {
     fun rgb(): Int = ColorUtils.HSLToColor(floatArrayOf(hue, saturation, lightness))
@@ -115,8 +115,8 @@ private fun Modifier.pickColor(onPick: (Float, Float) -> Unit): Modifier {
 private fun DrawScope.drawPickerIndicator(center: Offset) {
     val stroke = IndicatorStroke.toPx()
     val radius = IndicatorRadius.toPx()
-    drawCircle(Color.Black, radius, center, style = Stroke(stroke * 2f))
-    drawCircle(Color.White, radius, center, style = Stroke(stroke))
+    drawCircle(Color.Black, radius, center, style = Stroke(stroke * 2f)) // optical-color: dual-ring optical reticle outer contrast stroke
+    drawCircle(Color.White, radius, center, style = Stroke(stroke)) // optical-color: dual-ring optical reticle inner contrast stroke
 }
 
 @Preview(showBackground = true)

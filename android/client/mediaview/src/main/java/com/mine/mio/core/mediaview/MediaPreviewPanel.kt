@@ -26,7 +26,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
@@ -39,11 +38,13 @@ import com.mine.mio.core.designsystem.component.MioDivider
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.style.styleBlur
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.repository.MediaImageInfo
@@ -71,13 +72,14 @@ internal fun MediaPreviewPanel(
     recoveryActions: @Composable () -> Unit,
 ) {
     val shape = MaterialTheme.mioShapes.shapeFor(PreviewPanelCorner)
+    val allowsBlur = LocalSurfaceEngine.current.allowsBlur
     Box(modifier.clip(shape)) {
-        val blur = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && image.source != null
+        val blur = allowsBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && image.source != null
         if (blur) {
             MediaImageThumbnail(
                 source = image.source,
                 description = null,
-                modifier = Modifier.matchParentSize().blur(PreviewPanelBlur, BlurredEdgeTreatment(shape)),
+                modifier = Modifier.matchParentSize().styleBlur(PreviewPanelBlur, BlurredEdgeTreatment(shape)),
                 isolated = isolated,
                 scale = ContentScale.Crop,
             )

@@ -45,8 +45,8 @@ import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.previewBackdropColor
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.CustomTheme
@@ -120,13 +120,7 @@ internal fun CustomThemeList(
             val selected = selectedThemeId == theme.id
             val slot = if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card
             val cardStyle = engine.surface(slot, null)
-            val cardTopColor = when (val fill = cardStyle.fill) {
-                is SurfaceFill.Solid -> fill.color
-                is SurfaceFill.Grain -> fill.color
-                is SurfaceFill.Gradient -> fill.colors.firstOrNull() ?: fallbackCardColor
-                is SurfaceFill.Glass -> fill.tint.copy(alpha = fill.tintAlpha)
-                is SurfaceFill.Image -> fallbackCardColor
-            }
+            val cardTopColor = cardStyle.previewBackdropColor(fallbackCardColor)
             val cardBackground = cardTopColor.compositeOver(canvasBg)
             EntityCard(
                 title = title,

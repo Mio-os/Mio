@@ -3,13 +3,14 @@ package com.mine.mio.feature.chat.attachments
 import android.content.Context
 import android.content.Intent
 import android.webkit.MimeTypeMap
-import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.FileProvider
+import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.repository.NodeFileRepository
 import com.mine.mio.core.model.log.MineLog
@@ -30,15 +31,16 @@ val LocalOpenChatFile = staticCompositionLocalOf<((path: String, displayName: St
 @Composable
 internal fun rememberChatFileOpener(): (path: String, displayName: String) -> Unit {
     val context = LocalContext.current
+    val snackbar = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
     val openInApp = LocalOpenChatFile.current
     val nodeFiles = LocalChatRuntimeDeps.current.nodeFiles
-    return remember(context, openInApp, nodeFiles) {
+    return remember(context, snackbar, openInApp, nodeFiles) {
         { path: String, displayName: String ->
             scope.launch {
                 val repo = nodeFiles
                 if (repo == null) {
-                    Toast.makeText(context, context.getString(R.string.chat_file_open_failed), Toast.LENGTH_SHORT).show()
+                    snackbar.show(context.getString(R.string.chat_file_open_failed), AppSnackbarType.Error)
                     return@launch
                 }
                 val stat = cachedAttachmentMetadata(repo.scopeNodeId, path)
@@ -48,7 +50,7 @@ internal fun rememberChatFileOpener(): (path: String, displayName: String) -> Un
                             cacheAttachmentMetadata(repo.scopeNodeId, path, it)
                         }
                 if (stat == null) {
-                    Toast.makeText(context, context.getString(R.string.chat_file_read_failed), Toast.LENGTH_SHORT).show()
+                    snackbar.show(context.getString(R.string.chat_file_read_failed), AppSnackbarType.Error)
                     return@launch
                 }
                 if (stat.isText && openInApp != null) {
@@ -59,14 +61,14 @@ internal fun rememberChatFileOpener(): (path: String, displayName: String) -> Un
                     .onFailure { MineLog.w("ChatFileOpener", "获取本地文件副本失败: path=$path", it) }
                     .getOrNull()
                 if (localFile == null) {
-                    Toast.makeText(context, context.getString(R.string.chat_file_open_failed), Toast.LENGTH_SHORT).show()
+                    snackbar.show(context.getString(R.string.chat_file_open_failed), AppSnackbarType.Error)
                     return@launch
                 }
                 val prepared = withContext(Dispatchers.IO) {
                     prepareExternalFileUri(context, localFile)
                 }
                 if (prepared == null || !launchExternalFileUri(context, prepared, localFile, stat.mimeType)) {
-                    Toast.makeText(context, context.getString(R.string.chat_file_no_external_app), Toast.LENGTH_SHORT).show()
+                    snackbar.show(context.getString(R.string.chat_file_no_external_app), AppSnackbarType.Error)
                 }
             }
         }

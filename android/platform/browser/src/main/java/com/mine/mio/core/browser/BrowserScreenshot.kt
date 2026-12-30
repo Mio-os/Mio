@@ -39,7 +39,7 @@ internal object BrowserScreenshot {
         val bitmap = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val file = try {
             val canvas = Canvas(bitmap)
-            canvas.drawColor(Color.WHITE)
+            canvas.drawColor(Color.WHITE) // optical-color: headless WebView JPEG screenshot opaque paper backdrop
             canvas.save()
             canvas.scale(scale, scale)
             // WebView.draw 需抵消内部滚动偏移，精准截取当前可视视口。
@@ -66,16 +66,16 @@ internal object BrowserScreenshot {
 
     private fun drawCoordinateGrid(canvas: Canvas, width: Int, height: Int) {
         val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(120, 220, 38, 38)
+            color = Color.argb(120, 220, 38, 38) // optical-color: AI vision coordinate grid crosshair overlay
             strokeWidth = 1.5f
             style = Paint.Style.STROKE
         }
         val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.argb(175, 20, 20, 24)
+            color = Color.argb(175, 20, 20, 24) // optical-color: AI vision coordinate label high-contrast backing
             style = Paint.Style.FILL
         }
         val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = Color.WHITE // optical-color: AI vision coordinate label high-contrast text
             textSize = (minOf(width, height) * 0.024f).coerceIn(14f, 22f)
             isFakeBoldText = true
         }

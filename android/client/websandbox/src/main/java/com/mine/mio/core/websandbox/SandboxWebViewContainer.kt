@@ -30,6 +30,7 @@ import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
@@ -50,7 +51,11 @@ fun SandboxWebViewContainer(
     val appContext = LocalContext.current.applicationContext
     val colorScheme = MaterialTheme.styleColors.colorScheme
     val dark = LocalDarkMode.current
-    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
+    val kit = LocalMioStyleKit.current
+    val sharpGeometry = kit.shapes.isSharpGeometry
+    val fontFamilyCss = kit.tokens.typography.cssFontFamily()
+    val codeFontFamilyCss = kit.tokens.typography.cssCodeFontFamily()
+    val borderWidthDp = kit.borders.hairline.value
     var reloadNonce by remember(key) { mutableIntStateOf(0) }
     var crashed by remember(key) { mutableStateOf(false) }
 
@@ -80,8 +85,18 @@ fun SandboxWebViewContainer(
     }
 
     if (syncThemeCss) {
-        LaunchedEffect(webView, colorScheme, dark, sharpGeometry) {
-            webView.evaluateJavascript(SandboxThemeCss.applyScript(colorScheme, dark, sharpGeometry), null)
+        LaunchedEffect(webView, colorScheme, dark, sharpGeometry, fontFamilyCss, codeFontFamilyCss, borderWidthDp) {
+            webView.evaluateJavascript(
+                SandboxThemeCss.applyScript(
+                    scheme = colorScheme,
+                    dark = dark,
+                    sharpGeometry = sharpGeometry,
+                    fontFamilyCss = fontFamilyCss,
+                    codeFontFamilyCss = codeFontFamilyCss,
+                    borderWidthDp = borderWidthDp,
+                ),
+                null,
+            )
         }
     }
 

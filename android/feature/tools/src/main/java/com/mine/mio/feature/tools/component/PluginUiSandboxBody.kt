@@ -11,7 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
-import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.validateHttpUrl
@@ -53,11 +53,22 @@ internal fun PluginUiSandboxBody(
     val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.styleColors.colorScheme
     val dark = LocalDarkMode.current
-    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
+    val kit = LocalMioStyleKit.current
+    val sharpGeometry = kit.shapes.isSharpGeometry
+    val fontFamilyCss = kit.tokens.typography.cssFontFamily()
+    val codeFontFamilyCss = kit.tokens.typography.cssCodeFontFamily()
+    val borderWidthDp = kit.borders.hairline.value
     val host = remember(pluginId) { pluginSandboxHost(pluginId) }
     val origin = "https://$host"
-    val themeTag = remember(colorScheme, dark, sharpGeometry) {
-        SandboxThemeCss.styleTag(colorScheme, dark, sharpGeometry)
+    val themeTag = remember(colorScheme, dark, sharpGeometry, fontFamilyCss, codeFontFamilyCss, borderWidthDp) {
+        SandboxThemeCss.styleTag(
+            scheme = colorScheme,
+            dark = dark,
+            sharpGeometry = sharpGeometry,
+            fontFamilyCss = fontFamilyCss,
+            codeFontFamilyCss = codeFontFamilyCss,
+            borderWidthDp = borderWidthDp,
+        )
     }
 
     val mount = remember(pluginId, host) {

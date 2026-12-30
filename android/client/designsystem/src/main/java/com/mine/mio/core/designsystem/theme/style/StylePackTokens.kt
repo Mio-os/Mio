@@ -26,6 +26,12 @@ import androidx.compose.ui.unit.dp
 
 private val ZeroCornerDp = 0.dp
 private val ZeroCornerShape: CornerBasedShape = RoundedCornerShape(ZeroCornerDp)
+private val MaterialLargeIncreasedCorner = 20.dp
+private val MaterialExtraLargeIncreasedCorner = 32.dp
+private val MaterialExtraExtraLargeCorner = 48.dp
+const val DefaultSansCssFontFamily = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+const val DefaultMonoCssFontFamily = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
+private const val DefaultSerifCssFontFamily = "Georgia, 'Times New Roman', serif"
 const val DefaultColorTransitionMs = 360
 internal const val DefaultPressScaleFactor = 0.97f
 internal val DefaultPressHardOffset = 2.dp
@@ -107,14 +113,25 @@ data class StyleShapeTokens(
             cornerShapeFor(cornerCurve, topStart, topEnd, bottomEnd, bottomStart)
         }
 
-    /** 映射到 Material 3 Shapes：保持 `RoundedCornerShape` 硬件 `SkRRect` 裁剪与阴影快路径。 */
+    /** 映射到 Material 3 Shapes（覆盖全部 8 槽含 M3 1.5.0 `*Increased`/`extraExtraLarge`）：锐角模式全槽归零。 */
     fun toMaterialShapes(): Shapes = Shapes(
         extraSmall = materialExtraSmall,
         small = materialSmall,
         medium = materialMedium,
         large = materialLarge,
+        largeIncreased = if (isSharpGeometry) ZeroCornerShape else shapeFor(MaterialLargeIncreasedCorner),
         extraLarge = materialExtraLarge,
+        extraLargeIncreased = if (isSharpGeometry) ZeroCornerShape else shapeFor(MaterialExtraLargeIncreasedCorner),
+        extraExtraLarge = if (isSharpGeometry) ZeroCornerShape else shapeFor(MaterialExtraExtraLargeCorner),
     )
+
+    /** 气泡切片圆角曲率：优先尊重 `bubble` 槽位显式覆写的超椭圆曲率，否则回退 `cornerCurve`。 */
+    fun bubbleSliceCornerCurve(): CornerCurve =
+        if (bubble is ContinuousRoundedCornerShape) CornerCurve.Squircle else cornerCurve
+
+    /** `bubble` 槽位是否属于标准圆角或超椭圆曲率族（供聊天切片区分自定义异形/切角覆写）。 */
+    fun usesStandardBubbleCurve(): Boolean =
+        bubble is RoundedCornerShape || bubble is ContinuousRoundedCornerShape
 
     fun bubbleSlice(openTop: Boolean = false, openBottom: Boolean = false): Shape =
         sliceShape(openTop, openBottom)
@@ -227,7 +244,21 @@ data class StyleTypographyTokens(
     val fontFamily: FontFamily,
     val codeFontFamily: FontFamily,
     val useExpressiveTypography: Boolean,
-)
+) {
+    /** 映射为 WebView / Mermaid / 沙箱可用的 CSS 主字体族声明。 */
+    fun cssFontFamily(): String = when (fontFamily) {
+        FontFamily.Monospace -> DefaultMonoCssFontFamily
+        FontFamily.Serif -> DefaultSerifCssFontFamily
+        else -> DefaultSansCssFontFamily
+    }
+
+    /** 映射为 WebView / 沙箱可用的 CSS 等宽代码字体族声明。 */
+    fun cssCodeFontFamily(): String = when (codeFontFamily) {
+        FontFamily.Serif -> DefaultSerifCssFontFamily
+        FontFamily.SansSerif -> DefaultSansCssFontFamily
+        else -> DefaultMonoCssFontFamily
+    }
+}
 
 enum class MotionParadigm { Smooth, Expressive, Stepped, Instant }
 

@@ -61,3 +61,36 @@ fun dataGradientTrackSurface(
         SurfaceFill.Gradient(colors = colors, angleDeg = angleDeg)
     },
 )
+
+/** 预览/对比度计算用表面主底色提取（收口于 `theme/style/`，禁止业务层枚举 `SurfaceFill` 变体）。 */
+fun SurfaceStyle.previewBackdropColor(fallback: Color): Color = when (val f = fill) {
+    is SurfaceFill.Solid -> f.color
+    is SurfaceFill.Grain -> f.color
+    is SurfaceFill.Gradient -> f.colors.firstOrNull() ?: fallback
+    is SurfaceFill.Glass -> f.tint.copy(alpha = f.tintAlpha)
+    is SurfaceFill.Image -> fallback
+}
+
+/**
+ * 交互持焦/选中描边叠加助手（收口于 `theme/style/`）：
+ * 保留原 [SurfaceStyle] 的填充、圆角与阴影，仅将主描边与 `Uniform` 微描边提升至
+ * `maxOf(stroke.width, fallbackHairline, minWidth)` 并着色为 [strokeColor]。
+ */
+fun SurfaceStyle.withFocusedStroke(
+    strokeColor: Color,
+    minWidth: Dp,
+    fallbackHairline: Dp,
+): SurfaceStyle {
+    val resolvedWidth = maxOf(
+        stroke?.width ?: 0.dp,
+        fallbackHairline,
+        minWidth,
+    )
+    return copy(
+        stroke = SurfaceStroke(resolvedWidth, strokeColor),
+        rimStroke = when (val rim = rimStroke) {
+            is SurfaceRimStroke.Uniform -> SurfaceRimStroke.Uniform(maxOf(rim.width, resolvedWidth), strokeColor)
+            else -> rim
+        },
+    )
+}

@@ -36,7 +36,7 @@ private const val CONTRAST_FIX_STEP = 0.05f
 internal fun readableTextColor(color: Color?, backgroundLuminance: Float): Color? {
     if (color == null) return null
     if (contrastRatio(color.luminance(), backgroundLuminance) >= MIN_HTML_TEXT_CONTRAST) return color
-    val target = if (backgroundLuminance > 0.5f) Color.Black else Color.White
+    val target = if (backgroundLuminance > 0.5f) Color.Black else Color.White // optical-color: WCAG luminance contrast anchor for inline HTML text
     var fraction = CONTRAST_FIX_STEP
     while (fraction < 1f) {
         val blended = lerp(color, target, fraction)
@@ -73,7 +73,7 @@ internal fun InlineStyleSpec.toComposeSpanStyle(
     val resolvedColor = when {
         colorArgb != null -> readableTextColor(fg, effectiveBgLum)
         markHighlight -> fg
-        bg != null -> if (effectiveBgLum > 0.5f) Color.Black else Color.White
+        bg != null -> if (effectiveBgLum > 0.5f) Color.Black else Color.White // optical-color: WCAG readable foreground over author-specified HTML background
         else -> null
     }
     val decoration = buildList {

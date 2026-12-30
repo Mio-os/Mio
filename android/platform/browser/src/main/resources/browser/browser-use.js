@@ -17,6 +17,16 @@
     let identity = new WeakMap();
     let next = 0, revision = 0, dirty = true, timer, zeroViewportRetries = 0, candidates = [];
     let selecting = false, showNumbers = false, manual = false, selected = 0, highlight, previous = '';
+    const badgeTheme = { bg: '#172538', selectedBg: '#005a55', fg: '#ffffff', border: '#ffffff', radius: '5px' };
+
+    function applyBadgeTheme(theme) {
+        if (!theme || typeof theme !== 'object') return;
+        if (typeof theme.bg === 'string' && theme.bg) badgeTheme.bg = theme.bg;
+        if (typeof theme.selectedBg === 'string' && theme.selectedBg) badgeTheme.selectedBg = theme.selectedBg;
+        if (typeof theme.fg === 'string' && theme.fg) badgeTheme.fg = theme.fg;
+        if (typeof theme.border === 'string' && theme.border) badgeTheme.border = theme.border;
+        if (typeof theme.radius === 'string' && theme.radius) badgeTheme.radius = theme.radius;
+    }
 
     function syncTargets(force = false) {
         const url = location.href, entry = currentNavKey();
@@ -195,10 +205,19 @@
             const rect = (entry && entry.node.getBoundingClientRect()) ||
                 { left: point[0] * innerWidth, top: point[1] * innerHeight };
             const badge = document.createElement('span');
-            badge.style.cssText = 'position:absolute;color:white;background:#172538;border:1px solid white;border-radius:5px;padding:2px 4px;font:700 11px sans-serif;';
+            badge.style.position = 'absolute';
             badge.style.left = `${Math.max(0, rect.left)}px`;
             badge.style.top = `${Math.max(0, rect.top)}px`;
-            if (item.id === selected) badge.style.background = '#005a55';
+            badge.style.color = badgeTheme.fg;
+            badge.style.backgroundColor = item.id === selected ? badgeTheme.selectedBg : badgeTheme.bg;
+            badge.style.borderWidth = '1px';
+            badge.style.borderStyle = 'solid';
+            badge.style.borderColor = badgeTheme.border;
+            badge.style.borderRadius = badgeTheme.radius;
+            badge.style.padding = '2px 4px';
+            badge.style.fontWeight = '700';
+            badge.style.fontSize = '11px';
+            badge.style.fontFamily = 'sans-serif';
             badge.textContent = item.id;
             fragment.append(badge);
         }
@@ -597,9 +616,13 @@
             dirty = true;
             publish(true);
         } else if (command.op === 'display' && command.documentId === documentId) {
+            applyBadgeTheme(command.theme);
             showNumbers = command.numbers;
             manual = !!command.manual;
             display(command.picking, command.id);
+        } else if (command.op === 'theme') {
+            applyBadgeTheme(command.theme);
+            schedule();
         }
     };
 

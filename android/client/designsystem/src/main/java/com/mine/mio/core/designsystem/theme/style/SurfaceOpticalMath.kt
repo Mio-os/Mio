@@ -17,8 +17,6 @@ import kotlin.math.min
 // - mixSrgb / clampPerceptualLuma：sRGB 空间线性混色与感知亮度钳位；
 // - ContinuousRoundedCornerShape：G2 连续曲率超椭圆圆角（Squircle）。
 
-private val DownwardClampAnchor = Color(0xFF181A1F)
-private val UpwardClampAnchor = Color(0xFFF2F4F7)
 private const val SquircleReachFactor = 1.15f
 private const val SquircleHandleFactor = 0.34f
 
@@ -37,17 +35,48 @@ fun mixSrgb(a: Color, b: Color, ratio: Float): Color {
     )
 }
 
-fun clampPerceptualLuma(color: Color, minLuma: Float, maxLuma: Float): Color {
+/**
+ * 感知亮度钳位：
+ * - 若调用方（如 L2B 风格包）显式传入 [downwardAnchor]/[upwardAnchor]，则沿该风格锚点线性混色；
+ * - 否则在 L2A 纯数学域按中性无色偏 sRGB 亮度比例缩放（零硬编码着色字面量）。
+ */
+fun clampPerceptualLuma(
+    color: Color,
+    minLuma: Float,
+    maxLuma: Float,
+    downwardAnchor: Color? = null,
+    upwardAnchor: Color? = null,
+): Color {
     val cur = perceptualLuma(color)
     if (cur in minLuma..maxLuma) return color
     return if (cur > maxLuma) {
-        val anchorLuma = perceptualLuma(DownwardClampAnchor)
-        val t = ((cur - maxLuma) / (cur - anchorLuma).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
-        mixSrgb(color, DownwardClampAnchor, t)
+        if (downwardAnchor != null) {
+            val anchorLuma = perceptualLuma(downwardAnchor)
+            val t = ((cur - maxLuma) / (cur - anchorLuma).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+            mixSrgb(color, downwardAnchor, t)
+        } else {
+            val scale = (maxLuma / cur.coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+            Color(
+                red = (color.red * scale).coerceIn(0f, 1f),
+                green = (color.green * scale).coerceIn(0f, 1f),
+                blue = (color.blue * scale).coerceIn(0f, 1f),
+                alpha = color.alpha,
+            )
+        }
     } else {
-        val anchorLuma = perceptualLuma(UpwardClampAnchor)
-        val t = ((minLuma - cur) / (anchorLuma - cur).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
-        mixSrgb(color, UpwardClampAnchor, t)
+        if (upwardAnchor != null) {
+            val anchorLuma = perceptualLuma(upwardAnchor)
+            val t = ((minLuma - cur) / (anchorLuma - cur).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+            mixSrgb(color, upwardAnchor, t)
+        } else {
+            val t = ((minLuma - cur) / (1f - cur).coerceAtLeast(0.001f)).coerceIn(0f, 1f)
+            Color(
+                red = (color.red + (1f - color.red) * t).coerceIn(0f, 1f),
+                green = (color.green + (1f - color.green) * t).coerceIn(0f, 1f),
+                blue = (color.blue + (1f - color.blue) * t).coerceIn(0f, 1f),
+                alpha = color.alpha,
+            )
+        }
     }
 }
 

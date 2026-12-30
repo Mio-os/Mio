@@ -37,7 +37,7 @@ sealed interface SurfaceFill {
         val angleDeg: Float = 0f,
     ) : SurfaceFill
 
-    // 图片贴图：Coil 异步 painter + 就绪态；未就绪绘制保守 scrim（黑 0.5），就绪后按 fit 铺图 + 可读性遮罩
+    // 图片贴图：Coil 异步 painter + 就绪态；未就绪绘制主题 scrim 占位（alpha 0.5），就绪后按 fit 铺图 + 可读性遮罩
     @Immutable
     data class Image(
         val painter: Painter,
@@ -45,6 +45,7 @@ sealed interface SurfaceFill {
         val overlayColor: Color,
         val overlayAlpha: Float,
         val ready: Boolean,
+        val placeholderScrimColor: Color = overlayColor,
     ) : SurfaceFill
 
     // 毛玻璃：tint + tintAlpha + 模糊半径 + 组合期解析好的 HazeBlurStyle（静态预模糊与实时模糊统一消费配方不透明度）

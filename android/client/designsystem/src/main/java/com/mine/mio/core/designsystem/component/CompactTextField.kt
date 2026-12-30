@@ -21,11 +21,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -34,9 +36,10 @@ import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.style.withFocusedStroke
 import com.mine.mio.core.designsystem.theme.styleColors
 import kotlinx.coroutines.launch
 
@@ -105,6 +108,21 @@ fun CompactTextField(
     )
 }
 
+internal fun resolveCompactFieldSurfaceStyle(
+    baseStyle: SurfaceStyle,
+    focused: Boolean,
+    hairline: Dp,
+    focusColor: Color,
+): SurfaceStyle = if (!focused) {
+    baseStyle
+} else {
+    baseStyle.withFocusedStroke(
+        strokeColor = focusColor,
+        minWidth = CompactFieldFocusBorderWidth,
+        fallbackHairline = hairline,
+    )
+}
+
 // 装饰盒：小圆角底盒 + 持焦描边 + 空值灰色斜体占位 + 原生输入槽
 @Composable
 private fun CompactFieldDecoration(
@@ -114,17 +132,16 @@ private fun CompactFieldDecoration(
     textStyle: TextStyle,
     innerTextField: @Composable () -> Unit,
 ) {
-    val fieldShape = LocalMioStyleKit.current.shapes.shapeFor(Dimens.compactFieldCorner)
+    val kit = LocalMioStyleKit.current
+    val fieldShape = kit.shapes.shapeFor(Dimens.compactFieldCorner)
     val engine = LocalSurfaceEngine.current
     val baseStyle = engine.surface(SurfaceSlot.ControlInset, null)
-    val effectiveStyle = if (focused) {
-        baseStyle.copy(
-            stroke = SurfaceStroke(CompactFieldFocusBorderWidth, MaterialTheme.styleColors.colorScheme.primary),
-            rimStroke = null,
-        )
-    } else {
-        baseStyle
-    }
+    val effectiveStyle = resolveCompactFieldSurfaceStyle(
+        baseStyle = baseStyle,
+        focused = focused,
+        hairline = kit.borders.hairline,
+        focusColor = MaterialTheme.styleColors.colorScheme.primary,
+    )
     // 底盒填充归 CPU 插槽 SurfaceSlot.ControlInset 收口（纯新拟态呈内凹槽）；持焦描边走交互态边框
     Box(
         modifier = Modifier

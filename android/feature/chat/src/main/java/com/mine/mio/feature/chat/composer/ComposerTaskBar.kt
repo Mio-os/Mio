@@ -54,11 +54,11 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.SurfaceStroke
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.tweenSpec
+import com.mine.mio.core.designsystem.theme.style.withFocusedStroke
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.session.AgentPresentation
 import com.mine.mio.core.domain.tool.SessionTodoSource
@@ -335,13 +335,18 @@ private fun TaskChip(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun TaskSurface(modifier: Modifier, borderColor: Color? = null, content: @Composable () -> Unit) {
     val glass = LocalComposerGlass.current
+    val kit = LocalMioStyleKit.current
     val baseStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, glass.hazeState)
     val style = if (borderColor != null) {
-        baseStyle.copy(stroke = SurfaceStroke(chipSelectedBorderWidth, borderColor), rimStroke = null)
+        baseStyle.withFocusedStroke(
+            strokeColor = borderColor,
+            minWidth = chipSelectedBorderWidth,
+            fallbackHairline = kit.borders.hairline,
+        )
     } else {
         baseStyle
     }
-    val shape = LocalMioStyleKit.current.shapes.shapeFor(ComposerDimens.cardCorner)
+    val shape = kit.shapes.shapeFor(ComposerDimens.cardCorner)
     Box(modifier = modifier.surface(style, shape, glass.hazeState).clip(shape)) {
         content()
     }

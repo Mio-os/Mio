@@ -100,7 +100,7 @@ internal fun Modifier.rotatingAvatarOutline(): Modifier {
             val maskCanvas = Canvas(maskBitmap)
             val maskPaint = Paint().apply {
                 isAntiAlias = true
-                color = Color.White
+                color = Color.White // optical-color: offscreen BlendMode.DstIn alpha mask (RGB channel unused)
             }
             maskCanvas.save()
             maskCanvas.translate(padX.toFloat(), padY.toFloat())

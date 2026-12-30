@@ -8,11 +8,13 @@ import com.mine.mio.core.model.log.ProbeGate
 import com.mine.mio.core.websandbox.REPAIR_VH_JS
 import com.mine.mio.core.websandbox.SandboxBridgeDispatcher
 import com.mine.mio.core.websandbox.SandboxBridgeMount
+import com.mine.mio.core.websandbox.SandboxThemeCss
 import com.mine.mio.core.websandbox.VIEWPORT_CHANNEL_BATTERY_JS
 import com.mine.mio.core.websandbox.assertNotWrapContentHeight
 import com.mine.mio.core.websandbox.calibrateVhChannel
 import com.mine.mio.core.websandbox.ensureViewportMeta
 import com.mine.mio.core.websandbox.evalWebViewJs
+import com.mine.mio.core.websandbox.injectIntoHead
 import com.mine.mio.core.websandbox.pinBodyHeightAtSource
 import com.mine.mio.core.websandbox.releaseSandboxWebView
 import kotlinx.coroutines.CancellationException
@@ -36,6 +38,9 @@ internal class RichContentHost(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val wiring = RichContentWebViewWiring(appContext)
     private var themeColors: Pair<String, Map<String, String>> = "default" to emptyMap()
+    private var themeSharpGeometry: Boolean = false
+    private var themeBorderWidthDp: Float? = null
+    private var htmlThemeStyleTag: String = ""
     private var webView: WebView? = null
     private var repairJob: Job? = null
 
@@ -72,8 +77,29 @@ internal class RichContentHost(
         MineLog.w(TAG, "内存压力释放空闲 WebView（level=$level）")
     }
 
-    fun updateTheme(dark: Boolean, colorScheme: ColorScheme) {
-        themeColors = MermaidThemeVariables.themeName(dark) to MermaidThemeVariables.from(colorScheme, dark)
+    fun updateTheme(
+        dark: Boolean,
+        colorScheme: ColorScheme,
+        sharpGeometry: Boolean = false,
+        fontFamilyCss: String? = null,
+        codeFontFamilyCss: String? = null,
+        borderWidthDp: Float? = null,
+    ) {
+        themeSharpGeometry = sharpGeometry
+        themeBorderWidthDp = borderWidthDp
+        themeColors = MermaidThemeVariables.themeName(dark) to MermaidThemeVariables.from(
+            colorScheme = colorScheme,
+            dark = dark,
+            fontFamily = fontFamilyCss,
+        )
+        htmlThemeStyleTag = SandboxThemeCss.styleTag(
+            scheme = colorScheme,
+            dark = dark,
+            sharpGeometry = sharpGeometry,
+            fontFamilyCss = fontFamilyCss,
+            codeFontFamilyCss = codeFontFamilyCss,
+            borderWidthDp = borderWidthDp,
+        )
     }
 
     // Mermaid 源码与 HTML 全屏激活唯一入口。
@@ -130,6 +156,9 @@ internal class RichContentHost(
             // vh 通道坏（布局级问题）时兜底钉 body 高；判据 = 直探 vh 通道（见 RichViewportContract）。
             val broken = vhBroken ?: calibrateVhChannel(view).also { vhBroken = it }
             var source = ensureViewportMeta(activation.html)
+            if (htmlThemeStyleTag.isNotEmpty()) {
+                source = injectIntoHead(source, htmlThemeStyleTag)
+            }
             if (broken) {
                 MineLog.w(TAG, "vh 通道实测为坏（pinBodyHeightAtSource 兜底生效）：请查该路径的 WebView LayoutParams")
                 val density = view.resources.displayMetrics.density.coerceAtLeast(1f)
@@ -142,7 +171,13 @@ internal class RichContentHost(
             view.loadUrl(CARD_PANEL_URL)
         } else if (activation.mermaidSource != null) {
             val (themeName, themeVariables) = themeColors
-            val doc = wrapMermaidDocument(activation.mermaidSource, themeName, themeVariables)
+            val doc = wrapMermaidDocument(
+                source = activation.mermaidSource,
+                themeName = themeName,
+                themeVariables = themeVariables,
+                sharpGeometry = themeSharpGeometry,
+                borderWidthDp = themeBorderWidthDp,
+            )
             view.loadDataWithBaseURL(SHELL_ORIGIN, doc, "text/html", "utf-8", null)
         }
         activationSession.markLoadStarted(activation.gen) // 装载已发：此后本次代次 pageFinished 才配 arm 就绪链

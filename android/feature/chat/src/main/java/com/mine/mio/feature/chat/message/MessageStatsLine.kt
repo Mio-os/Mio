@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -39,8 +40,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import com.mine.mio.core.designsystem.component.AppPopover
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
@@ -273,23 +273,32 @@ private fun StatsBlock(
             )
         }
         if (peek) {
-            StatsPeekPopup(edgeAligned = edgeAligned, blockHeightPx = blockHeightPx[0]) { detail() }
+            StatsPeekPopup(
+                edgeAligned = edgeAligned,
+                blockHeightPx = blockHeightPx[0],
+                onDismiss = { peek = false },
+            ) { detail() }
         }
     }
 }
 
-// 浮窗本体：抬到块顶之上（块高 + PeekGap 上移），Popup 独立窗层不被列表裁剪，松手即隐
+// 浮窗本体：抬到块顶之上（块高 + PeekGap 上移），收口至 AppPopover（无焦点 + 前台守卫 + 返回键关闭），松手即隐
 @Composable
-private fun StatsPeekPopup(edgeAligned: Boolean, blockHeightPx: Int, content: @Composable () -> Unit) {
-    if (!com.mine.mio.core.designsystem.component.LocalNavForeground.current) return
+private fun BoxScope.StatsPeekPopup(
+    edgeAligned: Boolean,
+    blockHeightPx: Int,
+    onDismiss: () -> Unit,
+    content: @Composable () -> Unit,
+) {
     val gapPx = with(LocalDensity.current) { PeekGap.roundToPx() }
-    Popup(
+    AppPopover(
+        expanded = true,
+        onDismiss = onDismiss,
         alignment = if (edgeAligned) Alignment.BottomEnd else Alignment.BottomStart,
         offset = IntOffset(0, -(blockHeightPx + gapPx)),
-        properties = PopupProperties(focusable = false),
-        onDismissRequest = {},
+        interceptOutsideTouch = false,
     ) {
-        // 填充归 surface 收口（surfaceContainerHigh 纯色槽）
+        // 填充归 surface 收口（DialogSurface 槽位）
         val popupShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner)
         Box(
             modifier = Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.DialogSurface, null), popupShape),

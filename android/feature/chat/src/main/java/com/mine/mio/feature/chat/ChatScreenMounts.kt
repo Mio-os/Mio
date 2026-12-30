@@ -54,7 +54,21 @@ internal fun ChatScreenMounts(
     }
     val richColorScheme = MaterialTheme.styleColors.colorScheme
     val richDark = LocalDarkMode.current
-    LaunchedEffect(richColorScheme, richDark) { richHost.updateTheme(richDark, richColorScheme) }
+    val styleKit = LocalMioStyleKit.current
+    val richSharp = styleKit.shapes.isSharpGeometry
+    val richFontCss = styleKit.tokens.typography.cssFontFamily()
+    val richCodeFontCss = styleKit.tokens.typography.cssCodeFontFamily()
+    val richBorderWidthDp = styleKit.borders.hairline.value
+    LaunchedEffect(richColorScheme, richDark, richSharp, richFontCss, richCodeFontCss, richBorderWidthDp) {
+        richHost.updateTheme(
+            dark = richDark,
+            colorScheme = richColorScheme,
+            sharpGeometry = richSharp,
+            fontFamilyCss = richFontCss,
+            codeFontFamilyCss = richCodeFontCss,
+            borderWidthDp = richBorderWidthDp,
+        )
+    }
     // 消息朗读错误 → 全局提示条（一次性，消费后清空）——与语音输入同一通道
     val ttsState by viewModel.ttsPlayback.state.collectAsStateWithLifecycle()
     LaunchedEffect(ttsState.error) {

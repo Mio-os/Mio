@@ -19,6 +19,15 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 
+/** 宿主注入的网页标注徽章主题参数（纯字符串/数值，保持 `:platform:browser` 零 `:client:*` 依赖）。 */
+data class BrowserOverlayTheme(
+    val bgCss: String,
+    val selectedBgCss: String,
+    val fgCss: String,
+    val borderCss: String,
+    val radiusCss: String,
+)
+
 internal class BrowserBridge(
     private val onSnapshot: (BrowserSnapshot) -> Unit,
     private val onPicked: (String, Int) -> Unit,
@@ -210,7 +219,7 @@ internal class BrowserBridge(
         }
     }
 
-    fun display(state: BrowserPanelState, id: Int? = null) {
+    fun display(state: BrowserPanelState, id: Int? = null, overlayTheme: BrowserOverlayTheme? = null) {
         val current = channel ?: return
         val documentId = state.snapshot?.documentId ?: return
         sendVia(
@@ -222,6 +231,38 @@ internal class BrowserBridge(
                 put("numbers", state.numbers && !state.manual)
                 put("documentId", documentId)
                 id?.let { put("id", it) }
+                overlayTheme?.let { t ->
+                    put(
+                        "theme",
+                        buildJsonObject {
+                            put("bg", t.bgCss)
+                            put("selectedBg", t.selectedBgCss)
+                            put("fg", t.fgCss)
+                            put("border", t.borderCss)
+                            put("radius", t.radiusCss)
+                        },
+                    )
+                }
+            }.toString(),
+        )
+    }
+
+    fun updateOverlayTheme(overlayTheme: BrowserOverlayTheme) {
+        val current = channel ?: return
+        sendVia(
+            current.sender,
+            buildJsonObject {
+                put("op", "theme")
+                put(
+                    "theme",
+                    buildJsonObject {
+                        put("bg", overlayTheme.bgCss)
+                        put("selectedBg", overlayTheme.selectedBgCss)
+                        put("fg", overlayTheme.fgCss)
+                        put("border", overlayTheme.borderCss)
+                        put("radius", overlayTheme.radiusCss)
+                    },
+                )
             }.toString(),
         )
     }

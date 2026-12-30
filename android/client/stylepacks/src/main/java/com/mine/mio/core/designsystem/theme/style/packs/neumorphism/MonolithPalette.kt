@@ -36,6 +36,8 @@ private const val DarkLumaMax = 0.218f
 
 private val MonolithDarkTintAnchor = Color(0xFF181A20)
 private val MonolithRimDarkAnchor = Color(0xFF14161C)
+private val MonolithDownwardClampAnchor = Color(0xFF181A1F)
+private val MonolithUpwardClampAnchor = Color(0xFFF2F4F7)
 
 internal object MonolithColorKeys {
     const val BASE = "neu.base"
@@ -68,11 +70,7 @@ fun deriveMonolithColors(
     isDark: Boolean,
 ): MonolithColors {
     val rawBase = if (isDark) surfaceHigh else mixSrgb(surfaceHigh, surfaceContainer, 0.35f)
-    val base = if (isDark) {
-        clampPerceptualLuma(rawBase, DarkLumaMin, DarkLumaMax)
-    } else {
-        clampPerceptualLuma(rawBase, LightLumaMin, LightLumaMax)
-    }
+    val base = clampMonolithSlot(rawBase, isDark)
     val luma = perceptualLuma(base)
     if (isDark) {
         val lightTint = mixSrgb(base, Color.White, 0.24f)
@@ -120,9 +118,21 @@ val NeumorphismTuningSchema: StyleTuningSchema = StyleTuningSchema(
 
 private fun clampMonolithSlot(color: Color, isDark: Boolean): Color =
     if (isDark) {
-        clampPerceptualLuma(color, DarkLumaMin, DarkLumaMax)
+        clampPerceptualLuma(
+            color = color,
+            minLuma = DarkLumaMin,
+            maxLuma = DarkLumaMax,
+            downwardAnchor = MonolithDownwardClampAnchor,
+            upwardAnchor = MonolithUpwardClampAnchor,
+        )
     } else {
-        clampPerceptualLuma(color, LightLumaMin, LightLumaMax)
+        clampPerceptualLuma(
+            color = color,
+            minLuma = LightLumaMin,
+            maxLuma = LightLumaMax,
+            downwardAnchor = MonolithDownwardClampAnchor,
+            upwardAnchor = MonolithUpwardClampAnchor,
+        )
     }
 
 internal fun transformMonolithPalette(

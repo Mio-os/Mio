@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.attachments
 
-import android.widget.Toast
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,7 +13,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.editor.doc.EditorDocument
@@ -35,6 +36,7 @@ fun ChatFileViewerScreen(
     viewModel: ChatFileViewerViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
+    val snackbar = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
     val readFailedText = stringResource(R.string.chat_file_read_failed)
     val truncatedHint = stringResource(R.string.chat_file_truncated_hint)
@@ -61,9 +63,9 @@ fun ChatFileViewerScreen(
                         .onFailure { MineLog.w("ChatFileViewer", "下载外部打开副本失败：$path", it) }
                         .getOrNull()
                     if (file == null) {
-                        Toast.makeText(context, openFailedText, Toast.LENGTH_SHORT).show()
+                        snackbar.show(openFailedText, AppSnackbarType.Error)
                     } else if (!launchExternalFileViewer(context, file)) {
-                        Toast.makeText(context, noAppText, Toast.LENGTH_SHORT).show()
+                        snackbar.show(noAppText, AppSnackbarType.Error)
                     }
                 } finally {
                     openingExternal = false

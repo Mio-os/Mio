@@ -36,9 +36,9 @@ internal fun themeSwatchDecoration(
 }
 
 private fun contrastingMonochrome(backgrounds: List<Color>): Color {
-    val blackContrast = backgrounds.minOf { contrastRatio(Color.Black, it) }
-    val whiteContrast = backgrounds.minOf { contrastRatio(Color.White, it) }
-    return if (blackContrast >= whiteContrast) Color.Black else Color.White
+    val blackContrast = backgrounds.minOf { contrastRatio(Color.Black, it) } // optical-color: WCAG monochrome contrast anchor (black)
+    val whiteContrast = backgrounds.minOf { contrastRatio(Color.White, it) } // optical-color: WCAG monochrome contrast anchor (white)
+    return if (blackContrast >= whiteContrast) Color.Black else Color.White // optical-color: WCAG maximum-contrast monochrome selection
 }
 
 private fun contrastRatio(first: Color, second: Color): Float {

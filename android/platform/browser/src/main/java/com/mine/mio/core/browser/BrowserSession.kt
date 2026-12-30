@@ -70,11 +70,17 @@ class BrowserSession {
         }
     }
 
+    fun setOverlayTheme(theme: BrowserOverlayTheme) {
+        if (core.overlayTheme == theme) return
+        core.overlayTheme = theme
+        core.activeTab()?.bridge?.updateOverlayTheme(theme)
+    }
+
     fun select(id: Int) {
         val tab = core.activeTab() ?: return
         val snapshot = tab.snapshot ?: return
         core.pick(tab, snapshot.documentId, id)
-        mutableState.value?.let { tab.bridge?.display(it, id) }
+        mutableState.value?.let { tab.bridge?.display(it, id, core.overlayTheme) }
     }
 
     // ---- 全局共享真浏览器用户操作面（从右上角后台中心或浏览器壳直达） ----

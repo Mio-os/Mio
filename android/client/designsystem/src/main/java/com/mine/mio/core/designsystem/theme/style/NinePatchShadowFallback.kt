@@ -73,7 +73,7 @@ internal class NinePatchShadowFallback {
     }
     private val holePaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
         style = AndroidPaint.Style.FILL
-        color = AndroidColor.WHITE
+        color = AndroidColor.WHITE // optical-color: alpha-only DST_OUT cutout mask
         xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_OUT)
     }
     private val bitmapPaint = AndroidPaint(

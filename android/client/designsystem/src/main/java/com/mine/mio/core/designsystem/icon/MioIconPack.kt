@@ -265,4 +265,6 @@ object DefaultMioIconPack : MioIconPack {
     }
 }
 
-val LocalMioIconPack = staticCompositionLocalOf<MioIconPack> { DefaultMioIconPack }
+val LocalMioIconPack = staticCompositionLocalOf<MioIconPack> {
+    error("LocalMioIconPack not provided — wrap content in MioTheme / ProvideMioStyleHost")
+}

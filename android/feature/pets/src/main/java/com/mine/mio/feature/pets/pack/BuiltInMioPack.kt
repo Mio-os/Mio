@@ -104,27 +104,27 @@ internal object BuiltInMioPack {
         val cy = baseBottom - bodyH * 0.5f
 
         val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#3B3355")
+            color = Color.parseColor("#3B3355") // optical-color: built-in Mio pet sprite outline palette
             style = Paint.Style.STROKE
             strokeWidth = (s * 0.032f).coerceAtLeast(3f)
             strokeCap = Paint.Cap.ROUND
             strokeJoin = Paint.Join.ROUND
         }
         val bodyFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#FFFDF9")
+            color = Color.parseColor("#FFFDF9") // optical-color: built-in Mio pet sprite body fill
             style = Paint.Style.FILL
         }
         val shadeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#EFE9FF")
+            color = Color.parseColor("#EFE9FF") // optical-color: built-in Mio pet sprite shade fill
             style = Paint.Style.FILL
         }
         val earInner = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.parseColor("#FFB7C8")
+            color = Color.parseColor("#FFB7C8") // optical-color: built-in Mio pet sprite ear inner fill
             style = Paint.Style.FILL
         }
 
         if (clip != PetClipId.Drag && clip != PetClipId.Fall && clip != PetClipId.Climb && clip != PetClipId.Peek) {
-            val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(42, 59, 51, 85) }
+            val shadow = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(42, 59, 51, 85) } // optical-color: built-in Mio pet sprite ground shadow
             val sr = bodyW * (0.42f - bounce / s * 0.5f)
             canvas.drawOval(RectF(cx - sr, s * 0.85f, cx + sr, s * 0.93f), shadow)
         }
@@ -226,8 +226,8 @@ internal object BuiltInMioPack {
         frame: Int,
         wave: Float,
     ) {
-        val eyeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2B2540") }
-        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        val eyeFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2B2540") } // optical-color: built-in Mio pet sprite eye fill
+        val white = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE } // optical-color: built-in Mio pet sprite eye specular highlight
         val cheekPaint = Paint(blush).apply { alpha = 155 }
         val lookX = when (clip) {
             PetClipId.Walk, PetClipId.Working -> w * 0.06f
@@ -302,9 +302,9 @@ internal object BuiltInMioPack {
     }
 
     private fun drawProps(canvas: Canvas, s: Float, cx: Float, topY: Float, clip: PetClipId, frame: Int, wave: Float) {
-        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#7C6CF6") }
-        val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFB830") }
-        val coral = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F05D6C") }
+        val accent = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#7C6CF6") } // optical-color: built-in Mio pet sprite prop accent
+        val gold = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFB830") } // optical-color: built-in Mio pet sprite star/badge gold
+        val coral = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#F05D6C") } // optical-color: built-in Mio pet sprite error prop coral
         when (clip) {
             PetClipId.Thinking -> {
                 val activeDot = frame % 3
@@ -321,7 +321,7 @@ internal object BuiltInMioPack {
             PetClipId.Waiting -> {
                 val badgeY = topY - s * 0.07f + wave * s * 0.018f
                 canvas.drawCircle(cx + s * 0.22f, badgeY, s * 0.052f, gold)
-                val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+                val dot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE } // optical-color: built-in Mio pet sprite badge exclamation glyph
                 canvas.drawRect(cx + s * 0.208f, badgeY - s * 0.030f, cx + s * 0.232f, badgeY + s * 0.008f, dot)
                 canvas.drawCircle(cx + s * 0.22f, badgeY + s * 0.024f, s * 0.012f, dot)
             }

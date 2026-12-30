@@ -13,13 +13,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -31,7 +37,9 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.DefaultSansCssFontFamily
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -42,8 +50,11 @@ import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.WebCitation
 import com.mine.mio.core.model.log.MineLog
+import com.mine.mio.core.websandbox.SandboxThemeCss
+import kotlinx.coroutines.delay
 
 private val SuggestionsHeight = 72.dp
+private const val SuggestionsThemeDebounceMs = 80L
 
 @Composable
 internal fun NativeSearchSources(snapshot: NativeSearchReport) {
@@ -104,13 +115,109 @@ internal fun NativeSearchSources(snapshot: NativeSearchReport) {
     }
 }
 
+private data class SearchSuggestionsRenderKey(
+    val html: String,
+    val darkTheme: Boolean,
+    val backgroundArgb: Int,
+    val onBackgroundArgb: Int,
+    val surfaceArgb: Int,
+    val onSurfaceArgb: Int,
+    val primaryArgb: Int,
+    val sharpGeometry: Boolean,
+    val fontFamilyCss: String,
+    val borderWidthDp: Float,
+)
+
+internal fun buildSearchSuggestionsDocument(
+    html: String,
+    colorScheme: ColorScheme,
+    darkTheme: Boolean,
+    sharpGeometry: Boolean,
+    fontFamilyCss: String = DefaultSansCssFontFamily,
+    borderWidthDp: Float = 1f,
+): String {
+    val colorSchemeMeta = if (darkTheme) "dark" else "light"
+    val themeVarsStyle = SandboxThemeCss.styleTag(
+        scheme = colorScheme,
+        dark = darkTheme,
+        sharpGeometry = sharpGeometry,
+        fontFamilyCss = fontFamilyCss,
+        borderWidthDp = borderWidthDp,
+    )
+    val sharpRule = if (sharpGeometry) {
+        "*{border-radius:0px!important;box-shadow:none!important;}"
+    } else {
+        ""
+    }
+    return buildString {
+        append("<!doctype html><html><head>")
+        append("<meta charset=\"utf-8\">")
+        append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
+        append("<meta name=\"color-scheme\" content=\"").append(colorSchemeMeta).append("\">")
+        append("<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'; img-src data:\">")
+        append(themeVarsStyle)
+        append("<style>")
+        append("html,body{margin:0;padding:0;background:transparent!important;color:var(--color-text-primary);font-family:var(--font-sans);}")
+        append("a{color:var(--color-ring-primary);}")
+        append(sharpRule)
+        append("</style></head><body>")
+        append(html)
+        append("</body></html>")
+    }
+}
+
 @Composable
 private fun SearchSuggestions(html: String) {
     val uriHandler = LocalUriHandler.current
+    val colorScheme = MaterialTheme.styleColors.colorScheme
+    val darkTheme = LocalDarkMode.current
+    val kit = LocalMioStyleKit.current
+    val sharpGeometry = kit.tokens.shapes.isSharpGeometry
+    val fontFamilyCss = kit.tokens.typography.cssFontFamily()
+    val borderWidthDp = kit.borders.hairline.value
+    val renderKey = remember(
+        html,
+        darkTheme,
+        colorScheme.background,
+        colorScheme.onBackground,
+        colorScheme.surface,
+        colorScheme.onSurface,
+        colorScheme.primary,
+        sharpGeometry,
+        fontFamilyCss,
+        borderWidthDp,
+    ) {
+        SearchSuggestionsRenderKey(
+            html = html,
+            darkTheme = darkTheme,
+            backgroundArgb = colorScheme.background.toArgb(),
+            onBackgroundArgb = colorScheme.onBackground.toArgb(),
+            surfaceArgb = colorScheme.surface.toArgb(),
+            onSurfaceArgb = colorScheme.onSurface.toArgb(),
+            primaryArgb = colorScheme.primary.toArgb(),
+            sharpGeometry = sharpGeometry,
+            fontFamilyCss = fontFamilyCss,
+            borderWidthDp = borderWidthDp,
+        )
+    }
+    var settledKey by remember { mutableStateOf(renderKey) }
+    var settledScheme by remember { mutableStateOf(colorScheme) }
+    LaunchedEffect(renderKey) {
+        if (renderKey == settledKey) return@LaunchedEffect
+        if (renderKey.html != settledKey.html) {
+            settledKey = renderKey
+            settledScheme = colorScheme
+        } else {
+            delay(SuggestionsThemeDebounceMs)
+            settledKey = renderKey
+            settledScheme = colorScheme
+        }
+    }
     AndroidView(
         modifier = Modifier.fillMaxWidth().heightIn(min = SuggestionsHeight, max = SuggestionsHeight),
         factory = { context ->
             WebView(context).apply {
+                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                 settings.allowFileAccess = false
                 settings.allowContentAccess = false
                 settings.blockNetworkLoads = true
@@ -135,15 +242,18 @@ private fun SearchSuggestions(html: String) {
             }
         },
         update = { webView ->
-            if (webView.tag != html) {
-                webView.tag = html
+            if (webView.tag != settledKey) {
+                webView.tag = settledKey
                 webView.loadDataWithBaseURL(
                     "https://www.google.com",
-                    """
-                        <!doctype html><meta name="viewport" content="width=device-width, initial-scale=1">
-                        <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:">
-                        $html
-                    """.trimIndent(),
+                    buildSearchSuggestionsDocument(
+                        html = settledKey.html,
+                        colorScheme = settledScheme,
+                        darkTheme = settledKey.darkTheme,
+                        sharpGeometry = settledKey.sharpGeometry,
+                        fontFamilyCss = settledKey.fontFamilyCss,
+                        borderWidthDp = settledKey.borderWidthDp,
+                    ),
                     "text/html",
                     "UTF-8",
                     null,

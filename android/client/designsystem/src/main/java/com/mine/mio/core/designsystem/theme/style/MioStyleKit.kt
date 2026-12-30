@@ -23,8 +23,6 @@ enum class ChromeBlurTarget { None, BackgroundOnly, LiveContent }
 
 enum class MioMotionMode { Standard, Expressive }
 
-enum class SurfaceTranslucency { Full, Opaque }
-
 enum class SurfaceElevation(val dp: Float) {
     None(0f), Inset(0f), Card(0f), Pill(0f), Raised(3f), FloatingBar(6f),
 }

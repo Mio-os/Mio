@@ -23,12 +23,17 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.CheckboxColors
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.DatePickerColors
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RadioButtonColors
+import androidx.compose.material3.TimePickerColors
+import androidx.compose.material3.TimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -333,6 +338,20 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
                 .border(borderW, ink, RectangleShape),
         )
     }
+
+    @Composable
+    override fun LinearProgressIndicator(progress: (() -> Float)?, modifier: Modifier, color: Color, trackColor: Color) =
+        EinkLinearProgressImpl(progress, modifier, color, trackColor)
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun DatePicker(state: DatePickerState, modifier: Modifier, colors: DatePickerColors?) =
+        EinkDatePickerImpl(state, modifier, colors)
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun TimePicker(state: TimePickerState, modifier: Modifier, colors: TimePickerColors?) =
+        EinkTimePickerImpl(state, modifier, colors)
 
     @Composable
     override fun ListItem(

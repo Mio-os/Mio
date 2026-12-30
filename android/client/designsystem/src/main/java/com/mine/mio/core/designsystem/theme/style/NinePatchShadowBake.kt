@@ -270,7 +270,7 @@ internal fun bakeNinePatchShadow(
         )
     }
     val paint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE
+        color = AndroidColor.WHITE // optical-color: alpha-only nine-patch shadow mask (RGB unused)
         style = AndroidPaint.Style.FILL
         if (geom.scaledRadius > MinBlurRadiusPx) {
             maskFilter = BlurMaskFilter(geom.scaledRadius, BlurMaskFilter.Blur.NORMAL)
@@ -281,7 +281,7 @@ internal fun bakeNinePatchShadow(
         // 与 Compose InnerShadowRenderer 一致：Src(不透明白) XOR Dst(模糊白) = 1 - alpha，
         // 外部=1、内部中心=0、边缘平滑过渡。
         val xorPaint = AndroidPaint().apply {
-            color = AndroidColor.WHITE
+            color = AndroidColor.WHITE // optical-color: alpha-only PorterDuff.Mode.XOR inner shadow mask
             xfermode = PorterDuffXfermode(PorterDuff.Mode.XOR)
         }
         canvas.drawRect(0f, 0f, bmpW.toFloat(), bmpH.toFloat(), xorPaint)

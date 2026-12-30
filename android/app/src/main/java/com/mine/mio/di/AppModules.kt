@@ -166,9 +166,14 @@ val appModule = module {
         val api = get<MioApi>()
         val notifyScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
         var coordinatorRef: AgentLiveUpdateCoordinator? = null
+        val app = androidContext() as android.app.Application
+        val settingsRepository = get<com.mine.mio.core.domain.repository.SettingsRepository>()
         val renderer = AgentLiveUpdateRenderer(
-            app = androidContext() as android.app.Application,
+            app = app,
             scope = notifyScope,
+            resolveAccentColors = {
+                com.mine.mio.MioApp.resolveCurrentNotificationAccentColors(app, settingsRepository)
+            },
             onAvatarLoaded = { coordinatorRef?.onAvatarLoaded() },
         )
         get<com.mine.mio.core.domain.remote.NodeCacheRegistry>().registerOnSwitch { _, _ ->

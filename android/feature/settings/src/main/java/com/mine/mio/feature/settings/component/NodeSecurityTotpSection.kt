@@ -49,7 +49,7 @@ private fun OfflineQrCanvas(
             .size(TotpQrCodeSize)
             .clip(MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.mediumCorner)),
     ) {
-        drawRect(color = Color.White)
+        drawRect(color = Color.White) // optical-color: ISO/IEC 18004 QR quiet-zone white optical background
         if (size !in 1..177 || modules.size < size * size) return@Canvas
         val total = size + quiet * 2
         val cell = this.size.minDimension / total.toFloat()
@@ -63,7 +63,7 @@ private fun OfflineQrCanvas(
                     val right = floor((c + quiet + 1) * cell)
                     val width = (right - left).coerceAtLeast(1f)
                     drawRect(
-                        color = Color.Black,
+                        color = Color.Black, // optical-color: ISO/IEC 18004 QR module black optical foreground
                         topLeft = Offset(left, top),
                         size = Size(width, height),
                     )

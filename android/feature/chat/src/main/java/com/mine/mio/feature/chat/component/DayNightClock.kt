@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.BlurredEdgeTreatment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
@@ -38,10 +37,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.style.styleBlur
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DaylightSchedule
@@ -197,7 +198,8 @@ private fun LabelText(text: String) {
 @Composable
 private fun GlowTime(text: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.styleColors.colorScheme
-    val allowGlow = !LocalReducedMotion.current &&
+    val allowGlow = LocalSurfaceEngine.current.allowsBlur &&
+        !LocalReducedMotion.current &&
         MaterialTheme.mioMotion.paradigm != MotionParadigm.Instant &&
         !MaterialTheme.mioShapes.isSharpGeometry
     Box(modifier) {
@@ -206,7 +208,7 @@ private fun GlowTime(text: String, modifier: Modifier = Modifier) {
                 text = text,
                 style = TimeTextStyle,
                 color = scheme.primary.copy(alpha = GlowAlpha),
-                modifier = Modifier.blur(GlowBlurRadius, BlurredEdgeTreatment.Unbounded),
+                modifier = Modifier.styleBlur(GlowBlurRadius, BlurredEdgeTreatment.Unbounded),
             )
         }
         Text(text = text, style = TimeTextStyle, color = MaterialTheme.textColors.primary)

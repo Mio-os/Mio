@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,8 +15,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.component.AppSnackbarState
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.MIO_CHANGELOG_URL
 import com.mine.mio.feature.settings.MIO_GUIDE_URL
@@ -35,28 +37,39 @@ private fun readInstalledVersionName(context: Context): String = try {
     "0.0.1-beta.1"
 }
 
-private fun openExternalBrowser(context: Context, url: String, fallbackError: String) {
+private fun openExternalBrowser(
+    context: Context,
+    url: String,
+    fallbackError: String,
+    snackbar: AppSnackbarState,
+) {
     try {
         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
         context.startActivity(intent)
     } catch (_: Exception) {
-        Toast.makeText(context, fallbackError, Toast.LENGTH_SHORT).show()
+        snackbar.show(fallbackError, AppSnackbarType.Error)
     }
 }
 
-private fun copyShaToClipboard(context: Context, sha256: String, copiedMessage: String) {
+private fun copyShaToClipboard(
+    context: Context,
+    sha256: String,
+    copiedMessage: String,
+    snackbar: AppSnackbarState,
+) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
     if (clipboard != null) {
         clipboard.setPrimaryClip(ClipData.newPlainText("Mio SHA-256", sha256))
-        Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+        snackbar.show(copiedMessage, AppSnackbarType.Success)
     }
 }
 
 @Composable
 internal fun AppUpdateCard() {
     val context = LocalContext.current
+    val snackbar = rememberAppSnackbarState()
     val scope = rememberCoroutineScope()
     val currentVersion = remember(context) { readInstalledVersionName(context) }
 
@@ -133,7 +146,7 @@ internal fun AppUpdateCard() {
                 info.sha256.ifBlank { "暂无" }
             }
             item(
-                onClick = { openExternalBrowser(context, info.downloadUrl, noBrowserText) },
+                onClick = { openExternalBrowser(context, info.downloadUrl, noBrowserText, snackbar) },
                 headlineContent = {
                     Text(
                         stringResource(
@@ -159,7 +172,7 @@ internal fun AppUpdateCard() {
             )
             if (info.sha256.isNotBlank()) {
                 item(
-                    onClick = { copyShaToClipboard(context, info.sha256, copiedText) },
+                    onClick = { copyShaToClipboard(context, info.sha256, copiedText, snackbar) },
                     headlineContent = { Text(stringResource(R.string.settings_update_sha_title)) },
                     supportingContent = { Text("SHA-256 · $shortSha") },
                 )
@@ -167,12 +180,12 @@ internal fun AppUpdateCard() {
         }
 
         item(
-            onClick = { openExternalBrowser(context, MIO_CHANGELOG_URL, noBrowserText) },
+            onClick = { openExternalBrowser(context, MIO_CHANGELOG_URL, noBrowserText, snackbar) },
             headlineContent = { Text(stringResource(R.string.settings_update_changelog)) },
             supportingContent = { Text(stringResource(R.string.settings_update_changelog_desc)) },
         )
         item(
-            onClick = { openExternalBrowser(context, MIO_GUIDE_URL, noBrowserText) },
+            onClick = { openExternalBrowser(context, MIO_GUIDE_URL, noBrowserText, snackbar) },
             headlineContent = { Text(stringResource(R.string.settings_update_guide)) },
             supportingContent = { Text(stringResource(R.string.settings_update_guide_desc)) },
         )

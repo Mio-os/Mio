@@ -66,7 +66,7 @@ internal fun DrawScope.drawDecorPillHole(
     sharpGeometry: Boolean = false,
 ) {
     drawRoundRect(
-        color = Color.Black, // Clear 只认区域，颜色值无意义
+        color = Color.Black, // optical-color: offscreen BlendMode.Clear alpha punch-out mask (RGB channel unused)
         topLeft = Offset(ring.left, ring.top),
         size = Size(ring.width, ring.height),
         cornerRadius = if (sharpGeometry) CornerRadius.Zero else CornerRadius(ring.height / 2f, ring.height / 2f),

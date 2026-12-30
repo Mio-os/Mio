@@ -15,13 +15,42 @@ import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
 import android.text.style.TypefaceSpan
+import androidx.compose.ui.graphics.toArgb
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.mine.mio.R
+import com.mine.mio.core.designsystem.theme.BaseColorInput
+import com.mine.mio.core.designsystem.theme.style.StylePack
+import com.mine.mio.core.designsystem.theme.style.StyleResolver
 import com.mine.mio.core.domain.tool.ToolApprovalRequest
+import com.mine.mio.core.model.StyleTuningValue
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.chat.ChatSessionNavigator
 import kotlinx.coroutines.CoroutineScope
+
+internal data class NotificationAccentColors(
+    val brandArgb: Int,
+    val dangerArgb: Int,
+)
+
+/** 通知栏前景强调色唯一解析咽喉：严格经激活 [StylePack] + [StyleResolver.resolve] 派生 `primary`/`error`。 */
+internal fun resolveNotificationAccentColors(
+    pack: StylePack,
+    baseInput: BaseColorInput,
+    rawTuning: Map<String, StyleTuningValue> = emptyMap(),
+): NotificationAccentColors {
+    val resolved = StyleResolver.resolve(
+        pack = pack,
+        rawTuning = rawTuning,
+        baseInput = baseInput,
+        allowGlass = false,
+    )
+    val scheme = resolved.colors.colorScheme
+    return NotificationAccentColors(
+        brandArgb = scheme.primary.toArgb(),
+        dangerArgb = scheme.error.toArgb(),
+    )
+}
 
 interface AgentLiveUpdateSink {
     fun canNotify(): Boolean
@@ -35,6 +64,7 @@ interface AgentLiveUpdateSink {
 internal class AgentLiveUpdateRenderer(
     private val app: Application,
     private val scope: CoroutineScope,
+    private val resolveAccentColors: () -> NotificationAccentColors,
     private val onAvatarLoaded: () -> Unit = {},
 ) : AgentLiveUpdateSink {
 
@@ -63,6 +93,7 @@ internal class AgentLiveUpdateRenderer(
         if (!canNotify()) return
         val assistant = meta.assistantName.ifBlank { "Mio" }
         val avatar = avatars.resolve(meta.avatarPath)
+        val colors = resolveAccentColors()
         val builder = NotificationCompat.Builder(app, CHANNEL_DONE)
             .setSmallIcon(R.drawable.ic_live_update_small)
             .setContentTitle("$assistant · 回复已完成")
@@ -72,7 +103,7 @@ internal class AgentLiveUpdateRenderer(
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
-            .setColor(COLOR_BRAND)
+            .setColor(colors.brandArgb)
         if (avatar != null) builder.setLargeIcon(avatar)
         runCatching { manager.notify(doneId(sessionId), builder.build()) }
             .onFailure { MineLog.w(TAG, "完成通知投递失败", it) }
@@ -91,6 +122,7 @@ internal class AgentLiveUpdateRenderer(
         shouldAlert: Boolean,
         avatar: Bitmap?,
     ): Notification {
+        val colors = resolveAccentColors()
         val isAttentionStage = model.stage == LiveStage.AWAITING_APPROVAL || model.stage == LiveStage.AWAITING_QUESTION
         val channelId = if (isAttentionStage) CHANNEL_APPROVAL_ALERT else CHANNEL_LIVE_UPDATE
         val builder = NotificationCompat.Builder(app, channelId)
@@ -102,7 +134,7 @@ internal class AgentLiveUpdateRenderer(
             .setOngoing(true)
             .setOnlyAlertOnce(!shouldAlert)
             .setShowWhen(false)
-            .setColor(accentColorFor(model.stage))
+            .setColor(accentColorFor(model.stage, colors))
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
             .setCategory(if (isAttentionStage) NotificationCompat.CATEGORY_STATUS else NotificationCompat.CATEGORY_PROGRESS)
             .setPriority(if (isAttentionStage) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_DEFAULT)
@@ -118,7 +150,7 @@ internal class AgentLiveUpdateRenderer(
             LiveStage.AWAITING_APPROVAL -> {
                 val approval = model.approval
                 if (approval != null) {
-                    builder.setStyle(NotificationCompat.BigTextStyle().bigText(formatApprovalBody(approval)))
+                    builder.setStyle(NotificationCompat.BigTextStyle().bigText(formatApprovalBody(approval, colors)))
                     builder.setPublicVersion(buildPrivatePlaceholder(model.title, "有待审批的工具调用，解锁后查看"))
                     attachApprovalActions(builder, model.sessionId, approval)
                 }
@@ -134,7 +166,7 @@ internal class AgentLiveUpdateRenderer(
             LiveStage.TOOL,
             LiveStage.WRITING,
             -> {
-                applyProgressPresentation(builder, model)
+                applyProgressPresentation(builder, model, colors)
                 if (model.canStop) {
                     builder.addAction(
                         0,
@@ -147,7 +179,11 @@ internal class AgentLiveUpdateRenderer(
         return builder.build()
     }
 
-    private fun applyProgressPresentation(builder: NotificationCompat.Builder, model: LiveNotificationModel) {
+    private fun applyProgressPresentation(
+        builder: NotificationCompat.Builder,
+        model: LiveNotificationModel,
+        colors: NotificationAccentColors,
+    ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
             // 极简单一主色进度轨（无杂色分段、无圆点与游标贴纸，贴合系统流体云观感）
             val style = NotificationCompat.ProgressStyle()
@@ -156,7 +192,7 @@ internal class AgentLiveUpdateRenderer(
                 .setProgressSegments(
                     listOf(
                         NotificationCompat.ProgressStyle.Segment(LiveUpdateDerivation.PROGRESS_MAX)
-                            .setColor(COLOR_BRAND),
+                            .setColor(colors.brandArgb),
                     ),
                 )
             builder.setStyle(style)
@@ -209,7 +245,7 @@ internal class AgentLiveUpdateRenderer(
         }
     }
 
-    private fun formatApprovalBody(approval: ToolApprovalRequest): CharSequence {
+    private fun formatApprovalBody(approval: ToolApprovalRequest, colors: NotificationAccentColors): CharSequence {
         val sb = SpannableStringBuilder()
         val label = LiveUpdateDerivation.friendlyToolName(approval.toolName)
         val header = if (label == approval.toolName) "工具：$label" else "$label（${approval.toolName}）"
@@ -219,7 +255,7 @@ internal class AgentLiveUpdateRenderer(
             sb.append('\n')
             val start = sb.length
             sb.append("风险：$warning")
-            sb.setSpan(ForegroundColorSpan(COLOR_DANGER), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            sb.setSpan(ForegroundColorSpan(colors.dangerArgb), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             sb.setSpan(StyleSpan(Typeface.BOLD), start, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         }
         val cmd = LiveUpdateDerivation.compactPreview(approval.displayText, 240, tail = false)
@@ -327,9 +363,12 @@ internal class AgentLiveUpdateRenderer(
         )
     }
 
-    private fun accentColorFor(stage: LiveStage): Int = when (stage) {
-        LiveStage.AWAITING_APPROVAL -> COLOR_DANGER
-        else -> COLOR_BRAND
+    internal fun accentColorFor(stage: LiveStage): Int =
+        accentColorFor(stage, resolveAccentColors())
+
+    private fun accentColorFor(stage: LiveStage, colors: NotificationAccentColors): Int = when (stage) {
+        LiveStage.AWAITING_APPROVAL -> colors.dangerArgb
+        else -> colors.brandArgb
     }
 
     companion object {
@@ -341,9 +380,6 @@ internal class AgentLiveUpdateRenderer(
         // 与原 ChatGenerationNotifier 保持同号段：进行中固定 1，完成态从 1000 起按会话哈希派生（聊天页打开即自动清）。
         const val ID_LIVE_UPDATE = 1
         const val DONE_ID_BASE = 1000
-
-        private const val COLOR_DANGER = 0xFFDC2626.toInt()
-        private const val COLOR_BRAND = 0xFF2563EB.toInt()
 
         fun doneId(sessionId: String): Int = DONE_ID_BASE + sessionId.hashCode()
     }

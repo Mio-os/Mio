@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.BlurredEdgeTreatment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
@@ -29,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -86,8 +89,8 @@ fun Modifier.surface(
             .clip(shape)
             .drawBehind {
                 if (!f.ready) {
-                    // 未就绪保守 scrim（黑 0.5，§3.4）——不允许「先白字后变黑字」的跳变
-                    drawRect(Color.Black.copy(alpha = 0.5f))
+                    // 未就绪主题 scrim 占位（alpha 0.5，经 SurfaceEngine 从激活 StylePack.colorScheme.scrim 解析）
+                    drawRect(f.placeholderScrimColor.copy(alpha = 0.5f))
                 } else {
                     drawImageCover(f)
                     if (f.overlayAlpha > 0f) {
@@ -117,6 +120,20 @@ fun SurfaceStyle.withoutOuterShadows(): SurfaceStyle =
 
 private val SeamShadowClipExtend = 64.dp
 private val SeamInnerShadowExtend = 32.dp
+private val ZeroBlurRadiusDp = 0.dp
+
+/**
+ * 风格包感知的模糊修饰符：仅当 [LocalSurfaceEngine.current.allowsBlur] 为 true 且 [radius] > 0.dp 时
+ * 应用原生 `Modifier.blur`；在不支持模糊的风格包或禁用毛玻璃时严格空操作。
+ */
+@Composable
+fun Modifier.styleBlur(
+    radius: Dp,
+    edgeTreatment: BlurredEdgeTreatment = BlurredEdgeTreatment.Rectangle,
+): Modifier {
+    if (radius <= ZeroBlurRadiusDp || !LocalSurfaceEngine.current.allowsBlur) return this
+    return this.blur(radius, edgeTreatment)
+}
 
 /** 通道 1：外阴影原语（非胶囊圆角/矩形且模糊半径 ≥ 2dp 走尺寸无关 9-patch 预烘焙纹理；异形/胶囊/亚 2dp 微光回落 Compose `dropShadow`）。 */
 internal fun Modifier.applyOuterShadows(

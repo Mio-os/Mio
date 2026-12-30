@@ -397,7 +397,7 @@ open class DefaultControlRenderer : MioControlRenderer {
         selectable: (T) -> Boolean,
         label: @Composable (T) -> String,
     ) {
-        val sharp = LocalMioStyleKit.current.shapes.groupOuterCorner == 0.dp
+        val sharp = LocalMioStyleKit.current.shapes.isSharpGeometry
         SingleChoiceSegmentedButtonRow(modifier = if (fullWidth) modifier.fillMaxWidth() else modifier) {
             options.forEachIndexed { index, option ->
                 SegmentedButton(
@@ -420,7 +420,7 @@ open class DefaultControlRenderer : MioControlRenderer {
         modifier: Modifier,
         label: @Composable (T) -> String,
     ) {
-        val sharp = LocalMioStyleKit.current.shapes.groupOuterCorner == 0.dp
+        val sharp = LocalMioStyleKit.current.shapes.isSharpGeometry
         MultiChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
             options.forEachIndexed { index, option ->
                 SegmentedButton(

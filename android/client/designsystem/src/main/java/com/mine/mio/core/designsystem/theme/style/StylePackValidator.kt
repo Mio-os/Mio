@@ -24,8 +24,8 @@ class StylePackValidationException(
     "Invalid StylePack '$packId': ${errors.joinToString("; ")}",
 )
 
-private val ProbeExtendLight: ExtendColors = buildProbeExtend(Color(0xFF335577))
-private val ProbeExtendDark: ExtendColors = buildProbeExtend(Color(0xFF88AACC))
+private val ProbeExtendLight: ExtendColors = buildProbeExtend(Color(0xFF335577)) // optical-color: synthetic validator probe seed
+private val ProbeExtendDark: ExtendColors = buildProbeExtend(Color(0xFF88AACC)) // optical-color: synthetic validator probe seed
 
 private fun buildProbeExtend(c: Color): ExtendColors = ExtendColors(
     red1 = c, red2 = c, red3 = c, red4 = c, red5 = c, red6 = c, red7 = c, red8 = c, red9 = c, red10 = c,
@@ -33,7 +33,7 @@ private fun buildProbeExtend(c: Color): ExtendColors = ExtendColors(
     green1 = c, green2 = c, green3 = c, green4 = c, green5 = c, green6 = c, green7 = c, green8 = c, green9 = c, green10 = c,
     blue1 = c, blue2 = c, blue3 = c, blue4 = c, blue5 = c, blue6 = c, blue7 = c, blue8 = c, blue9 = c, blue10 = c,
     gray1 = c, gray2 = c, gray3 = c, gray4 = c, gray5 = c, gray6 = c, gray7 = c, gray8 = c, gray9 = c, gray10 = c,
-    onScrim = Color.White,
+    onScrim = Color.White, // optical-color: synthetic validator probe seed
     meshBase = c, meshBlob1 = c, meshBlob2 = c, meshBlob3 = c,
     pillGlowBlue = c, pillGlowRed = c, pillGlowYellow = c, pillGlowGreen = c,
     comfyModel = c, comfyClip = c, comfyVae = c, comfyConditioning = c,
@@ -41,11 +41,11 @@ private fun buildProbeExtend(c: Color): ExtendColors = ExtendColors(
 )
 
 private fun buildProbeCode(bodyText: Color): CodeHighlightColors = CodeHighlightColors(
-    keyword = Color(0xFFA626A4), string = Color(0xFF50A14F), number = Color(0xFFC18401),
-    comment = Color(0xFF9CA0A4), function = Color(0xFF4078F2), operator = Color(0xFF0184BC),
-    punctuation = Color(0xFF383A42), className = Color(0xFFC18401), property = Color(0xFFE45649),
-    boolean = Color(0xFFC18401), variable = Color(0xFFE45649), tag = Color(0xFFE45649),
-    attrName = Color(0xFFC18401), attrValue = Color(0xFF50A14F), fallback = bodyText,
+    keyword = Color(0xFFA626A4), string = Color(0xFF50A14F), number = Color(0xFFC18401), // optical-color: synthetic validator probe seed
+    comment = Color(0xFF9CA0A4), function = Color(0xFF4078F2), operator = Color(0xFF0184BC), // optical-color: synthetic validator probe seed
+    punctuation = Color(0xFF383A42), className = Color(0xFFC18401), property = Color(0xFFE45649), // optical-color: synthetic validator probe seed
+    boolean = Color(0xFFC18401), variable = Color(0xFFE45649), tag = Color(0xFFE45649), // optical-color: synthetic validator probe seed
+    attrName = Color(0xFFC18401), attrValue = Color(0xFF50A14F), fallback = bodyText, // optical-color: synthetic validator probe seed
 )
 
 private val ProbeLightInput: BaseColorInput by lazy {

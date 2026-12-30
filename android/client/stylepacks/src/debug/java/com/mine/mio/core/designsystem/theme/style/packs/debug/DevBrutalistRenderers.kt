@@ -23,12 +23,17 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.CheckboxColors
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.DatePickerColors
+import androidx.compose.material3.DatePickerState
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.RadioButtonColors
+import androidx.compose.material3.TimePickerColors
+import androidx.compose.material3.TimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -342,6 +347,29 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
         supportingContent: (@Composable () -> Unit)?, leadingContent: (@Composable () -> Unit)?,
         trailingContent: (@Composable () -> Unit)?, colors: ListItemColors?, tonalElevation: Dp, shadowElevation: Dp,
     ) = BrutalistListItemImpl(headlineContent, modifier, overlineContent, supportingContent, leadingContent, trailingContent, colors)
+
+    @Composable
+    override fun LoadingIndicator(modifier: Modifier, size: Dp, strokeWidth: Dp, color: Color) =
+        BrutalistLoadingIndicatorImpl(modifier, size, strokeWidth, color)
+
+    @Composable
+    override fun CircularProgressIndicator(
+        progress: (() -> Float)?, modifier: Modifier, color: Color, strokeWidth: Dp, trackColor: Color,
+    ) = BrutalistCircularProgressImpl(progress, modifier, color, strokeWidth, trackColor)
+
+    @Composable
+    override fun LinearProgressIndicator(progress: (() -> Float)?, modifier: Modifier, color: Color, trackColor: Color) =
+        BrutalistLinearProgressImpl(progress, modifier, color, trackColor)
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun DatePicker(state: DatePickerState, modifier: Modifier, colors: DatePickerColors?) =
+        BrutalistDatePickerImpl(state, modifier, colors)
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun TimePicker(state: TimePickerState, modifier: Modifier, colors: TimePickerColors?) =
+        BrutalistTimePickerImpl(state, modifier, colors)
 
     @Composable
     override fun ValuePill(text: String, modifier: Modifier) = BrutalistValuePillImpl(text, modifier)

@@ -1,6 +1,5 @@
 package com.mine.mio.feature.regex.component
 
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -34,11 +33,13 @@ internal fun RegexCreateDialogHost(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var createName by remember { mutableStateOf("") }
+    var importError by remember { mutableStateOf<String?>(null) }
 
     val importLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
+            importError = null
             scope.launch {
                 val parsed = try {
                     withContext(Dispatchers.IO) {
@@ -51,7 +52,7 @@ internal fun RegexCreateDialogHost(
                     throw ce
                 } catch (err: Exception) {
                     MineLog.w("RegexDialogs", "导入显示正则失败: ${err.message}")
-                    Toast.makeText(context, "导入失败：${err.message ?: "无效的 JSON 文件"}", Toast.LENGTH_SHORT).show()
+                    importError = "导入失败：${err.message ?: "无效的 JSON 文件"}"
                     null
                 }
                 if (parsed != null) {
@@ -68,13 +69,20 @@ internal fun RegexCreateDialogHost(
         createLabel = stringResource(R.string.regex_create),
         importLabel = stringResource(R.string.regex_import),
         name = createName,
-        onNameChange = { createName = it },
+        onNameChange = {
+            createName = it
+            importError = null
+        },
         onCreateClick = {
             onCreate(createName)
             onDismiss()
         },
-        onImportClick = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+        onImportClick = {
+            importError = null
+            importLauncher.launch(arrayOf("application/json", "*/*"))
+        },
         onDismiss = onDismiss,
+        errorMessage = importError,
     )
 }
 

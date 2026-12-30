@@ -22,7 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -187,7 +186,7 @@ internal fun SimpleSettingsPage(
     }
 
     val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
-    Scaffold(
+    LocalMioStyleKit.current.chromeRenderer.Scaffold(
         containerColor = pageBg,
         topBar = {
             SettingsCollapsingTopBar(
@@ -335,7 +334,7 @@ internal fun SimpleSettingsTabsPage(
     val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
     val glassBackdrop = rememberNavGlassBackdrop(pageBg, enabled = tabs != null)
 
-    Scaffold(
+    LocalMioStyleKit.current.chromeRenderer.Scaffold(
         containerColor = pageBg,
         topBar = {
             SettingsCollapsingTopBar(

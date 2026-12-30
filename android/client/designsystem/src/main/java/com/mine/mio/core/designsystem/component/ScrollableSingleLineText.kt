@@ -80,7 +80,7 @@ private fun Modifier.horizontalEdgeFade(
         val fadePx = minOf(edgeFadeWidth.toPx(), size.width / 3f)
         val leftBrush = if (fadePx > 0f) {
             Brush.horizontalGradient(
-                colors = listOf(Color.Transparent, Color.Black),
+                colors = listOf(Color.Transparent, Color.Black), // optical-color: offscreen BlendMode.DstIn alpha edge-fade mask
                 startX = 0f,
                 endX = fadePx,
             )
@@ -89,7 +89,7 @@ private fun Modifier.horizontalEdgeFade(
         }
         val rightBrush = if (fadePx > 0f) {
             Brush.horizontalGradient(
-                colors = listOf(Color.Black, Color.Transparent),
+                colors = listOf(Color.Black, Color.Transparent), // optical-color: offscreen BlendMode.DstIn alpha edge-fade mask
                 startX = size.width - fadePx,
                 endX = size.width,
             )

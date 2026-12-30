@@ -5,7 +5,6 @@ import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.os.Build
 import android.os.PersistableBundle
-import android.widget.Toast
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,8 +13,10 @@ import androidx.compose.runtime.key
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
 import com.mine.mio.feature.settings.component.NodeSecurityPasswordCard
@@ -33,6 +34,7 @@ fun NodeSecurityScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val snackbar = rememberAppSnackbarState()
     val copiedHint = stringResource(R.string.settings_local_server_copied)
     fun copySensitiveText(label: String, text: String) {
         val cm = context.getSystemService(ClipboardManager::class.java) ?: return
@@ -43,7 +45,7 @@ fun NodeSecurityScreen(
             }
         }
         cm.setPrimaryClip(clip)
-        Toast.makeText(context, copiedHint, Toast.LENGTH_SHORT).show()
+        snackbar.show(copiedHint, AppSnackbarType.Success)
     }
 
     SettingsPage(

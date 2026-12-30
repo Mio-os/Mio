@@ -10,7 +10,11 @@ internal object MermaidThemeVariables {
 
     fun themeName(dark: Boolean): String = if (dark) "dark" else "default"
 
-    fun from(colorScheme: ColorScheme, dark: Boolean): Map<String, String> = buildMap {
+    fun from(
+        colorScheme: ColorScheme,
+        dark: Boolean,
+        fontFamily: String? = null,
+    ): Map<String, String> = buildMap {
         val primary = colorScheme.primaryContainer.cssHex()
         val onPrimary = colorScheme.onPrimaryContainer.cssHex()
         val secondary = colorScheme.secondaryContainer.cssHex()
@@ -56,6 +60,9 @@ internal object MermaidThemeVariables {
         put("labelColor", onBackground)
         put("errorBkgColor", error)
         put("errorTextColor", onError)
+        if (!fontFamily.isNullOrBlank()) {
+            put("fontFamily", fontFamily)
+        }
     }
 
     private fun Color.cssHex(): String {

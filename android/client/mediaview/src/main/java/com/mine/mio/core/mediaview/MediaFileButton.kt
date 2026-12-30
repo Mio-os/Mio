@@ -1,7 +1,6 @@
 package com.mine.mio.core.mediaview
 
 import android.provider.DocumentsContract
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -12,6 +11,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.component.AppSnackbarType
+import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import java.io.OutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +33,8 @@ internal fun MediaFileButton(
     enabled: Boolean,
 ) {
     val context = LocalContext.current
+    val snackbar = rememberAppSnackbarState()
+    val exportDoneText = stringResource(R.string.media_export_done)
     val scope = rememberCoroutineScope()
     var pending by remember { mutableStateOf<MediaExport?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -50,7 +54,7 @@ internal fun MediaFileButton(
                         throw failure
                     }
                 }
-                Toast.makeText(context, R.string.media_export_done, Toast.LENGTH_SHORT).show()
+                snackbar.show(exportDoneText, AppSnackbarType.Success)
                 onSaved()
             } catch (cancel: CancellationException) {
                 throw cancel

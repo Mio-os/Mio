@@ -32,7 +32,7 @@ import com.mine.mio.core.designsystem.component.MioWebHostScaffold
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
-import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.tool.McpAppResource
@@ -165,10 +165,29 @@ private fun McpAppSandboxSurface(
     val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.styleColors.colorScheme
     val dark = LocalDarkMode.current
-    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
-    val cssVars = remember(colorScheme, sharpGeometry) { SandboxThemeCss.variables(colorScheme, sharpGeometry) }
-    val themeTag = remember(colorScheme, dark, sharpGeometry) {
-        SandboxThemeCss.styleTag(colorScheme, dark, sharpGeometry)
+    val kit = LocalMioStyleKit.current
+    val sharpGeometry = kit.shapes.isSharpGeometry
+    val fontFamilyCss = kit.tokens.typography.cssFontFamily()
+    val codeFontFamilyCss = kit.tokens.typography.cssCodeFontFamily()
+    val borderWidthDp = kit.borders.hairline.value
+    val cssVars = remember(colorScheme, sharpGeometry, fontFamilyCss, codeFontFamilyCss, borderWidthDp) {
+        SandboxThemeCss.variables(
+            scheme = colorScheme,
+            sharpGeometry = sharpGeometry,
+            fontFamilyCss = fontFamilyCss,
+            codeFontFamilyCss = codeFontFamilyCss,
+            borderWidthDp = borderWidthDp,
+        )
+    }
+    val themeTag = remember(colorScheme, dark, sharpGeometry, fontFamilyCss, codeFontFamilyCss, borderWidthDp) {
+        SandboxThemeCss.styleTag(
+            scheme = colorScheme,
+            dark = dark,
+            sharpGeometry = sharpGeometry,
+            fontFamilyCss = fontFamilyCss,
+            codeFontFamilyCss = codeFontFamilyCss,
+            borderWidthDp = borderWidthDp,
+        )
     }
     val hostHtml = remember { McpAppProtocol.buildHostShellHtml() }
     val guestHtml = remember(resource.html, themeTag) { injectIntoHead(ensureViewportMeta(resource.html), themeTag) }

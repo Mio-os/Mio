@@ -27,6 +27,7 @@ internal class BrowserSessionCoordinator(
     var manual = false
     var userOpened = false
     var selection: BrowserSelection? = null
+    var overlayTheme: BrowserOverlayTheme? = null
     private var selectionSequence = 0L
     var revealSequence = 0L
     val pauseGate = BrowserPauseGate<WebView>(WebView::onPause, WebView::onResume)
@@ -119,7 +120,7 @@ internal class BrowserSessionCoordinator(
             val outH = (h * scale).toInt().coerceAtLeast(1)
             val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.RGB_565)
             val canvas = Canvas(bmp)
-            canvas.drawColor(Color.WHITE)
+            canvas.drawColor(Color.WHITE) // optical-color: headless RGB_565 thumbnail bitmap opaque backdrop
             canvas.scale(scale, scale)
             canvas.translate(-view.scrollX.toFloat(), -view.scrollY.toFloat())
             view.draw(canvas)
@@ -188,7 +189,7 @@ internal class BrowserSessionCoordinator(
             tabPreviews = previews,
         )
         mutableState.value = panel
-        if (pushDisplay) active.bridge?.display(panel)
+        if (pushDisplay) active.bridge?.display(panel, overlayTheme = overlayTheme)
     }
 
     fun closeTab(tabId: String) {

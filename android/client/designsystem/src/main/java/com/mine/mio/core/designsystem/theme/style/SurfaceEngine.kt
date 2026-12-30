@@ -185,6 +185,7 @@ private fun resolveImageFill(
         overlayColor = resolveColorSpec(ColorSpec.Scheme(SchemeColorSlot.Background), namedColors, packId),
         overlayAlpha = spec.overlayAlpha,
         ready = state is AsyncImagePainter.State.Success,
+        placeholderScrimColor = MaterialTheme.styleColors.colorScheme.scrim,
     )
 }
 
@@ -203,6 +204,10 @@ class SurfaceEngine(
 
     val isGlass: Boolean
         get() = semantics.supportsGlass && resolved.allowGlass
+
+    /** 声明式模糊能力引脚：仅在风格包支持毛玻璃且运行时允许模糊时为 true（不支持模糊的风格包或关闭毛玻璃时为 false）。 */
+    val allowsBlur: Boolean
+        get() = isGlass
 
     /** 通用静态背景预模糊半径（dp），供 `PageBackdrop` 直接消费。 */
     val staticBackdropBlurDp: Float

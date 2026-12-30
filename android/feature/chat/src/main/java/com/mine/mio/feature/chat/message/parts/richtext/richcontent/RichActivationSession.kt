@@ -122,6 +122,8 @@ internal fun wrapMermaidDocument(
     source: String,
     themeName: String,
     themeVariables: Map<String, String>,
+    sharpGeometry: Boolean = false,
+    borderWidthDp: Float? = null,
 ): String {
     val srcJson = Json.encodeToString(String.serializer(), source).replace("</", "<\\/")
     val themeJson = Json.encodeToString(String.serializer(), themeName).replace("</", "<\\/")
@@ -132,6 +134,21 @@ internal fun wrapMermaidDocument(
     }.also {
         require(CssHexColorRegex.matches(it)) { "Invalid Mermaid errorBkgColor CSS hex: $it" }
     }
+    val fontFamilyRule = themeVariables["fontFamily"]
+        ?.takeIf { raw -> raw.none { it == '\n' || it == '\r' || it == '\u2028' || it == '\u2029' } }
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() && SafeCssFontFamilyRegex.matches(it) }
+        ?.let { "body,#root{font-family:$it;}" }
+        .orEmpty()
+    val sharpRule = if (sharpGeometry) {
+        "#root svg rect,#root svg .node rect,#root svg .cluster rect{rx:0!important;ry:0!important;}"
+    } else {
+        ""
+    }
+    val borderRule = borderWidthDp?.takeIf { it.isFinite() && it > 0f }?.let { w ->
+        val px = if (w == w.toInt().toFloat()) "${w.toInt()}px" else String.format(java.util.Locale.US, "%.2fpx", w)
+        "#root svg .node rect,#root svg .node polygon,#root svg .cluster rect{stroke-width:$px!important;}"
+    }.orEmpty()
     return buildString {
         append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
@@ -140,6 +157,9 @@ internal fun wrapMermaidDocument(
         append("#root{box-sizing:border-box;min-width:100%;width:max-content;padding:64px 16px 24px;}")
         append("#root svg{display:block;margin:0 auto;}")
         append("#err{font:13px/1.5 monospace;white-space:pre-wrap;color:$errColor;margin:0;}")
+        append(fontFamilyRule)
+        append(sharpRule)
+        append(borderRule)
         append("</style>")
         append("<script src=\"/assets/richcontent/mermaid.min.js\"></script>")
         append("</head><body><div id=\"root\"></div><script>")
@@ -158,6 +178,7 @@ internal fun wrapMermaidDocument(
 
 private const val TAG_SESSION = "RichRepro"
 private val CssHexColorRegex = Regex("^#[0-9A-Fa-f]{6,8}$")
+private val SafeCssFontFamilyRegex = Regex("""\A[A-Za-z0-9 ,"'_-]+\z""")
 
 // 活页就绪超时（保罩转 Failed 的上限）。
 internal const val ACTIVATION_LIVE_TIMEOUT_MS = 6_000L

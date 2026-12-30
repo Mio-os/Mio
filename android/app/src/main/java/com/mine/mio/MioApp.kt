@@ -20,8 +20,11 @@ import com.mine.mio.core.color.AndroidColorCatalogFacade
 import com.mine.mio.core.color.AndroidColorSource
 import com.mine.mio.core.designsystem.diagnostics.UiProbeController
 import com.mine.mio.core.designsystem.theme.style.DesignSystemMemoryGate
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
 import com.mine.mio.core.designsystem.theme.style.packs.MioBuiltInStylePacks
+import com.mine.mio.notify.NotificationAccentColors
+import com.mine.mio.notify.resolveNotificationAccentColors
 import com.mine.mio.core.domain.debug.HttpCaptureGate
 import com.mine.mio.core.domain.repository.ClientActivityRepository
 import com.mine.mio.core.domain.repository.DaylightRepository
@@ -440,6 +443,30 @@ class MioApp : Application() {
     internal companion object {
         private const val DEFERRED_STARTUP_FALLBACK_MS = 2_000L
         private const val BRAND_ICON_PREHEAT_DP = 24f
+
+        /** 非 Compose 通知栏同步取色入口：仅由 `:app` 装配，经唯一 L1→L2 `StylePack.resolveColors` 管道解析 `primary`/`error`。 */
+        internal fun resolveCurrentNotificationAccentColors(
+            app: Application,
+            settingsRepository: SettingsRepository,
+        ): NotificationAccentColors {
+            val themeSettings = settingsRepository.themeSettingsSnapshot()
+            val effectSettings = settingsRepository.effectSettingsSnapshot()
+            val systemDark = (app.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+                Configuration.UI_MODE_NIGHT_YES
+            val isDark = when (themeSettings.colorMode) {
+                ColorMode.Dark -> true
+                ColorMode.Light -> false
+                ColorMode.System -> systemDark
+            }
+            val pack = StylePackRegistry.resolve(effectSettings.styleKitId)
+            val baseInput = AndroidColorSource.resolveBaseColorInput(
+                context = app,
+                themeSettings = themeSettings,
+                isDark = isDark,
+            )
+            val rawTuning = effectSettings.tuningByStyleKit[pack.id].orEmpty()
+            return resolveNotificationAccentColors(pack = pack, baseInput = baseInput, rawTuning = rawTuning)
+        }
 
         @Suppress("DEPRECATION")
         internal fun decideTrimMemoryAction(level: Int): TrimMemoryDecision {

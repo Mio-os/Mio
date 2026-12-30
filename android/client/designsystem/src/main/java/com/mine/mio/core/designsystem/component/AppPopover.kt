@@ -17,7 +17,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 
@@ -110,6 +112,44 @@ fun AppPopover(
             PopoverScrim(onDismiss = currentDismiss)
         }
         content()
+    }
+}
+
+// 锚点直挂浮窗形态（如长按预览统计明细）：统一收口无焦点 Popup、前台资格守卫与返回键关闭，
+// 业务层不再裸调 `androidx.compose.ui.window.Popup`。
+// 绑定在锚点容器的 `BoxScope` 上并通过 `Modifier.matchParentSize()` 同步父锚点完整尺寸，
+// 确保 `Popup(alignment, offset)` 基于真实锚点边界而非 0x0 容器计算偏移；关闭态零 Box/LaunchedEffect 分配。
+@Composable
+fun BoxScope.AppPopover(
+    expanded: Boolean,
+    onDismiss: () -> Unit,
+    alignment: Alignment,
+    offset: IntOffset = IntOffset.Zero,
+    modifier: Modifier = Modifier,
+    interceptOutsideTouch: Boolean = true,
+    content: @Composable () -> Unit,
+) {
+    if (!expanded) return
+    val isForeground = LocalNavForeground.current
+    val currentDismiss by rememberUpdatedState(onDismiss)
+    LaunchedEffect(isForeground) {
+        if (!isForeground) currentDismiss()
+    }
+    if (!isForeground) return
+    Box(modifier = Modifier.matchParentSize().then(modifier)) {
+        if (LocalOnBackPressedDispatcherOwner.current != null) {
+            BackHandler(onBack = currentDismiss)
+        }
+        if (interceptOutsideTouch) {
+            PopoverScrim(onDismiss = currentDismiss)
+        }
+        Popup(
+            alignment = alignment,
+            offset = offset,
+            properties = PopupProperties(focusable = false),
+            onDismissRequest = currentDismiss,
+            content = content,
+        )
     }
 }
 

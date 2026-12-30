@@ -24,10 +24,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -115,12 +113,7 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
         trailingSlot: @Composable RowScope.() -> Unit,
     ) {
         val kit = LocalMioStyleKit.current
-        val pillToken = kit.tokens.shapes.pill
-        val pillShape: Shape = if (pillToken === CircleShape) {
-            RoundedCornerShape(DefaultChatTopBarPillCorner)
-        } else {
-            pillToken
-        }
+        val pillShape: Shape = resolveChatTopBarPillShape(kit.tokens.shapes)
         val surfaceStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Composer, hazeState)
         Row(
             modifier = modifier
@@ -424,3 +417,6 @@ open class DefaultChatStageRenderer : MioChatStageRenderer {
 
 @Immutable
 object StandardChatStageRenderer : DefaultChatStageRenderer()
+
+internal fun resolveChatTopBarPillShape(shapes: StyleShapeTokens): Shape =
+    shapes.shapeFor(DefaultChatTopBarPillCorner)
