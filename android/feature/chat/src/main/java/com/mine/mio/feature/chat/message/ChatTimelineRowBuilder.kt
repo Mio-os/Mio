@@ -1,9 +1,7 @@
 package com.mine.mio.feature.chat.message
 
-import com.mine.mio.core.contentui.render.MarkdownArtifact
 import com.mine.mio.core.contentui.render.MarkdownRenderSegment
 import com.mine.mio.core.contentui.render.batchSettledMarkdownBlocks
-import com.mine.mio.core.contentui.render.parseToArtifactCached
 import com.mine.mio.core.contentui.render.stableSegmentKey
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -14,24 +12,7 @@ import com.mine.mio.feature.chat.message.parts.toPillSummary
 import com.mine.mio.feature.chat.pipeline.MessagePartBlock
 import com.mine.mio.feature.chat.pipeline.PreparedMessage
 
-private const val FallbackParseMinChars = 600
-
-private data class TurnBatchEntry(
-    val messageIndex: Int,
-    val message: ChatMessage,
-    val prepared: PreparedMessage,
-    val isMessageActive: Boolean,
-    val batch: AssistantContentBatch,
-)
-
-private data class PreparedSlice(
-    val suffixKey: String?,
-    val slice: AssistantBubbleSlice,
-    val contentType: String,
-    val useBaseKey: Boolean = false,
-)
-
-// 将单批内容按需拍平为 1..K 个原生 LazyColumn 切片（短批保持 1 行，长 Markdown 拍平为无缝段行）。
+// 将单批内容按需拍平为 1..K 个原生 LazyColumn 切片（短批保持 1 行，长 Markdown 或多步累计超阈拍平为无缝段行）。
 private fun buildSlicesForBatch(
     entry: TurnBatchEntry,
     config: MessageDisplayConfig,
@@ -48,22 +29,45 @@ private fun buildSlicesForBatch(
         return wholeBatchSlice(entry)
     }
 
-    var shouldSplit = false
-    for (item in batch.items) {
-        val block = (item as? AssistantBodyItem.Content)?.block ?: continue
-        val textPart = block.part as? ChatMessagePart.Text ?: continue
-        val artifact = resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false) ?: continue
-        val blocks = artifact.stableBlocks
-        if (blocks.size > FlatSliceMinBlocks) {
-            shouldSplit = true
-            break
-        }
-        if (blocks.size > FlatSliceMinSegments) {
-            val segs = batchSettledMarkdownBlocks(blocks, config.htmlEnabled)
-            if (segs.size > FlatSliceMinSegments) {
+    var totalBlocks = 0
+    var totalSlices = 0
+    var inAuxRun = false
+    var shouldSplit = batch.items.size > FlatSliceMinSegments
+    if (!shouldSplit) {
+        for (item in batch.items) {
+            val block = (item as? AssistantBodyItem.Content)?.block
+            val textPart = block?.part as? ChatMessagePart.Text
+            val artifact = if (block != null && textPart != null) {
+                resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false)
+            } else {
+                null
+            }
+            if (block == null || textPart == null || artifact == null || artifact.stableBlocks.isEmpty()) {
+                if (!inAuxRun) {
+                    inAuxRun = true
+                    totalSlices++
+                }
+                if (totalSlices > FlatSliceMinSegments) {
+                    shouldSplit = true
+                    break
+                }
+                continue
+            }
+            inAuxRun = false
+            val blocks = artifact.stableBlocks
+            totalBlocks += blocks.size
+            if (totalBlocks > FlatSliceMinBlocks) {
                 shouldSplit = true
                 break
             }
+            totalSlices += batchSettledMarkdownBlocks(blocks, config.htmlEnabled).size
+            if (totalSlices > FlatSliceMinSegments) {
+                shouldSplit = true
+                break
+            }
+        }
+        if (!shouldSplit && batch.replyImage != null && !inAuxRun && totalSlices + 1 > FlatSliceMinSegments) {
+            shouldSplit = true
         }
     }
 
@@ -94,6 +98,17 @@ private fun buildSlicesForBatch(
             resolveTextArtifact(entry.prepared, block.partIndex, textPart.content, config, isMessageActive = false)
         } else {
             null
+        }
+        if (block != null && textPart != null && (artifact == null || artifact.stableBlocks.isEmpty())) {
+            flushAux()
+            out.add(
+                PreparedSlice(
+                    suffixKey = "e${block.entryKey}:raw",
+                    slice = AssistantBubbleSlice.AuxiliaryItems(listOf(item), null),
+                    contentType = "assistant_bubble_aux",
+                ),
+            )
+            continue
         }
         if (block == null || textPart == null || artifact == null || artifact.stableBlocks.isEmpty()) {
             pendingAux.add(item)
@@ -145,105 +160,6 @@ private fun wholeBatchSlice(entry: TurnBatchEntry): List<PreparedSlice> {
             useBaseKey = true,
         ),
     )
-}
-
-// 流式超长文本批次零跳变前缀剥离：
-// - 短回复保持 WholeBatch，并记录已展示的块数；
-// - 跨过块数/字符门槛后，baseKey 保留原 WholeBatch 已展示的头块组（headBlockCount，绝不缩高截断 LazyColumn scrollOffset），
-//   之后每冻结 1 块即按自身 stableKey 原位升格为独立切片，尾块组以自身首块 stableKey 命名并在下方顺序追加；
-// - 无论脱离读者停在头块组、中段切片还是尾块内，首次剥离、后续剥离与定稿原位升格均 0px 漂移、零闪烁。
-private fun buildStreamingPeeledSlices(
-    entry: TurnBatchEntry,
-    config: MessageDisplayConfig,
-    streamedPeelStates: MutableMap<String, StreamedPeelState>?,
-): List<PreparedSlice>? {
-    val batch = entry.batch
-    if (batch.items.size != 1 || batch.replyImage != null) return null
-    val contentBlock = (batch.items[0] as? AssistantBodyItem.Content)?.block ?: return null
-    val textPart = contentBlock.part as? ChatMessagePart.Text ?: return null
-    val artifact = resolveTextArtifact(entry.prepared, contentBlock.partIndex, textPart.content, config, entry.isMessageActive)
-        ?: return null
-    val blocks = artifact.stableBlocks
-    if (blocks.size <= 1) return null
-
-    val peelKey = "${entry.message.id}#b:${batch.batchKey}"
-    val prev = streamedPeelStates?.get(peelKey)
-    val prevPeeled = prev?.takeIf { it.peelCount > 0 }
-    val maxPeel = blocks.size - 1
-    val headCount: Int
-    val peelCount: Int
-    if (entry.isMessageActive) {
-        val minFrozenToStart = StreamingSliceMinBlocks - StreamingTailKeepFrozenBlocks
-        val byBlocks = blocks.size > StreamingSliceMinBlocks && artifact.frozenBlockCount >= minFrozenToStart
-        val byChars = textPart.content.length >= StreamingSliceMinChars &&
-            blocks.size > StreamingSliceMinBlocksForChars &&
-            artifact.frozenBlockCount >= StreamingTailKeepFrozenBlocks
-        val ready = prevPeeled != null || byBlocks || byChars
-        if (!ready) {
-            streamedPeelStates?.put(peelKey, StreamedPeelState(headBlockCount = blocks.size, peelCount = 0))
-            return null
-        }
-        val lockedHead = prevPeeled?.headBlockCount
-            ?: (prev?.headBlockCount ?: StreamingSliceMinBlocks).coerceAtMost(StreamingSliceMinBlocks)
-        headCount = lockedHead.coerceIn(1, maxPeel)
-        val prevCount = prevPeeled?.peelCount ?: headCount
-        peelCount = maxOf(prevCount, artifact.frozenBlockCount).coerceIn(headCount, maxPeel)
-    } else {
-        if (prevPeeled == null) return null
-        headCount = prevPeeled.headBlockCount.coerceIn(1, maxPeel)
-        peelCount = prevPeeled.peelCount.coerceIn(headCount, maxPeel)
-    }
-    streamedPeelStates?.put(peelKey, StreamedPeelState(headBlockCount = headCount, peelCount = peelCount))
-
-    val out = ArrayList<PreparedSlice>((peelCount - headCount) + 2)
-    // 首行保持与 WholeBatch 一致的 baseKey、contentType 与已展示块数，杜绝首次剥离缩高截断 scrollOffset 或重建槽位。
-    out.add(
-        PreparedSlice(
-            suffixKey = null,
-            slice = AssistantBubbleSlice.MarkdownBlocks(
-                partIndex = contentBlock.partIndex,
-                artifact = artifact,
-                startIndex = 0,
-                blocks = blocks.subList(0, headCount).toList(),
-            ),
-            contentType = "assistant_bubble_rich",
-            useBaseKey = true,
-        ),
-    )
-    // 剥离单块与尾块组统一使用 entryKey（抗落库剔除空白 Text 导致的 partIndex 前移）与 MarkdownBlocks + assistant_bubble_rich，
-    // 确保尾块首块（如表格/代码块）冻结升格为独立切片或落库原位升格时 key、contentType 与组合子树均零销毁重建。
-    for (i in headCount until peelCount) {
-        val block = blocks[i]
-        out.add(
-            PreparedSlice(
-                suffixKey = "e${contentBlock.entryKey}:${block.stableKey}",
-                slice = AssistantBubbleSlice.MarkdownBlocks(
-                    partIndex = contentBlock.partIndex,
-                    artifact = artifact,
-                    startIndex = i,
-                    blocks = listOf(block),
-                ),
-                contentType = "assistant_bubble_rich",
-                useBaseKey = false,
-            ),
-        )
-    }
-    // 尾块组以首块 stableKey + entryKey 命名：后续剥离把首块升格为独立切片时保持相同 key、contentType 与下标，
-    // 新拆出的后续块与新尾块一律顺序追加在下方，无论读者停在头块组、中段还是尾块内都严格 0px 跳变、零重建。
-    out.add(
-        PreparedSlice(
-            suffixKey = "e${contentBlock.entryKey}:${blocks[peelCount].stableKey}",
-            slice = AssistantBubbleSlice.MarkdownBlocks(
-                partIndex = contentBlock.partIndex,
-                artifact = artifact,
-                startIndex = peelCount,
-                blocks = blocks.subList(peelCount, blocks.size).toList(),
-            ),
-            contentType = "assistant_bubble_rich",
-            useBaseKey = false,
-        ),
-    )
-    return out
 }
 
 // 将消息列表与回合呈现计划拍平为极简原生 LazyColumn 行序列（含 Systrace MioBuildRows 区间标记）。
@@ -489,20 +405,6 @@ internal fun computeChatTimelineRows(
         }
     }
     out
-}
-
-private fun resolveTextArtifact(
-    prepared: PreparedMessage,
-    partIndex: Int,
-    text: String,
-    config: MessageDisplayConfig,
-    isMessageActive: Boolean,
-): MarkdownArtifact? {
-    prepared.artifact(partIndex, text, config.latexEnabled)?.let { return it }
-    if (!isMessageActive && text.length >= FallbackParseMinChars) {
-        return parseToArtifactCached(text, config.latexEnabled)
-    }
-    return null
 }
 
 private fun resolvePrepared(

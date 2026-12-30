@@ -13,7 +13,6 @@ import {
 type DeliverablePart = Extract<ChatMessagePart, { type: "deliverable" }>;
 
 const EMPTY_BATCHES: AssistantContentBatch[] = [];
-const EMPTY_POSITIONS: BubbleGroupPosition[] = [];
 const EMPTY_DELIVERABLES: DeliverablePart[] = [];
 
 export interface DesktopTurnPresentationRow {
@@ -31,7 +30,7 @@ export interface DesktopTurnPresentationRow {
   turnActive: boolean;
   turnTimeline: AssistantProcessTimeline;
   contentBatches: AssistantContentBatch[];
-  batchPositions: BubbleGroupPosition[];
+  bubblePosition: BubbleGroupPosition;
   showBottomActions: boolean;
   showDeliverables: boolean;
   turnCopyableText: string | null;
@@ -203,7 +202,7 @@ type ItemParser = (item: { message: ChatMessage; streaming: boolean }) => Cached
 const defaultParseItem: ItemParser = (item) => parseMessageParts(item.message);
 
 type OpenTurnEntry =
-  | { kind: "assistant"; index: number; message: ChatMessage; streaming: boolean; parsed: CachedParsedMessage; batchPositions: BubbleGroupPosition[] }
+  | { kind: "assistant"; index: number; message: ChatMessage; streaming: boolean; parsed: CachedParsedMessage; bubblePosition: BubbleGroupPosition }
   | { kind: "intra_turn_event"; index: number; message: ChatMessage; parsed: CachedParsedMessage };
 
 function makeDefaultRow(index: number, messageId: string): DesktopTurnPresentationRow {
@@ -222,7 +221,7 @@ function makeDefaultRow(index: number, messageId: string): DesktopTurnPresentati
     turnActive: false,
     turnTimeline: EMPTY_PROCESS_TIMELINE,
     contentBatches: EMPTY_BATCHES,
-    batchPositions: EMPTY_POSITIONS,
+    bubblePosition: "solo",
     showBottomActions: false,
     showDeliverables: false,
     turnCopyableText: null,
@@ -314,13 +313,13 @@ function sameTimeline(a: AssistantProcessTimeline, b: AssistantProcessTimeline):
 
 function stabilizeRow(prev: DesktopTurnPresentationRow | undefined, next: DesktopTurnPresentationRow): DesktopTurnPresentationRow {
   if (!prev) return next;
-  const samePositions = sameArray(prev.batchPositions, next.batchPositions);
   const sameIds = sameArray(prev.turnMessageIds, next.turnMessageIds);
   const sameDeliverables = sameArray(prev.turnDeliverables, next.turnDeliverables);
   const sameTl = sameTimeline(prev.turnTimeline, next.turnTimeline);
   const sameStats = sameTurnStats(prev.turnStats, next.turnStats);
   if (
-    samePositions && sameIds && sameDeliverables && sameTl && sameStats &&
+    sameIds && sameDeliverables && sameTl && sameStats &&
+    prev.bubblePosition === next.bubblePosition &&
     prev.contentBatches === next.contentBatches && prev.isEventTrigger === next.isEventTrigger &&
     prev.suppressStandaloneEventCard === next.suppressStandaloneEventCard &&
     prev.showAssistantHeader === next.showAssistantHeader && prev.isTurnContinuation === next.isTurnContinuation &&
@@ -332,7 +331,6 @@ function stabilizeRow(prev: DesktopTurnPresentationRow | undefined, next: Deskto
   ) return prev;
   return {
     ...next,
-    batchPositions: samePositions ? prev.batchPositions : next.batchPositions,
     turnMessageIds: sameIds ? prev.turnMessageIds : next.turnMessageIds,
     turnDeliverables: sameDeliverables ? prev.turnDeliverables : next.turnDeliverables,
     turnTimeline: sameTl ? prev.turnTimeline : next.turnTimeline,
@@ -361,15 +359,15 @@ export function computeDesktopTurnPresentations(
     const turnMessageIds: string[] = [];
     const allDeliverables: DeliverablePart[] = [];
     const copyChunks: string[] = [];
-    let lastEntry = turn.entries[0], totalBatches = 0, tailEntry: Extract<OpenTurnEntry, { kind: "assistant" }> | null = null;
+    let lastEntry = turn.entries[0], bodyMessageCount = 0, tailEntry: Extract<OpenTurnEntry, { kind: "assistant" }> | null = null;
     for (const entry of turn.entries) {
       turnMessageIds.push(entry.message.id);
       if (entry.index >= lastEntry.index) lastEntry = entry;
       if (entry.kind !== "assistant") continue;
       assistantEntries.push(entry);
-      totalBatches += entry.parsed.batches.length;
       for (const del of entry.parsed.deliverables) allDeliverables.push(del);
       if (entry.parsed.batches.length > 0) {
+        bodyMessageCount += 1;
         tailEntry = entry;
         for (const batch of entry.parsed.batches) {
           if (batch.copyableText.trim().length > 0) copyChunks.push(batch.copyableText);
@@ -401,13 +399,13 @@ export function computeDesktopTurnPresentations(
       processTurns.push({ turnHeadMessageId: headEntry.message.id, timeline: turnTimeline, isLiveStreaming: turnActive });
     }
 
-    let globalBatchIdx = 0;
+    let bodyMsgIdx = 0;
     for (const entry of assistantEntries) {
       if (entry.parsed.batches.length === 0) {
-        entry.batchPositions = EMPTY_POSITIONS;
+        entry.bubblePosition = "solo";
         continue;
       }
-      entry.batchPositions = entry.parsed.batches.map(() => groupPositionOf(globalBatchIdx++, totalBatches));
+      entry.bubblePosition = groupPositionOf(bodyMsgIdx++, bodyMessageCount);
     }
     const sharedDeliverables = allDeliverables.length > 0 ? allDeliverables : EMPTY_DELIVERABLES;
     const turnCopyableText = copyChunks.length > 0 ? copyChunks.join("\n\n") : null;
@@ -432,7 +430,7 @@ export function computeDesktopTurnPresentations(
         turnHeadMessageId: headEntry.message.id, turnEndMessageId, turnEndIndex, turnMessageIds, turnActive,
         turnTimeline: isHead ? turnTimeline : EMPTY_PROCESS_TIMELINE,
         contentBatches: hasBody ? entry.parsed.batches : EMPTY_BATCHES,
-        batchPositions: hasBody ? entry.batchPositions : EMPTY_POSITIONS,
+        bubblePosition: hasBody ? entry.bubblePosition : "solo",
         showBottomActions: isActionTail, showDeliverables: isActionTail && sharedDeliverables.length > 0,
         turnCopyableText: isActionTail ? turnCopyableText : null,
         turnDeliverables: isActionTail ? sharedDeliverables : EMPTY_DELIVERABLES,
@@ -454,7 +452,7 @@ export function computeDesktopTurnPresentations(
         hasVisibleBody: batches.length > 0,
         showBottomActions: true,
         contentBatches: batches,
-        batchPositions: batches.length > 0 ? batches.map((_, idx) => groupPositionOf(idx, batches.length)) : EMPTY_POSITIONS,
+        bubblePosition: "solo",
         turnCopyableText: copyChunks.length > 0 ? copyChunks.join("\n\n") : null,
         turnDeliverables: parsed.deliverables,
         showDeliverables: parsed.deliverables.length > 0,
@@ -489,7 +487,7 @@ export function computeDesktopTurnPresentations(
     const identity = assistantHeaderMode === "model" ? effectiveModelIdentity(message, selectedModelId) : "assistant";
     if (openTurn !== null && openTurn.identity !== identity) flushOpenTurn();
     if (openTurn === null) openTurn = { identity, entries: [] };
-    openTurn.entries.push({ kind: "assistant", index: i, message, streaming, parsed, batchPositions: EMPTY_POSITIONS });
+    openTurn.entries.push({ kind: "assistant", index: i, message, streaming, parsed, bubblePosition: "solo" });
   }
 
   flushOpenTurn();

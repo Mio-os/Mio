@@ -292,7 +292,7 @@ export function hasVisibleAssistantBody(parts: readonly ChatMessagePart[]): bool
   return false;
 }
 
-/** 按 thinking/tool/hook 边界切分可见正文批次，并同步剥离工具回显图。 */
+/** 按 thinking/tool/hook 边界切分单条消息内的有序正文段与 proseAnchorKey（供单气泡顺排与过程跳转高亮），并同步剥离工具回显图。 */
 export function extractAssistantContentBatches(
   messageId: string,
   parts: readonly ChatMessagePart[],

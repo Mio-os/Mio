@@ -29,7 +29,7 @@ private const val GeneratingIndicatorItemKey = "generating-indicator"
 internal const val AssistantRichTextCharsThreshold = 600
 
 // 极简正向拍平列表条目 DSL：
-// 每条 ChatTimelineRow 即为一个独立 LazyColumn 项（回合头 / TG 积木泡或无缝切片 / 底栏 / 用户泡 / 摘要 / 事件卡）；
+// 每条 ChatTimelineRow 即为一个独立 LazyColumn 项（回合头 / 单消息气泡或无缝切片 / 底栏 / 用户泡 / 摘要 / 事件卡）；
 // 等待指示器画在末行下方，随末行滚动且不改变列表项结构。
 internal fun LazyListScope.messageItems(
     messages: List<ChatMessage>,

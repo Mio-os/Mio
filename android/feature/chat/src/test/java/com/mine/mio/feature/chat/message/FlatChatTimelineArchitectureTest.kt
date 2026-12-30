@@ -49,10 +49,11 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * 极简拍平 TG 积木行架构端到端回归测试：
- * 1. 单条助手消息中「正文1 → 工具 → 正文2 → 工具 → 正文3」严格拆分为 1 独立头 + 3 独立 TG 积木泡（First/Middle/Last）+ 1 底栏，严禁合并；
- * 2. 长篇 Markdown 单批次自动拍平为多条 openTop/openBottom 无缝 LazyColumn 切片，双向滚屏零漂移并能精确按 rowKey 恢复读位；
- * 3. 离线压测语料与静态预模糊玻璃宿主（ChatBenchHost）端到端挂载与滑动无异常。
+ * 极简拍平单消息单气泡架构端到端回归测试：
+ * 1. 单条助手消息中「正文1 → 工具 → 正文2 → 工具 → 正文3」合并为 1 独立头 + 1 个完整 Solo 气泡 + 1 底栏，零 FusedBubbleGap 碎缝；
+ * 2. 同回合跨消息自动化续跑（GOAL）保留按消息分泡提醒（First/Last + FusedBubbleGap），每条消息内部多步各自合为单泡；
+ * 3. 长篇 Markdown 单批次（含多步尾部长文）自动拍平为多条 openTop/openBottom 无缝 LazyColumn 切片，双向滚屏零漂移并精确恢复读位；
+ * 4. 离线压测语料与静态预模糊玻璃宿主（ChatBenchHost）端到端挂载与滑动无异常。
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w393dp-h800dp-xhdpi")
@@ -60,7 +61,7 @@ class FlatChatTimelineArchitectureTest {
     @get:Rule val compose = createComposeRule()
 
     @Test
-    fun singleMessageWithInterleavedToolsSplitsIntoThreeTgStackedBubblesAndOneHeader() {
+    fun singleMessageWithInterleavedToolsMergesIntoOneSoloBubbleAndOneHeader() {
         val messages = listOf(
             ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("排查性能问题"))),
             ChatMessage(
@@ -85,24 +86,23 @@ class FlatChatTimelineArchitectureTest {
         val turns = computeTurnPresentations(messages, generating = false, config = config)
         val rows = computeChatTimelineRows(messages, turns, generating = false, hasUserMessage = true, config = config)
 
-        // 用户行 + 1 助手独立顶栏 + 3 独立 TG 积木气泡 + 1 助手底栏 = 6 行
+        // 用户行 + 1 助手独立顶栏 + 1 统一 Solo 助手气泡 + 1 助手底栏 = 4 行
         val headerRows = rows.filterIsInstance<ChatTimelineRow.TurnHeader>().filter { !it.isUser }
         val bubbleRows = rows.filterIsInstance<ChatTimelineRow.AssistantBubble>()
         val footerRows = rows.filterIsInstance<ChatTimelineRow.TurnFooter>()
         assertEquals("One assistant turn must emit exactly 1 independent TurnHeader row", 1, headerRows.size)
-        assertEquals("Interleaved Text→Tool→Text→Tool→Text MUST split into 3 separate TG bubbles", 3, bubbleRows.size)
+        assertEquals("Interleaved Text→Tool→Text→Tool→Text MUST merge into 1 single Solo bubble", 1, bubbleRows.size)
         assertEquals("One assistant turn must emit exactly 1 TurnFooter row", 1, footerRows.size)
 
-        // 严格验证 TG 积木圆角位置与 2dp 间距
-        assertEquals(BubbleGroupPosition.First, bubbleRows[0].bubblePosition)
-        assertEquals(ChatRowGap.FusedBubbleGap, bubbleRows[0].gapAfter)
-        assertEquals(BubbleGroupPosition.Middle, bubbleRows[1].bubblePosition)
-        assertEquals(ChatRowGap.FusedBubbleGap, bubbleRows[1].gapAfter)
-        assertEquals(BubbleGroupPosition.Last, bubbleRows[2].bubblePosition)
-        assertEquals(ChatRowGap.ActionRowGap, bubbleRows[2].gapAfter)
-        assertTrue(bubbleRows.all { !it.openTop && !it.openBottom })
+        // 严格验证单泡 Solo 圆角与无 FusedBubbleGap
+        assertEquals(BubbleGroupPosition.Solo, bubbleRows[0].bubblePosition)
+        assertEquals(ChatRowGap.ActionRowGap, bubbleRows[0].gapAfter)
+        assertFalse(bubbleRows[0].openTop)
+        assertFalse(bubbleRows[0].openBottom)
+        val whole = bubbleRows[0].slice as AssistantBubbleSlice.WholeBatch
+        assertEquals(3, whole.items.size)
 
-        // 真实 Compose 挂载验证：唯一头像头 + 右侧流程胶囊 + 三段独立正文全部渲染
+        // 真实 Compose 挂载验证：唯一头像头 + 右侧流程胶囊 + 三段正文同框渲染
         compose.setContent {
             MioTheme {
                 Box(Modifier.width(393.dp).height(760.dp)) {
@@ -110,7 +110,7 @@ class FlatChatTimelineArchitectureTest {
                         messages = messages,
                         config = config,
                         innerPadding = PaddingValues(bottom = 64.dp),
-                        sessionId = "s-tg-3",
+                        sessionId = "s-single-bubble",
                     )
                 }
             }

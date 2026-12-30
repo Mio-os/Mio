@@ -411,20 +411,19 @@ describe("Task D5 (T14): StylePack.chatStage 全 4 槽接入、60Hz 窄订阅、
       </div>,
     );
 
-    // 1) MessageFrame：用户消息 + 助手双批次 + 等待气泡全部命中 0px 硬框，零默认气泡类
+    // 1) MessageFrame：用户消息 + 助手单泡（含两段内部正文锚点）+ 等待气泡全部命中 0px 硬框，零默认气泡类
     const timelineEl = screen.getByTestId("stage-timeline");
     const frames = timelineEl.querySelectorAll('[data-testid="docflow-message-frame"]');
-    expect(frames).toHaveLength(5);
+    expect(frames).toHaveLength(4);
     expect(frames[0].getAttribute("data-frame-role")).toBe("User");
     expect(frames[1].getAttribute("data-frame-role")).toBe("Assistant");
-    expect(frames[1].getAttribute("data-prose-anchor")).toBe("a-doc-1:batch:0");
-    expect(frames[2].getAttribute("data-frame-role")).toBe("Assistant");
-    expect(frames[2].getAttribute("data-prose-anchor")).toBe("a-doc-1:batch:1");
-    expect(frames[3].getAttribute("data-frame-role")).toBe("User");
-    expect(frames[4].getAttribute("data-frame-role")).toBe("Assistant");
-    expect(frames[4].getAttribute("data-frame-message-id")).toBe("live-wait-d5");
-    expect(frames[4].getAttribute("data-frame-streaming")).toBe("true");
-    expect(frames[4].textContent).toContain("等待模型响应…");
+    expect(frames[1].querySelector('[data-prose-anchor="a-doc-1:batch:0"]')).not.toBeNull();
+    expect(frames[1].querySelector('[data-prose-anchor="a-doc-1:batch:1"]')).not.toBeNull();
+    expect(frames[2].getAttribute("data-frame-role")).toBe("User");
+    expect(frames[3].getAttribute("data-frame-role")).toBe("Assistant");
+    expect(frames[3].getAttribute("data-frame-message-id")).toBe("live-wait-d5");
+    expect(frames[3].getAttribute("data-frame-streaming")).toBe("true");
+    expect(frames[3].textContent).toContain("等待模型响应…");
     expect(timelineEl.querySelector(".mio-slot-assistant-bubble")).toBeNull();
     expect(timelineEl.querySelector(".mio-slot-user-bubble")).toBeNull();
 

@@ -23,7 +23,7 @@ import { WebSearchReportCard } from "./WebSearchReportCard";
 export interface AssistantBatchCardsProps {
   messageId: string;
   batches: readonly AssistantContentBatch[];
-  batchPositions: readonly BubbleGroupPosition[];
+  bubblePosition: BubbleGroupPosition;
   showMessageBubble: boolean;
   streaming: boolean;
   sessionBusy: boolean;
@@ -32,15 +32,108 @@ export interface AssistantBatchCardsProps {
   onEnterReading: () => void;
 }
 
+function renderBatchParts(
+  batch: AssistantContentBatch,
+  isLastBatch: boolean,
+  messageId: string,
+  streaming: boolean,
+  sessionBusy: boolean,
+  onUnfoldSummary: ((summaryId: string) => void) | undefined,
+  onA2uiAction: ((actionText: string) => void) | undefined,
+  onEnterReading: () => void,
+) {
+  return batch.parts.map((part, partIdx) => {
+    if (part.type === "text") {
+      const isTail = isLastBatch && partIdx === batch.parts.length - 1;
+      return (
+        <MarkdownRenderer
+          key={`t-${partIdx}`}
+          content={part.content}
+          streaming={streaming && isTail}
+        />
+      );
+    }
+    if (part.type === "image") {
+      return (
+        <div key={`img-${partIdx}`} className="my-2">
+          <MessageImageAttachment url={part.url} />
+        </div>
+      );
+    }
+    if (part.type === "document") {
+      return (
+        <div key={`doc-${partIdx}`} className="my-2">
+          <MessageDocumentAttachment url={part.url} fileName={part.fileName} />
+        </div>
+      );
+    }
+    if (part.type === "a2ui") {
+      return (
+        <A2uiCard
+          key={`a2-${partIdx}`}
+          raw={part.raw}
+          streaming={streaming}
+          onAction={onA2uiAction}
+          onEnterReading={onEnterReading}
+        />
+      );
+    }
+    if (part.type === "summary") {
+      return (
+        <Surface
+          key={`s-${partIdx}`}
+          slot="inset"
+          className="my-2 rounded-mio-md border-dashed px-3.5 py-2.5 text-mio-sm text-[var(--mio-text-muted)]"
+        >
+          <div className="mb-1 flex select-none items-center justify-between gap-2">
+            <span className="font-medium text-[var(--mio-text)]">上下文压缩摘要</span>
+            {onUnfoldSummary && !streaming && !sessionBusy && (
+              <Button
+                variant="ghost"
+                size="xs"
+                pill
+                onClick={() => {
+                  onEnterReading();
+                  onUnfoldSummary(messageId);
+                }}
+                className="h-auto bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
+              >
+                展开原文
+              </Button>
+            )}
+          </div>
+          <div className="select-text whitespace-pre-wrap">{part.content}</div>
+        </Surface>
+      );
+    }
+    if (part.type === "mcp_app") {
+      return (
+        <McpAppCard
+          key={`mcp-${partIdx}`}
+          serverId={part.serverId}
+          toolName={part.toolName}
+          resourceUri={part.resourceUri}
+          title={part.title}
+          resultJson={part.resultJson}
+        />
+      );
+    }
+    if (part.type === "web_search") {
+      return <WebSearchReportCard key={`ws-${partIdx}`} report={part.report} />;
+    }
+    return null;
+  });
+}
+
 /**
- * 纯助手正文批次气泡组：
- * 仅渲染非过程类可见内容（Markdown/图片/文档/A2UI/摘要/MCP App/搜索报告），
- * 通过 data-prose-anchor 支持过程时间线精准跳转与高亮闪回。
+ * 单条助手消息统一正文气泡：
+ * 将本条消息内全部非过程可见内容（Markdown/图片/文档/A2UI/摘要/MCP App/搜索报告）装入唯一 MessageFrame，
+ * 多段时在气泡内以自然段距顺排并通过 data-prose-anchor 支持过程时间线精准跳转与高亮闪回。
  */
 export const AssistantBatchCards = memo(function AssistantBatchCards({
   messageId,
   batches,
-  batchPositions,
+  bubblePosition,
   showMessageBubble,
   streaming,
   sessionBusy,
@@ -53,108 +146,42 @@ export const AssistantBatchCards = memo(function AssistantBatchCards({
 
   if (batches.length === 0) return null;
 
-  return (
-    <div className="flex w-full flex-col gap-1">
-      {batches.map((batch, batchIdx) => {
-        const position = batchPositions[batchIdx] ?? "solo";
-        const isLastBatch = batchIdx === batches.length - 1;
+  const singleAnchor = batches.length === 1 ? batches[0].proseAnchorKey : undefined;
 
-        return (
-          <MessageFrame
-            key={batch.proseAnchorKey}
-            role="Assistant"
-            messageId={messageId}
-            showBubble={showMessageBubble}
-            streaming={streaming}
-            surfaceSlot="assistantBubble"
-            batchPosition={position}
-            proseAnchor={batch.proseAnchorKey}
-          >
-            {batch.parts.map((part, partIdx) => {
-              if (part.type === "text") {
-                const isTail = isLastBatch && partIdx === batch.parts.length - 1;
-                return (
-                  <MarkdownRenderer
-                    key={`t-${partIdx}`}
-                    content={part.content}
-                    streaming={streaming && isTail}
-                  />
-                );
-              }
-              if (part.type === "image") {
-                return (
-                  <div key={`img-${partIdx}`} className="my-2">
-                    <MessageImageAttachment url={part.url} />
-                  </div>
-                );
-              }
-              if (part.type === "document") {
-                return (
-                  <div key={`doc-${partIdx}`} className="my-2">
-                    <MessageDocumentAttachment url={part.url} fileName={part.fileName} />
-                  </div>
-                );
-              }
-              if (part.type === "a2ui") {
-                return (
-                  <A2uiCard
-                    key={`a2-${partIdx}`}
-                    raw={part.raw}
-                    streaming={streaming}
-                    onAction={onA2uiAction}
-                    onEnterReading={onEnterReading}
-                  />
-                );
-              }
-              if (part.type === "summary") {
-                return (
-                  <Surface
-                    key={`s-${partIdx}`}
-                    slot="inset"
-                    className="my-2 rounded-mio-md border-dashed px-3.5 py-2.5 text-mio-sm text-[var(--mio-text-muted)]"
-                  >
-                    <div className="mb-1 flex select-none items-center justify-between gap-2">
-                      <span className="font-medium text-[var(--mio-text)]">上下文压缩摘要</span>
-                      {onUnfoldSummary && !streaming && !sessionBusy && (
-                        <Button
-                          variant="ghost"
-                          size="xs"
-                          pill
-                          onClick={() => {
-                            onEnterReading();
-                            onUnfoldSummary(messageId);
-                          }}
-                          className="h-auto bg-[var(--mio-accent-soft)]/80 px-2.5 py-0.5 text-mio-xs font-medium text-[var(--mio-accent-soft-fg)]"
-                        >
-                          展开原文
-                        </Button>
-                      )}
-                    </div>
-                    <div className="select-text whitespace-pre-wrap">{part.content}</div>
-                  </Surface>
-                );
-              }
-              if (part.type === "mcp_app") {
-                return (
-                  <McpAppCard
-                    key={`mcp-${partIdx}`}
-                    serverId={part.serverId}
-                    toolName={part.toolName}
-                    resourceUri={part.resourceUri}
-                    title={part.title}
-                    resultJson={part.resultJson}
-                  />
-                );
-              }
-              if (part.type === "web_search") {
-                return <WebSearchReportCard key={`ws-${partIdx}`} report={part.report} />;
-              }
-              return null;
-            })}
-          </MessageFrame>
-        );
-      })}
-    </div>
+  return (
+    <MessageFrame
+      role="Assistant"
+      messageId={messageId}
+      showBubble={showMessageBubble}
+      streaming={streaming}
+      surfaceSlot="assistantBubble"
+      batchPosition={bubblePosition}
+      proseAnchor={singleAnchor}
+    >
+      <div className="flex w-full flex-col gap-3">
+        {batches.map((batch, batchIdx) => {
+          const isLastBatch = batchIdx === batches.length - 1;
+          return (
+            <div
+              key={batch.proseAnchorKey}
+              data-prose-anchor={batches.length > 1 ? batch.proseAnchorKey : undefined}
+              className="min-w-0 rounded-mio-sm"
+            >
+              {renderBatchParts(
+                batch,
+                isLastBatch,
+                messageId,
+                streaming,
+                sessionBusy,
+                onUnfoldSummary,
+                onA2uiAction,
+                onEnterReading,
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </MessageFrame>
   );
 });
 

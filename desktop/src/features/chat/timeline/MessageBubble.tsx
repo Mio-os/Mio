@@ -75,14 +75,6 @@ export interface MessageBubbleProps {
   onA2uiAction?: (actionText: string) => void;
 }
 
-function localBatchPositions(count: number): BubbleGroupPosition[] {
-  if (count <= 0) return [];
-  if (count === 1) return ["solo"];
-  return Array.from({ length: count }, (_, idx) =>
-    idx === 0 ? "first" : idx === count - 1 ? "last" : "middle",
-  );
-}
-
 export const MessageBubble = memo(function MessageBubble(props: MessageBubbleProps) {
   if (props.turnPresentation && !props.turnPresentation.renderRow) return null;
   return <MessageBubbleContent {...props} />;
@@ -158,13 +150,7 @@ function MessageBubbleContent({
     return extractAssistantContentBatches(message.id, displayParts);
   }, [isUser, turnPresentation, hasRegexTransform, message.id, displayParts]);
 
-  const batchPositions = useMemo(() => {
-    if (turnPresentation && !hasRegexTransform) return turnPresentation.batchPositions;
-    if (turnPresentation && contentBatches.length === turnPresentation.batchPositions.length) {
-      return turnPresentation.batchPositions;
-    }
-    return localBatchPositions(contentBatches.length);
-  }, [turnPresentation, hasRegexTransform, contentBatches.length]);
+  const bubblePosition: BubbleGroupPosition = turnPresentation?.bubblePosition ?? "solo";
 
   const standaloneTimeline = useMemo(
     () =>
@@ -394,7 +380,7 @@ function MessageBubbleContent({
         <AssistantBatchCards
           messageId={message.id}
           batches={contentBatches}
-          batchPositions={batchPositions}
+          bubblePosition={bubblePosition}
           showMessageBubble={showMessageBubble}
           streaming={streaming}
           sessionBusy={sessionBusy}

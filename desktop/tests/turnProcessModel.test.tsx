@@ -83,7 +83,7 @@ describe("turnProcessModel, computeDesktopTurnPresentations & deleteTurnMessages
 
     const { rows, processTurns } = computeDesktopTurnPresentations([m1], "model", "m-default", false);
     expect(rows[0].contentBatches).toHaveLength(2);
-    expect(rows[0].batchPositions).toEqual(["first", "last"]);
+    expect(rows[0].bubblePosition).toBe("solo");
     expect(rows[0].turnCopyableText).toBe("第一段\n\n第二段");
 
     const proseMarkers = rows[0].turnTimeline.entries.filter((e) => e.kind === "prose_marker");
@@ -157,7 +157,7 @@ describe("turnProcessModel, computeDesktopTurnPresentations & deleteTurnMessages
 
     expect(rows[0].showAssistantHeader).toBe(true);
     expect(rows[0].renderRow).toBe(true);
-    expect(rows[0].batchPositions).toEqual(["first"]);
+    expect(rows[0].bubblePosition).toBe("first");
     expect(rows[0].turnMessageIds).toEqual(["a1", "ev_goal", "a2_proc_only", "ev_same_run", "a3"]);
     expect(rows[0].turnEndMessageId).toBe("a3");
     expect(rows[0].turnEndIndex).toBe(4);
@@ -198,7 +198,7 @@ describe("turnProcessModel, computeDesktopTurnPresentations & deleteTurnMessages
     expect(rows[4].renderRow).toBe(true);
     expect(rows[4].showAssistantHeader).toBe(false);
     expect(rows[4].isTurnContinuation).toBe(true);
-    expect(rows[4].batchPositions).toEqual(["last"]);
+    expect(rows[4].bubblePosition).toBe("last");
     expect(rows[4].showBottomActions).toBe(true);
     expect(rows[4].showDeliverables).toBe(true);
     expect(rows[4].turnDeliverables).toEqual([

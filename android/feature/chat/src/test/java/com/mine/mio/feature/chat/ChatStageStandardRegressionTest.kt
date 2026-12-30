@@ -315,9 +315,11 @@ class ChatStageStandardRegressionTest {
         }
         compose.waitForIdle()
 
-        assertTrue("Standalone multi-batch BubbleParts(isUser=false) must call MessageFrame for both batches, got ${frameCalls.size}", frameCalls.size >= 2)
+        assertEquals("Standalone multi-step BubbleParts(isUser=false) must route through 1 unified MessageFrame, got ${frameCalls.size}", 1, frameCalls.size)
         assertTrue("All calls must have isUser=false", frameCalls.all { !it.first })
         assertTrue("suspendMessageBubble=true must pass surfaceVisible=false", frameCalls.all { !it.second })
+        compose.onNodeWithText("第一批次独立正文").assertIsDisplayed()
+        compose.onNodeWithText("第二批次独立正文").assertIsDisplayed()
 
         frameCalls.clear()
         compose.runOnIdle { suspendBubble = false }

@@ -50,7 +50,7 @@ interface MessageTimelineProps {
 
 /**
  * 桌面端主聊天单轨时间线视图壳：
- * - 正向列表 + 单消息单列表项（按 Turn 聚合单头像、流程胶囊与纯正文批次气泡，历史前缀零重读）；
+ * - 正向列表 + 单消息单列表项（按 Turn 聚合单头像、流程胶囊与单消息统一正文气泡，历史前缀零重读）；
  * - 滚动物理引擎与防跳约束收口至 `useTimelineScroll`（Vercel `use-stick-to-bottom` + 安卓 `FollowState`/`TopStageAnchor`/`SavedScroll`）。
  */
 export function MessageTimeline({

@@ -29,6 +29,7 @@ internal const val StreamingSliceMinBlocksForChars = 4
 internal data class StreamedPeelState(
     val headBlockCount: Int,
     val peelCount: Int,
+    val anchorEntryKey: Int = -1,
 )
 
 // 列表行统一锚点契约：供滚动控制器、位置记忆与分页预取解耦消费。
@@ -51,7 +52,7 @@ internal data class MessageReadRow(
 // 列表相邻行之间的竖直间距级别。
 internal enum class ChatRowGap {
     None,            // 0.dp — 同一长气泡内部无缝切片延续，或列表末行
-    FusedBubbleGap,  // shapes.groupItemSpacing (2.dp) — 同回合 TG 积木气泡间距
+    FusedBubbleGap,  // shapes.groupItemSpacing (2.dp) — 同回合跨消息续跑气泡间距
     HeaderToBodyGap, // AvatarBubbleGap (8.dp) — 头像顶栏与首气泡间距
     ActionRowGap,    // 2.dp — 尾气泡与回合底栏间距
     TurnGap,         // Dimens.spacingM (12.dp) — 跨回合/跨消息间距
@@ -76,7 +77,7 @@ internal sealed interface AssistantBodyItem {
     ) : AssistantBodyItem
 }
 
-// 单条助手消息内部按过程分隔（Thinking / Tool / Hook）切出的独立 TG 积木批次。
+// 单条助手消息的全部可见正文与内嵌媒体卡聚合载体（单消息合并为唯一气泡，跨消息续跑仍各自独立）。
 @Immutable
 internal data class AssistantContentBatch(
     val batchKey: String,
@@ -103,6 +104,7 @@ internal sealed interface AssistantBubbleSlice {
         val artifact: MarkdownArtifact,
         val startIndex: Int,
         val blocks: List<StableMarkdownBlock>,
+        val leadingItems: List<AssistantBodyItem> = emptyList(),
     ) : AssistantBubbleSlice
 
     data class AuxiliaryItems(
@@ -205,7 +207,7 @@ internal fun ChatTimelineRow.withGapAfter(gap: ChatRowGap): ChatTimelineRow = wh
     is ChatTimelineRow.EventTrigger -> copy(gapAfter = gap)
 }
 
-// 位置记忆行下标定位：优先精确命中 rowKey（直达具体积木气泡/长文切片），旧版数据平滑回退 messageId 首行。
+// 位置记忆行下标定位：优先精确命中 rowKey（直达具体气泡或长文切片），旧版数据平滑回退 messageId 首行。
 internal fun SavedScroll.rowIndexOf(rows: List<ChatRowAnchor>): Int? {
     if (!rowKey.isNullOrEmpty()) {
         val exact = rows.indexOfFirst { it.stableKey == rowKey }
@@ -215,37 +217,25 @@ internal fun SavedScroll.rowIndexOf(rows: List<ChatRowAnchor>): Int? {
     return rows.indexOfFirst { it.messageId == anchorId }.takeIf { it >= 0 }
 }
 
-// 严格按过程块（Thinking / Tool / Hook）切分单条助手消息的可见正文批次：
-// 同一条消息中「正文1 → 工具 → 正文2 → 工具 → 正文3」绝不合并成单一大泡，必须拆为 3 个独立 TG 积木气泡。
+// 将单条助手消息的全部可见正文与已完成媒体任务卡按原序聚合成唯一气泡批次（不再因过程块切碎为多泡）：
+// - 思考/非媒体工具/钩子及其回显图仍归过程抽屉；
+// - 同一条消息内「正文1 → 工具 → 正文2 → 工具 → 正文3」统一留在单个气泡壳内自然顺排；
+// - 跨消息自动化续跑（Goal / SAME_RUN 触发的新一条助手消息）各自产出 1 个批次，保留分泡提醒。
 internal fun extractAssistantBatches(
     blocks: List<MessagePartBlock>,
     replyImage: ChatMessagePart.Image? = null,
 ): List<AssistantContentBatch> {
-    val batches = mutableListOf<AssistantContentBatch>()
-    val current = mutableListOf<AssistantBodyItem>()
+    val items = mutableListOf<AssistantBodyItem>()
     var videoOrd = 0
     var imageOrd = 0
-
-    fun flushCurrent() {
-        if (current.isEmpty()) return
-        val first = current.first()
-        val key = when (first) {
-            is AssistantBodyItem.Content -> "c${first.block.entryKey}"
-            is AssistantBodyItem.MediaTool -> "m:${first.key}"
-        }
-        batches.add(AssistantContentBatch(batchKey = key, items = current.toList()))
-        current.clear()
-    }
 
     for (block in blocks) {
         when (block) {
             is MessagePartBlock.ThinkingBlock -> {
-                flushCurrent()
-                val mediaCards = mutableListOf<AssistantBodyItem>()
                 for (step in block.steps) {
                     if (step is ChatMessagePart.Tool && isCompletedMediaTaskTool(step)) {
                         when (step.name) {
-                            "generate_video" -> mediaCards.add(
+                            "generate_video" -> items.add(
                                 AssistantBodyItem.MediaTool(
                                     tool = step,
                                     kind = MediaTaskCardKind.VIDEO,
@@ -253,7 +243,7 @@ internal fun extractAssistantBatches(
                                     key = step.toolCallId?.takeIf(String::isNotBlank)?.let { "video:$it" } ?: "video:${videoOrd++}",
                                 ),
                             )
-                            "generate_image_advanced" -> mediaCards.add(
+                            "generate_image_advanced" -> items.add(
                                 AssistantBodyItem.MediaTool(
                                     tool = step,
                                     kind = MediaTaskCardKind.COMFY_IMAGE,
@@ -264,27 +254,15 @@ internal fun extractAssistantBatches(
                         }
                     }
                 }
-                if (mediaCards.isNotEmpty()) {
-                    val firstMedia = mediaCards.first() as AssistantBodyItem.MediaTool
-                    batches.add(AssistantContentBatch(batchKey = "m:${firstMedia.key}", items = mediaCards))
-                }
             }
             is MessagePartBlock.ContentBlock -> {
                 if (block.isVisibleAssistantBlock()) {
-                    current.add(AssistantBodyItem.Content(block))
+                    items.add(AssistantBodyItem.Content(block))
                 }
             }
         }
     }
-    flushCurrent()
 
-    if (replyImage != null) {
-        if (batches.isEmpty()) {
-            batches.add(AssistantContentBatch(batchKey = "ri", items = emptyList(), replyImage = replyImage))
-        } else {
-            val last = batches.removeAt(batches.lastIndex)
-            batches.add(last.copy(replyImage = replyImage))
-        }
-    }
-    return batches
+    if (items.isEmpty() && replyImage == null) return emptyList()
+    return listOf(AssistantContentBatch(batchKey = "body", items = items.toList(), replyImage = replyImage))
 }

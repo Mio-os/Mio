@@ -83,7 +83,7 @@ private val BenchPopoverMenuOptions = listOf("对话视图", "轨迹视图", "�
 
 /**
  * 确定性离线重型聊天压测语料（供 Macrobenchmark 与 Compose 布局回归测试共用）：
- * 覆盖单消息多批次工具输出（Text→Tool→Text）、万字长 Markdown、代码块、表格与摘要卡。
+ * 覆盖单消息多步工具输出（Text→Tool→Text）、万字长 Markdown、代码块、表格与摘要卡。
  */
 fun buildBenchSessionMessages(turns: Int = BenchTurnsCount): List<ChatMessage> {
     val out = ArrayList<ChatMessage>(turns * 2 + 1)

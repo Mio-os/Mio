@@ -113,7 +113,7 @@ describe("TurnProcessPill, pure assistant batch bubbles & MessageTimeline integr
     expect(onOpenProcess).toHaveBeenCalledWith("a-hidden");
   });
 
-  it("renders two fused batch bubbles with data-prose-anchor keys for interleaved thinking/text/tool/text", () => {
+  it("renders a single unified assistant bubble with per-segment data-prose-anchor keys for interleaved thinking/text/tool/text", () => {
     const assistantMsg = msg("a-interleaved", "Assistant", "", {
       parts: [
         { type: "thinking", content: "分析", createdAt: 1_000, finishedAt: 1_500 },
@@ -127,6 +127,16 @@ describe("TurnProcessPill, pure assistant batch bubbles & MessageTimeline integr
           status: "SUCCEEDED",
         },
         { type: "text", content: "第二段" },
+        {
+          type: "tool",
+          name: "grep",
+          arguments: "{}",
+          content: "ok",
+          running: false,
+          status: "SUCCEEDED",
+        },
+        { type: "image", url: "https://example.com/tool-echo.png" },
+        { type: "text", content: "第三段" },
       ],
     }).message;
 
@@ -144,13 +154,123 @@ describe("TurnProcessPill, pure assistant batch bubbles & MessageTimeline integr
       />,
     );
 
-    const batch0 = container.querySelector('[data-prose-anchor="a-interleaved:batch:0"]');
-    const batch1 = container.querySelector('[data-prose-anchor="a-interleaved:batch:1"]');
-    expect(batch0).toBeTruthy();
-    expect(batch1).toBeTruthy();
-    expect(batch0?.textContent).toContain("第一段");
-    expect(batch1?.textContent).toContain("第二段");
+    const assistantBubbles = container.querySelectorAll(".mio-slot-assistant-bubble");
+    expect(assistantBubbles).toHaveLength(1);
+    expect(assistantBubbles[0].className).toContain("rounded-mio-xl");
+    expect(assistantBubbles[0].className).toContain("rounded-tl-mio-xs");
+    expect(assistantBubbles[0].className).not.toContain("rounded-b-mio-xs");
+
+    const seg0 = assistantBubbles[0].querySelector('[data-prose-anchor="a-interleaved:batch:0"]');
+    const seg1 = assistantBubbles[0].querySelector('[data-prose-anchor="a-interleaved:batch:1"]');
+    const seg2 = assistantBubbles[0].querySelector('[data-prose-anchor="a-interleaved:batch:2"]');
+    expect(seg0?.textContent).toContain("第一段");
+    expect(seg1?.textContent).toContain("第二段");
+    expect(seg2?.textContent).toContain("第三段");
     expect(container.textContent).not.toContain("read_file");
+    expect(assistantBubbles[0].querySelector('img[src="https://example.com/tool-echo.png"]')).toBeNull();
+  });
+
+  it("keeps multi-message continuation bubbles separated while merging intra-message steps into one bubble each", () => {
+    const messages = [
+      msg("u1", "User", "开始").message,
+      msg("a1", "Assistant", "", {
+        modelId: "m1",
+        parts: [
+          { type: "text", content: "续跑前第一段" },
+          { type: "tool", name: "read_file", arguments: "{}", content: "ok", running: false, status: "SUCCEEDED" },
+          { type: "text", content: "续跑前第二段" },
+        ],
+      }).message,
+      msg("ev_goal", "User", "目标续跑触发", { source: "goal" }).message,
+      msg("a2", "Assistant", "", {
+        modelId: "m1",
+        parts: [
+          { type: "text", content: "续跑后第一段" },
+          { type: "tool", name: "grep", arguments: "{}", content: "ok", running: false, status: "SUCCEEDED" },
+          { type: "text", content: "续跑后第二段" },
+        ],
+      }).message,
+    ];
+
+    const { container } = render(
+      <MessageTimeline
+        sessionId="s-multi-msg-single-bubble"
+        messages={messages}
+        models={[]}
+        versions={{}}
+        liveReply={null}
+        loading={false}
+        autoFollow={true}
+        onOpenProcess={() => {}}
+        {...noopHandlers}
+      />,
+    );
+
+    const assistantBubbles = container.querySelectorAll(".mio-slot-assistant-bubble");
+    expect(assistantBubbles).toHaveLength(2);
+    expect(assistantBubbles[0].textContent).toContain("续跑前第一段");
+    expect(assistantBubbles[0].textContent).toContain("续跑前第二段");
+    expect(assistantBubbles[0].className).toContain("rounded-b-mio-xs");
+    expect(assistantBubbles[1].textContent).toContain("续跑后第一段");
+    expect(assistantBubbles[1].textContent).toContain("续跑后第二段");
+    expect(assistantBubbles[1].className).toContain("rounded-t-mio-xs");
+  });
+
+  it("preserves first segment DOM node identity when a streaming message grows from 1 prose segment to 2 after a tool call", () => {
+    const u1 = msg("u1", "User", "开始").message;
+    const { container, rerender } = render(
+      <MessageTimeline
+        sessionId="s-stream-seg-stability"
+        messages={[u1]}
+        models={[]}
+        versions={{}}
+        sessionBusy={true}
+        liveReply={{
+          replyId: "live-seg",
+          startedAt: 1_000,
+          parts: [{ type: "text", content: "先检查一下代码。" }],
+        }}
+        loading={false}
+        autoFollow={true}
+        onOpenProcess={() => {}}
+        {...noopHandlers}
+      />,
+    );
+
+    const firstBubbleBefore = container.querySelector(".mio-slot-assistant-bubble");
+    const firstParagraphBefore = screen.getByText("先检查一下代码。");
+    expect(firstBubbleBefore?.getAttribute("data-prose-anchor")).toBe("live-seg:batch:0");
+
+    rerender(
+      <MessageTimeline
+        sessionId="s-stream-seg-stability"
+        messages={[u1]}
+        models={[]}
+        versions={{}}
+        sessionBusy={true}
+        liveReply={{
+          replyId: "live-seg",
+          startedAt: 1_000,
+          parts: [
+            { type: "text", content: "先检查一下代码。" },
+            { type: "tool", name: "read_file", arguments: "{}", content: "ok", running: false, status: "SUCCEEDED" },
+            { type: "text", content: "查完了，结论如下。" },
+          ],
+        }}
+        loading={false}
+        autoFollow={true}
+        onOpenProcess={() => {}}
+        {...noopHandlers}
+      />,
+    );
+
+    const bubblesAfter = container.querySelectorAll(".mio-slot-assistant-bubble");
+    expect(bubblesAfter).toHaveLength(1);
+    expect(bubblesAfter[0]).toBe(firstBubbleBefore);
+    expect(screen.getByText("先检查一下代码。")).toBe(firstParagraphBefore);
+    expect(bubblesAfter[0].getAttribute("data-prose-anchor")).toBeNull();
+    expect(bubblesAfter[0].querySelector('[data-prose-anchor="live-seg:batch:0"]')).toBeTruthy();
+    expect(bubblesAfter[0].querySelector('[data-prose-anchor="live-seg:batch:1"]')).toBeTruthy();
   });
 
   it("suppresses folded EventTriggerCard, regenerates tail turn head directly, and deletes whole multi-message turn", () => {
@@ -199,7 +319,88 @@ describe("TurnProcessPill, pure assistant batch bubbles & MessageTimeline integr
     expect(onDeleteTurn).toHaveBeenCalledWith(["a1", "ev_goal", "a2"]);
   });
 
-  it("wires jumpToProseRef to scrollIntoView and flash target batch anchor", () => {
+  it("renders all non-text visible blocks in order inside one assistant bubble while keeping tool-echo images out", () => {
+    const assistantMsg = msg("a-rich-single", "Assistant", "", {
+      parts: [
+        { type: "text", content: "第一段引导语" },
+        {
+          type: "tool",
+          name: "screenshot",
+          arguments: "{}",
+          content: "ok",
+          running: false,
+          status: "SUCCEEDED",
+        },
+        { type: "image", url: "https://example.com/echo-hidden.png" },
+        { type: "text", content: "第二段说明文字" },
+        {
+          type: "web_search",
+          report: {
+            queries: ["mio single bubble"],
+            sources: [{ title: "Mio 检索来源", url: "https://example.com/mio" }],
+            status: "done",
+          },
+        },
+        {
+          type: "a2ui",
+          raw: JSON.stringify({
+            createSurface: { surfaceId: "s1", catalogId: "mio.standard" },
+            updateComponents: {
+              surfaceId: "s1",
+              components: [{ id: "root", component: "Text", text: "A2UI内嵌卡片正文" }],
+            },
+          }),
+        },
+        {
+          type: "mcp_app",
+          serverId: "srv-1",
+          toolName: "open_chart",
+          resourceUri: "ui://chart/1",
+          title: "互动图表应用",
+          arguments: "{}",
+          resultJson: "{}",
+        },
+        { type: "document", url: "mio://doc/spec.pdf", fileName: "architecture-spec.pdf" },
+        { type: "image", url: "https://example.com/prose-visible.png" },
+      ],
+    }).message;
+
+    const { container } = render(
+      <MessageTimeline
+        sessionId="s-rich-single"
+        messages={[assistantMsg]}
+        models={[]}
+        versions={{}}
+        liveReply={null}
+        loading={false}
+        autoFollow={true}
+        onOpenProcess={() => {}}
+        {...noopHandlers}
+      />,
+    );
+
+    const bubbles = container.querySelectorAll(".mio-slot-assistant-bubble");
+    expect(bubbles).toHaveLength(1);
+    const bubble = bubbles[0];
+    expect(bubble.querySelector('img[src="https://example.com/echo-hidden.png"]')).toBeNull();
+
+    const text1 = within(bubble as HTMLElement).getByText("第一段引导语");
+    const text2 = within(bubble as HTMLElement).getByText("第二段说明文字");
+    const searchEl = within(bubble as HTMLElement).getByText(/mio single bubble/);
+    const a2uiEl = bubble.querySelector('[style*="--a2ui-color-background"]');
+    expect(a2uiEl).toBeTruthy();
+    const mcpEl = within(bubble as HTMLElement).getByText("互动图表应用");
+    const docEl = within(bubble as HTMLElement).getByText("architecture-spec.pdf");
+    const proseImg = bubble.querySelector('img[src="https://example.com/prose-visible.png"]');
+    expect(proseImg).toBeTruthy();
+
+    const ordered: Node[] = [text1, text2, searchEl, a2uiEl!, mcpEl, docEl, proseImg!];
+    for (let i = 0; i < ordered.length - 1; i++) {
+      expect(ordered[i].compareDocumentPosition(ordered[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("wires jumpToProseRef to scrollIntoView and flash multiple segment anchors inside one bubble", () => {
     vi.useFakeTimers();
     const jumpToProseRef = createRef<((key: string) => void) | null>();
     const assistantMsg = msg("a-jump", "Assistant", "", {
@@ -214,6 +415,15 @@ describe("TurnProcessPill, pure assistant batch bubbles & MessageTimeline integr
           status: "SUCCEEDED",
         },
         { type: "text", content: "第二段" },
+        {
+          type: "tool",
+          name: "grep",
+          arguments: "{}",
+          content: "ok",
+          running: false,
+          status: "SUCCEEDED",
+        },
+        { type: "text", content: "第三段" },
       ],
     }).message;
 
@@ -233,17 +443,24 @@ describe("TurnProcessPill, pure assistant batch bubbles & MessageTimeline integr
     );
 
     const batch0 = container.querySelector('[data-prose-anchor="a-jump:batch:0"]') as HTMLElement;
-    const scrollIntoView = vi.fn();
-    batch0.scrollIntoView = scrollIntoView;
+    const batch1 = container.querySelector('[data-prose-anchor="a-jump:batch:1"]') as HTMLElement;
+    const scroll0 = vi.fn();
+    const scroll1 = vi.fn();
+    batch0.scrollIntoView = scroll0;
+    batch1.scrollIntoView = scroll1;
 
     expect(jumpToProseRef.current).toBeTypeOf("function");
     jumpToProseRef.current?.("a-jump:batch:0");
-
-    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+    expect(scroll0).toHaveBeenCalledTimes(1);
     expect(batch0.classList.contains("mio-prose-anchor-flash")).toBe(true);
 
-    vi.advanceTimersByTime(1200);
+    jumpToProseRef.current?.("a-jump:batch:1");
+    expect(scroll1).toHaveBeenCalledTimes(1);
     expect(batch0.classList.contains("mio-prose-anchor-flash")).toBe(false);
+    expect(batch1.classList.contains("mio-prose-anchor-flash")).toBe(true);
+
+    vi.advanceTimersByTime(1200);
+    expect(batch1.classList.contains("mio-prose-anchor-flash")).toBe(false);
   });
 
   it("renders no empty bubble shell for pure-process turn and suppresses bottom waiting spinner when tail pill is running", () => {

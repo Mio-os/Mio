@@ -3,7 +3,9 @@ package com.mine.mio.feature.chat.message
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.CornerSize
@@ -234,7 +236,7 @@ internal fun TurnHeaderRowItem(
 internal fun shouldRevealAssistantBubbleRow(row: ChatTimelineRow.AssistantBubble): Boolean =
     row.isMessageActive && row.slice is AssistantBubbleSlice.WholeBatch && !row.openTop && !row.openBottom
 
-// 2. 助手积木气泡行（TG 堆叠气泡 + 长文切片无缝拼接，零二次虚拟化）。
+// 2. 助手正文气泡行（单消息单泡 + 跨消息续跑组合 + 长文切片无缝拼接，零二次虚拟化）。
 @Composable
 internal fun AssistantBubbleRowItem(
     row: ChatTimelineRow.AssistantBubble,
@@ -380,6 +382,19 @@ internal fun AssistantBubbleRowItem(
                                 }
                             }
                             is AssistantBubbleSlice.MarkdownBlocks -> {
+                                if (slice.leadingItems.isNotEmpty()) {
+                                    AssistantBodyItems(
+                                        items = slice.leadingItems,
+                                        prepared = prepared,
+                                        config = config,
+                                        messageId = row.messageId,
+                                        a2uiHost = a2uiHost,
+                                        a2uiOrdinals = a2uiOrdinals,
+                                        contentKeys = docKeys,
+                                        onUnfoldSummary = actions.onUnfoldSummary.takeIf { !sessionBusy && !readOnly },
+                                    )
+                                    Spacer(Modifier.height(RowBlockSpacing))
+                                }
                                 CompositionLocalProvider(
                                     LocalReadPart provides ReadPart(row.messageId, slice.partIndex),
                                     LocalContentDocumentKey provides docKeys.getOrNull(slice.partIndex),

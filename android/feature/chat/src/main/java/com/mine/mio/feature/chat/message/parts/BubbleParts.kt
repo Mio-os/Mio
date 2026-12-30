@@ -1,6 +1,5 @@
 package com.mine.mio.feature.chat.message.parts
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -41,7 +40,7 @@ import com.mine.mio.feature.chat.pipeline.contentDocumentKeys
 
 // 助手气泡纯内容渲染器（回合过程已彻底上提至回合顶栏右侧 TurnProcessPill）：
 // 主列表已由 ChatTimelineRow 拍平为独立 LazyColumn 积木行；本组件继续服务用户气泡与独立预览/单测场景，
-// 同样严格按过程块分批渲染为独立 TG 积木气泡，严禁把多轮正文合并成单一大泡。
+// 单条助手消息的全部可见正文统一收敛至唯一 MessageFrame 气泡壳。
 
 private val BubbleVerticalPadding = 10.dp
 private val BubbleBlockSpacing = 6.dp
@@ -123,7 +122,6 @@ internal fun BubbleParts(
 
     val haze = config.hazeState
     val kit = LocalMioStyleKit.current
-    val shapes = kit.shapes
     val inheritedVisible = LocalMessageSurfaceVisible.current
     val surfaceVisible = inheritedVisible && effectiveMessageSurfaceVisible(config)
     val innerContentSurfaceVisible = inheritedVisible && effectiveInnerContentSurfaceVisible(config)
@@ -134,70 +132,46 @@ internal fun BubbleParts(
     }
     val docKeys = remember(messageId, renderParts) { contentDocumentKeys(messageId, renderParts) }
 
-    Column(
+    val batch = batches.single()
+    val shape = chatBubbleShapeForPack(
+        tokens = kit.tokens,
+        isUser = false,
+        position = bubblePosition,
+    )
+    kit.chatStageRenderer.MessageFrame(
+        isUser = false,
+        openTop = false,
+        openBottom = false,
+        isSliced = false,
+        surfaceVisible = surfaceVisible,
+        hazeState = haze,
+        shape = shape,
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(shapes.groupItemSpacing),
     ) {
-        batches.forEachIndexed { batchIdx, batch ->
-            key(batch.batchKey) {
-                val effectivePos = if (batches.size == 1) {
-                    bubblePosition
-                } else {
-                    when (batchIdx) {
-                        0 -> if (bubblePosition == BubbleGroupPosition.Middle || bubblePosition == BubbleGroupPosition.Last) {
-                            BubbleGroupPosition.Middle
-                        } else {
-                            BubbleGroupPosition.First
-                        }
-                        batches.lastIndex -> if (bubblePosition == BubbleGroupPosition.First || bubblePosition == BubbleGroupPosition.Middle) {
-                            BubbleGroupPosition.Middle
-                        } else {
-                            BubbleGroupPosition.Last
-                        }
-                        else -> BubbleGroupPosition.Middle
+        CompositionLocalProvider(LocalMessageSurfaceVisible provides innerContentSurfaceVisible) {
+            Column(Modifier.padding(horizontal = Dimens.spacingM)) {
+                Spacer(Modifier.height(BubbleVerticalPadding))
+                if (batch.items.isNotEmpty()) {
+                    AssistantBodyItems(
+                        items = batch.items,
+                        prepared = prepared,
+                        config = config,
+                        messageId = messageId,
+                        a2uiHost = a2uiHost,
+                        a2uiOrdinals = a2uiOrdinals,
+                        contentKeys = docKeys,
+                        onUnfoldSummary = onUnfoldSummary,
+                    )
+                }
+                if (batch.replyImage != null) {
+                    InlineNonBodyContent {
+                        ReplyImageAttachment(
+                            batch.replyImage,
+                            topSpacing = if (batch.items.isNotEmpty()) BubbleBlockSpacing else BubbleZeroSpacing,
+                        )
                     }
                 }
-                val shape = chatBubbleShapeForPack(
-                    tokens = kit.tokens,
-                    isUser = false,
-                    position = effectivePos,
-                )
-                kit.chatStageRenderer.MessageFrame(
-                    isUser = false,
-                    openTop = false,
-                    openBottom = false,
-                    isSliced = false,
-                    surfaceVisible = surfaceVisible,
-                    hazeState = haze,
-                    shape = shape,
-                ) {
-                    CompositionLocalProvider(LocalMessageSurfaceVisible provides innerContentSurfaceVisible) {
-                        Column(Modifier.padding(horizontal = Dimens.spacingM)) {
-                            Spacer(Modifier.height(BubbleVerticalPadding))
-                            if (batch.items.isNotEmpty()) {
-                                AssistantBodyItems(
-                                    items = batch.items,
-                                    prepared = prepared,
-                                    config = config,
-                                    messageId = messageId,
-                                    a2uiHost = a2uiHost,
-                                    a2uiOrdinals = a2uiOrdinals,
-                                    contentKeys = docKeys,
-                                    onUnfoldSummary = onUnfoldSummary,
-                                )
-                            }
-                            if (batch.replyImage != null) {
-                                InlineNonBodyContent {
-                                    ReplyImageAttachment(
-                                        batch.replyImage,
-                                        topSpacing = if (batch.items.isNotEmpty()) BubbleBlockSpacing else BubbleZeroSpacing,
-                                    )
-                                }
-                            }
-                            Spacer(Modifier.height(BubbleVerticalPadding))
-                        }
-                    }
-                }
+                Spacer(Modifier.height(BubbleVerticalPadding))
             }
         }
     }
