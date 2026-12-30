@@ -31,7 +31,7 @@ S6_DIMENSIONS: tuple[str, ...] = (
     "s6_animated_visibility",
 )
 
-# Unified zero-baseline raw Material3 controls (48 primitives; MaterialShapes explicitly excluded).
+# Unified zero-baseline raw Material3 & Material3 Expressive controls (112 primitives; MaterialShapes explicitly excluded).
 RAW_M3_CONTROLS = frozenset(
     {
         # Original 16 core controls
@@ -51,7 +51,7 @@ RAW_M3_CONTROLS = frozenset(
         "OutlinedButton",
         "Button",
         "OutlinedTextField",
-        # Original 12 extended controls (now unified strict 0)
+        # Original 12 extended controls
         "TextButton",
         "IconButton",
         "FilledTonalIconButton",
@@ -64,7 +64,7 @@ RAW_M3_CONTROLS = frozenset(
         "Checkbox",
         "RadioButton",
         "TextField",
-        # Task A7 & audit additions (20 M3 primitives; MaterialShapes explicitly allowed)
+        # Task A7 & audit additions (20 M3 primitives)
         "FilledIconButton",
         "Scaffold",
         "ModalNavigationDrawer",
@@ -85,12 +85,81 @@ RAW_M3_CONTROLS = frozenset(
         "Snackbar",
         "SwipeToDismissBox",
         "ListItem",
+        # Wave 4 complete M3 1.5.0 & Expressive primitive seal (64 primitives)
+        "ElevatedButton",
+        "FloatingActionButton",
+        "SmallFloatingActionButton",
+        "LargeFloatingActionButton",
+        "ExtendedFloatingActionButton",
+        "IconToggleButton",
+        "FilledIconToggleButton",
+        "FilledTonalIconToggleButton",
+        "OutlinedIconToggleButton",
+        "TriStateCheckbox",
+        "RangeSlider",
+        "VerticalDivider",
+        "LoadingIndicator",
+        "CircularWavyProgressIndicator",
+        "LinearWavyProgressIndicator",
+        "ButtonGroup",
+        "ToggleButton",
+        "ElevatedToggleButton",
+        "OutlinedToggleButton",
+        "TonalToggleButton",
+        "SplitButtonLayout",
+        "LeadingButton",
+        "TrailingButton",
+        "SegmentedButton",
+        "SuggestionChip",
+        "ElevatedAssistChip",
+        "ElevatedFilterChip",
+        "ElevatedSuggestionChip",
+        "HorizontalFloatingToolbar",
+        "VerticalFloatingToolbar",
+        "FloatingToolbarWithFab",
+        "LargeFlexibleTopAppBar",
+        "MediumFlexibleTopAppBar",
+        "BottomAppBar",
+        "NavigationBar",
+        "NavigationBarItem",
+        "ShortNavigationBar",
+        "ShortNavigationBarItem",
+        "NavigationRail",
+        "NavigationRailItem",
+        "WideNavigationRail",
+        "WideNavigationRailItem",
+        "ModalWideNavigationRail",
+        "NavigationDrawerItem",
+        "PermanentNavigationDrawer",
+        "DismissibleNavigationDrawer",
+        "SearchBar",
+        "DockedSearchBar",
+        "ExpandedFullScreenSearchBar",
+        "ExpandedDockedSearchBar",
+        "DropdownMenuPopup",
+        "ExposedDropdownMenu",
+        "PrimaryTabRow",
+        "SecondaryTabRow",
+        "SecondaryScrollableTabRow",
+        "LeadingIconTab",
+        "SnackbarHost",
+        "TooltipBox",
+        "PlainTooltip",
+        "RichTooltip",
+        "Badge",
+        "BadgedBox",
+        "BottomSheetScaffold",
+        "PullToRefreshBox",
     }
 )
 
 _ALIAS_IDENT_PAT = r"(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`)"
 M3_IMPORT_LINE_RE = re.compile(
     r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*compose\s*\.\s*material3\s*\.\s*(\*|[A-Za-z_][A-Za-z0-9_]*)(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
+    re.MULTILINE,
+)
+M3_PKG_ALIAS_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*compose\s*\.\s*material3\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_.])",
     re.MULTILINE,
 )
 NON_M3_EXPLICIT_IMPORT_RE = re.compile(
@@ -561,12 +630,31 @@ def scan_business_file(
             if m3_names
             else None
         )
+        m3_pkg_aliases = {m.group(1) for m in M3_PKG_ALIAS_RE.finditer(clean_unwrapped)}
+        m3_pkg_alias_re = (
+            re.compile(
+                r"(?<![A-Za-z0-9_.`])("
+                + "|".join(re.escape(a) for a in sorted(m3_pkg_aliases))
+                + r")\s*\.\s*("
+                + "|".join(sorted(RAW_M3_CONTROLS))
+                + r")\s*[({]"
+            )
+            if m3_pkg_aliases
+            else None
+        )
         for m in FQ_M3_RE.finditer(clean_norm):
             lineno = clean_norm.count("\n", 0, m.start()) + 1
             if (lineno - 1) not in preview_lines and (lineno - 1) not in import_or_pkg_lines:
                 hard.append(
                     f"[S1 raw-m3] {rel}:{lineno} (androidx.compose.material3.{m.group(1)} — use Mio* / Editor* / SurfaceSlot socket)"
                 )
+        if m3_pkg_alias_re is not None:
+            for m in m3_pkg_alias_re.finditer(clean_norm):
+                lineno = clean_norm.count("\n", 0, m.start()) + 1
+                if (lineno - 1) not in preview_lines and (lineno - 1) not in import_or_pkg_lines:
+                    hard.append(
+                        f"[S1 raw-m3] {rel}:{lineno} ({m.group(1)}.{m.group(2)} — use Mio* / Editor* / SurfaceSlot socket)"
+                    )
         if m3_call_re is not None:
             for m in m3_call_re.finditer(clean_norm):
                 lineno = clean_norm.count("\n", 0, m.start()) + 1
@@ -1359,3 +1447,94 @@ def find_material_theme_color_scheme_lines(src: str) -> list[int]:
         if (lineno - 1) not in preview_lines:
             hits.append(lineno)
     return hits
+
+
+# S9: Business & DesignSystem Component Hardcoded Color Literal Gate
+S9_OPTICAL_OWNER_ALLOWLIST = frozenset(
+    {
+        # Offscreen BlendMode.Clear / BlendMode.DstIn alpha punch-out & fade masks (RGB channels unused)
+        "android/feature/chat/src/main/java/com/mine/mio/feature/chat/composer/ComposerDecorPill.kt",
+        "android/feature/chat/src/main/java/com/mine/mio/feature/chat/message/AssistantAvatar.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/ScrollableSingleLineText.kt",
+        # Pet sprite illustration palette
+        "android/feature/pets/src/main/java/com/mine/mio/feature/pets/pack/BuiltInMioPack.kt",
+        # Optical QR code black-on-white physical camera scanning requirement
+        "android/feature/settings/src/main/java/com/mine/mio/feature/settings/component/NodeSecurityTotpSection.kt",
+        # HSV color wheel hue/lightness mathematical spectrum
+        "android/feature/settings/src/main/java/com/mine/mio/feature/settings/component/ThemeColorPickerControls.kt",
+        # WCAG luminance contrast math against pure Black/White anchors
+        "android/feature/settings/src/main/java/com/mine/mio/feature/settings/component/ThemeListColors.kt",
+        "android/client/contentui/src/main/java/com/mine/mio/core/contentui/render/HtmlStyle.kt",
+        # Headless WebView JPEG/RGB_565 bitmap canvas backdrop & AI vision coordinate grid (:platform:* has zero :client:* dep)
+        "android/platform/browser/src/main/java/com/mine/mio/core/browser/BrowserScreenshot.kt",
+        "android/platform/browser/src/main/java/com/mine/mio/core/browser/BrowserSessionCoordinator.kt",
+    }
+)
+S9_COLOR_ALIAS_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+(?:androidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*graphics|android\s*\.\s*graphics)\s*\.\s*Color\s+as\s+("
+    + _ALIAS_IDENT_PAT
+    + r")(?![A-Za-z0-9_])",
+    re.MULTILINE,
+)
+S9_NAMED_COLOR_CONSTS = (
+    "White",
+    "Black",
+    "Red",
+    "Green",
+    "Blue",
+    "Yellow",
+    "Cyan",
+    "Magenta",
+    "Gray",
+    "DarkGray",
+    "LightGray",
+    "BLACK",
+    "DKGRAY",
+    "GRAY",
+    "LTGRAY",
+    "WHITE",
+    "RED",
+    "GREEN",
+    "BLUE",
+    "YELLOW",
+    "CYAN",
+    "MAGENTA",
+)
+
+
+def scan_s9_hardcoded_colors(src: str, rel: str = "<input>.kt") -> list[str]:
+    """Block hardcoded color literals (`Color(0x...)`, `Color.White/Black/...`, `Color.parseColor`) outside L1/L2B and documented optical owners."""
+    rel_norm = rel.replace("\\", "/")
+    if rel_norm in S9_OPTICAL_OWNER_ALLOWLIST:
+        return []
+    clean_unwrapped = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(normalize_newlines(src)))
+    clean_lines = clean_unwrapped.splitlines()
+    preview_lines = compute_preview_lines(clean_lines)
+    import_stmt_spans = [(m.start(), m.end()) for m in S8_IMPORT_OR_PKG_STMT_RE.finditer(clean_unwrapped)]
+
+    aliases = {m.group(1) for m in S9_COLOR_ALIAS_RE.finditer(clean_unwrapped)}
+    recv_parts = [r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))Color"]
+    for alias in sorted(aliases):
+        recv_parts.append(r"(?<![A-Za-z0-9_.`])" + re.escape(alias))
+    recv_pat = "(?:" + "|".join(recv_parts) + ")"
+    named_pat = "|".join(S9_NAMED_COLOR_CONSTS)
+
+    s9_re = re.compile(
+        recv_pat
+        + r"\s*(?:\(\s*0x[0-9A-Fa-f_]+|(?:\.\s*Companion)?\s*\.\s*(?:"
+        + named_pat
+        + r")\b|\.\s*parseColor\s*\()"
+    )
+
+    errors: list[str] = []
+    for m in s9_re.finditer(clean_unwrapped):
+        if any(s <= m.start() < e for s, e in import_stmt_spans):
+            continue
+        lineno = clean_unwrapped.count("\n", 0, m.start()) + 1
+        if (lineno - 1) in preview_lines:
+            continue
+        snippet = " ".join(m.group(0).split())
+        errors.append(
+            f"[S9 hardcoded-color] {rel}:{lineno} ({snippet} — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of hardcoded color literal)"
+        )
+    return errors

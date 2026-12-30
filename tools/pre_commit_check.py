@@ -39,6 +39,7 @@ RETIRED_BASELINE_PATHS = frozenset(
     {
         "desktop/scripts/style-pack-baseline.json",
         "tools/style_socket_baseline.json",
+        "tools/android_color_scheme_ratchet.json",
     }
 )
 PROD_RS_WARN_THRESHOLD = 680   # 85% of 800

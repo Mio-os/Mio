@@ -21,3 +21,4 @@
 | [ADR-0009](0009-android-workspace-isolation-and-legacy-core-purge.md) | Android 独立工程隔离、历史 `:core:*` 彻底清退与四层架构收口 | Accepted | 2026-12-28 |
 | [ADR-0010](0010-core-directory-unification-and-desktop-host-consolidation.md) | `core/` 根目录统一、桌面宿主 Rust 收口与核心边界提纯 | Accepted | 2026-12-28 |
 | [ADR-0011](0011-color-engine-stylepack-three-tier-decoupling.md) | 独立色彩引擎与全局风格包三层无环解耦及零静默兜底 | Accepted | 2026-12-29 |
+| [ADR-0012](0012-global-stylepack-color-orthogonality-and-zero-ratchet-convergence.md) | 双端色彩与风格包全局正交收口、M3E 全栈对齐及棘轮物理清退 | Accepted | 2026-12-30 |

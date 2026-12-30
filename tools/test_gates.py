@@ -1048,7 +1048,10 @@ class StyleSocketGateTests(unittest.TestCase):
         self.assertIn('tasks.register<Exec>("styleSocketGate")', gradle_text)
         self.assertIn("tools/style_socket_gate.py", gradle_text)
         self.assertIn('dependsOn("styleSocketGate")', gradle_text)
-        self.assertEqual(ssg.CODE_ROOTS, ("android/app", "android/feature", "android/client"))
+        self.assertEqual(
+            ssg.CODE_ROOTS,
+            ("android/app", "android/feature", "android/client", "android/platform"),
+        )
         self.assertIn('tasks.register<Exec>("popoverGate")', gradle_text)
         self.assertIn("tools/popover_gate.py", gradle_text)
         self.assertIn('dependsOn("popoverGate")', gradle_text)
@@ -1218,6 +1221,7 @@ fun createNativeView(ctx: Any) {
             "package com.mine.mio.feature.settings\nfun settings() = Unit\n",
         )
         self._write(root, "android/client/contentui/src/main/java/demo/Content.kt", "package demo\nfun content() = Unit\n")
+        self._write(root, "android/platform/browser/src/main/java/demo/Host.kt", "package demo\nfun host() = Unit\n")
         self._write(
             root,
             "android/client/color/src/main/java/com/mine/mio/core/color/AndroidColorCatalogFacade.kt",
@@ -1327,11 +1331,6 @@ fun createNativeView(ctx: Any) {
             "    override fun setEnabled(enable: Boolean) = Unit\n"
             "}\n"
             "fun createDevStylePackController() = ReleaseDevStylePackController\n",
-        )
-        self._write(
-            root,
-            "tools/android_color_scheme_ratchet.json",
-            '{"version": 1, "modules": {}}\n',
         )
         return root
 
@@ -2944,11 +2943,10 @@ fun BadObfuscated(c: Any) {
             bad_stylepack_renderer.unlink()
             bad_debug_stylepack_renderer.unlink()
 
-            # --- S8c: Fail-Closed MaterialTheme.colorScheme Ratchet ---
+            # --- S8c: Zero-tolerance MaterialTheme.colorScheme & retired ratchet fail-closed ---
             ratchet_path = root / "tools/android_color_scheme_ratchet.json"
-            orig_ratchet = ratchet_path.read_text(encoding="utf-8")
 
-            # 1) Unlisted business module using MaterialTheme.colorScheme -> blocked (0 tolerance)
+            # 1) Business module using MaterialTheme.colorScheme -> unconditionally blocked (0 tolerance)
             chat_cs = self._write(
                 root,
                 "android/feature/chat/src/main/java/demo/ChatCs.kt",
@@ -2957,53 +2955,24 @@ fun BadObfuscated(c: Any) {
                 "@Composable fun C() { val a = MaterialTheme.colorScheme.primary; val b = MT.colorScheme.surface }\n"
                 "@Preview @Composable private fun P() { val p = MaterialTheme.colorScheme.primary }\n",
             )
-            errs_unlisted = [e for e in ssg.run_style_socket_gate(root) if "[S8c" in e]
-            self.assertTrue(any("android/feature/chat" in e for e in errs_unlisted), f"unlisted module must fail S8c: {errs_unlisted}")
-
-            # 2) Ratchet cap = 2 allows actual = 2 (Preview excluded), cap = 1 fails actual = 2
-            ratchet_path.write_text('{"version": 1, "modules": {"android/feature/chat": 2}}\n', encoding="utf-8")
-            self.assertEqual(ssg.run_style_socket_gate(root), [])
-
-            ratchet_path.write_text('{"version": 1, "modules": {"android/feature/chat": 1}}\n', encoding="utf-8")
-            errs_exceed = [e for e in ssg.run_style_socket_gate(root) if "[S8c" in e]
-            self.assertTrue(any("android/feature/chat" in e and "2 > 1" in e for e in errs_exceed), f"exceeded ratchet must fail S8c: {errs_exceed}")
+            errs_s8c = [e for e in ssg.run_style_socket_gate(root) if "[S8c" in e]
+            self.assertTrue(any("android/feature/chat" in e for e in errs_s8c), f"business module must fail S8c: {errs_s8c}")
             chat_cs.unlink()
 
-            # 3) Missing ratchet file -> Fail-Closed
+            # 2) Resurrected tools/android_color_scheme_ratchet.json -> Fail-Closed rejected!
+            ratchet_path.parent.mkdir(parents=True, exist_ok=True)
+            ratchet_path.write_text('{"version": 1, "modules": {}}\n', encoding="utf-8")
+            errs_resurrected = ssg.run_style_socket_gate(root)
+            self.assertTrue(
+                any("android_color_scheme_ratchet.json" in e for e in errs_resurrected),
+                f"resurrected android_color_scheme_ratchet.json must fail closed: {errs_resurrected}",
+            )
+            pc_errs: list[str] = []
+            pc.check_forbidden_paths(["tools/android_color_scheme_ratchet.json"], pc_errs)
+            self.assertEqual(len(pc_errs), 1, f"pre-commit must block retired android_color_scheme_ratchet.json: {pc_errs}")
             ratchet_path.unlink()
-            self.assertTrue(
-                any("[S8c" in e for e in ssg.run_style_socket_gate(root)),
-                "missing android_color_scheme_ratchet.json must fail S8c",
-            )
 
-            # 4) Corrupt JSON -> Fail-Closed
-            ratchet_path.write_text("{not json", encoding="utf-8")
-            self.assertTrue(
-                any("[S8c" in e for e in ssg.run_style_socket_gate(root)),
-                "corrupt ratchet JSON must fail S8c",
-            )
-
-            # 5) Ghost module -> Fail-Closed
-            ratchet_path.write_text('{"version": 1, "modules": {"android/feature/nonexistent_ghost": 1}}\n', encoding="utf-8")
-            self.assertTrue(
-                any("[S8c" in e and "nonexistent_ghost" in e for e in ssg.run_style_socket_gate(root)),
-                "ghost module in ratchet must fail S8c",
-            )
-
-            # 6) Smuggled exempt/zero-tolerance module (designsystem / stylepacks / color) -> Fail-Closed
-            for forbidden_mod in ("android/client/designsystem", "android/client/stylepacks", "android/client/color"):
-                ratchet_path.write_text(
-                    json.dumps({"version": 1, "modules": {forbidden_mod: 1}}) + "\n",
-                    encoding="utf-8",
-                )
-                errs_smug = [e for e in ssg.run_style_socket_gate(root) if "[S8c" in e]
-                self.assertTrue(
-                    any(forbidden_mod in e for e in errs_smug),
-                    f"smuggled module `{forbidden_mod}` must fail S8c: {errs_smug}",
-                )
-
-            # 7) android/client/color is NOT exempt: MaterialTheme.colorScheme in :client:color fails S8c immediately
-            ratchet_path.write_text(orig_ratchet, encoding="utf-8")
+            # 3) android/client/color is NOT exempt: MaterialTheme.colorScheme in :client:color fails S8c immediately
             bad_color_ui = self._write(
                 root,
                 "android/client/color/src/main/java/com/mine/mio/core/color/BadColorUi.kt",
@@ -3239,9 +3208,6 @@ fun BadObfuscated(c: Any) {
             self.assertEqual(len(errs_i4_comp), 1, f"I4 semicolon bypass in component must fail S8b: {errs_i4_comp}")
             semi_comp.unlink()
 
-            ratchet_path = root / "tools/android_color_scheme_ratchet.json"
-            orig_ratchet = ratchet_path.read_text(encoding="utf-8")
-            ratchet_path.write_text('{"version": 1, "modules": {"android/feature/chat": 5}}\n', encoding="utf-8")
             static_fold_chat = self._write(
                 root,
                 "android/feature/chat/src/main/java/demo/StaticFold.kt",
@@ -3250,24 +3216,20 @@ fun BadObfuscated(c: Any) {
                 "@Composable fun f() { cs.primary; cs.surface; cs.error; cs.outline; cs.background; cs.scrim }\n",
             )
             errs_i4_static = [e for e in ssg.run_style_socket_gate(root) if "static-color-scheme-import" in e and "StaticFold.kt" in e]
-            self.assertEqual(len(errs_i4_static), 1, f"I4 static MaterialTheme.colorScheme import must hard-fail regardless of ratchet cap: {errs_i4_static}")
+            self.assertEqual(len(errs_i4_static), 1, f"I4 static MaterialTheme.colorScheme import must hard-fail: {errs_i4_static}")
             static_fold_chat.unlink()
 
-            # --- I5: S8c ratchet strict schema (bool version, non-module dirs, dot/slash/case variants, duplicate keys) ---
-            (root / "docs").mkdir(exist_ok=True)
-            i5_bad_ratchets = {
-                "bool_version": '{"version": true, "modules": {}}',
-                "non_module_dir": '{"version": 1, "modules": {"docs": 1}}',
-                "dot_smuggle_designsystem": '{"version": 1, "modules": {"android/client/designsystem/.": 1}}',
-                "trailing_slash": '{"version": 1, "modules": {"android/feature/chat/": 1}}',
-                "uppercase_color": '{"version": 1, "modules": {"android/client/Color": 1}}',
-                "duplicate_json_key": '{"version": 1, "modules": {"android/feature/chat": 1, "android/feature/chat": 999}}',
-            }
-            for name, payload in i5_bad_ratchets.items():
+            # --- I5: Resurrected tools/android_color_scheme_ratchet.json unconditionally fails closed regardless of payload ---
+            ratchet_path = root / "tools/android_color_scheme_ratchet.json"
+            ratchet_path.parent.mkdir(parents=True, exist_ok=True)
+            for name, payload in {
+                "empty_modules": '{"version": 1, "modules": {}}',
+                "corrupt_json": "{not json",
+            }.items():
                 ratchet_path.write_text(payload + "\n", encoding="utf-8")
-                errs_i5 = [e for e in ssg.run_style_socket_gate(root) if "[S8c" in e]
-                self.assertTrue(errs_i5, f"I5 bad ratchet `{name}` must fail closed: {payload}")
-            ratchet_path.write_text(orig_ratchet, encoding="utf-8")
+                errs_i5 = [e for e in ssg.run_style_socket_gate(root) if "android_color_scheme_ratchet.json" in e]
+                self.assertEqual(len(errs_i5), 1, f"I5 resurrected ratchet `{name}` must fail closed: {errs_i5}")
+            ratchet_path.unlink()
 
             # --- Minor #4: missing GlassStyle.kt fails closed ---
             glass_file = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/GlassStyle.kt"
@@ -3302,27 +3264,18 @@ fun BadObfuscated(c: Any) {
             self.assertTrue(pc.needs_gate_self_tests(all_staged))
 
     def test_style_socket_gate_passes_on_live_repo(self) -> None:
+        self.assertFalse(
+            (REPO_ROOT / ssg.COLOR_SCHEME_RATCHET_REL).exists(),
+            "tools/android_color_scheme_ratchet.json must be physically retired",
+        )
         errs, debt_notes = ssg.evaluate_style_socket_gate(REPO_ROOT)
         self.assertEqual(errs, [])
-        # Live repo still has S8c ratchet debt -> MUST surface [ACTIVE_DEBT] even on EXIT=0,
-        # and --zero-debt MUST fail closed until ratchet reaches 0.
-        ratchet_data = json.loads((REPO_ROOT / ssg.COLOR_SCHEME_RATCHET_REL).read_text(encoding="utf-8"))
-        total_cap = sum(ratchet_data["modules"].values())
-        if total_cap > 0:
-            self.assertTrue(
-                any("[ACTIVE_DEBT]" in note and f"ratchet_cap={total_cap}" in note for note in debt_notes),
-                f"expected [ACTIVE_DEBT] note on live repo, got: {debt_notes}",
-            )
-            zero_errs, _ = ssg.evaluate_style_socket_gate(REPO_ROOT, strict_zero_debt=True)
-            self.assertTrue(
-                any("[S8c zero-debt]" in e for e in zero_errs),
-                f"--zero-debt must fail when ratchet_cap={total_cap}, got: {zero_errs}",
-            )
+        self.assertEqual(debt_notes, [])
+        zero_errs, zero_notes = ssg.evaluate_style_socket_gate(REPO_ROOT, strict_zero_debt=True)
+        self.assertEqual(zero_errs, [])
+        self.assertEqual(zero_notes, [])
 
     def test_active_debt_visibility_zero_debt_flag_and_pre_commit_dimens_gate(self) -> None:
-        import subprocess
-        from unittest import mock
-
         # 1) Synthetic repo: 0 debt passes both normal and --zero-debt with zero debt notes
         with tempfile.TemporaryDirectory() as tmp:
             root = self._make_synthetic_android_repo(Path(tmp))
@@ -3330,49 +3283,106 @@ fun BadObfuscated(c: Any) {
             self.assertEqual(errs, [])
             self.assertEqual(notes, [])
 
-            # 2) Add 1 legacy MaterialTheme.colorScheme hit + ratchet cap=1:
-            #    normal mode passes with [ACTIVE_DEBT] visible; strict_zero_debt fails closed.
-            ratchet_path = root / ssg.COLOR_SCHEME_RATCHET_REL
-            ratchet_path.write_text(
-                json.dumps({"version": 1, "modules": {"android/feature/chat": 1}}),
-                encoding="utf-8",
-            )
+            # 2) Any MaterialTheme.colorScheme hit fails immediately in BOTH normal and --zero-debt modes
             chat_kt = root / "android/feature/chat/src/main/java/LegacyColor.kt"
             chat_kt.parent.mkdir(parents=True, exist_ok=True)
             chat_kt.write_text(
                 "package demo\nfun Legacy() { val c = MaterialTheme.colorScheme.primary }\n",
                 encoding="utf-8",
             )
-            norm_errs, norm_notes = ssg.evaluate_style_socket_gate(root, strict_zero_debt=False)
-            self.assertEqual(norm_errs, [])
-            self.assertTrue(
-                any("[ACTIVE_DEBT]" in n and "actual=1, ratchet_cap=1" in n for n in norm_notes),
-                f"normal mode must expose active debt, got: {norm_notes}",
-            )
+            norm_errs, _ = ssg.evaluate_style_socket_gate(root, strict_zero_debt=False)
+            self.assertTrue(any("[S8c" in e for e in norm_errs), f"normal mode must reject S8c immediately: {norm_errs}")
             zero_errs, _ = ssg.evaluate_style_socket_gate(root, strict_zero_debt=True)
-            self.assertTrue(
-                any("[S8c zero-debt]" in e and "actual=1, ratchet_cap=1" in e for e in zero_errs),
-                f"--zero-debt must reject remaining debt, got: {zero_errs}",
-            )
+            self.assertTrue(any("[S8c" in e for e in zero_errs), f"--zero-debt must reject S8c immediately: {zero_errs}")
 
-            # 3) Removing the call without shrinking ratchet cap still fails --zero-debt
-            chat_kt.write_text("package demo\nfun Clean() {}\n", encoding="utf-8")
-            stale_errs, stale_notes = ssg.evaluate_style_socket_gate(root, strict_zero_debt=True)
-            self.assertTrue(
-                any("[ACTIVE_DEBT]" in n and "actual=0, ratchet_cap=1" in n for n in stale_notes),
-                f"unshrunk ratchet cap must still be surfaced, got: {stale_notes}",
-            )
-            self.assertTrue(
-                any("[S8c zero-debt]" in e for e in stale_errs),
-                f"unshrunk ratchet cap must fail --zero-debt, got: {stale_errs}",
-            )
-
-        # 4) CLI rejects unknown flags with exit code 2
+        # 3) CLI rejects unknown flags with exit code 2
         self.assertEqual(ssg.main(["--unknown-flag"]), 2)
 
-        # 5) pre_commit_check triggers AND actually executes dimens_gate.py on Android Kotlin / dimens_gate changes
+        # 4) pre_commit_check triggers AND actually executes dimens_gate.py on Android Kotlin / dimens_gate changes
         self.assertTrue(pc.needs_android_dimens_gate(["tools/dimens_gate.py"]))
         self.assertTrue(pc.needs_android_dimens_gate(["android/feature/chat/src/main/java/Foo.kt"]))
+
+    def test_wave4_t14_s1_m3e_pkg_alias_s9_hardcoded_colors_expanded_roots_and_dimens_suffix(self) -> None:
+        # 1) S1 blocks M3 1.5.0 Expressive primitives and package-alias `import androidx.compose.material3 as m3`
+        pkg_alias_src = (
+            "package demo\n"
+            "import androidx.compose.material3 as m3\n"
+            "@Composable fun Bad() {\n"
+            "    m3.HorizontalFloatingToolbar(expanded = true) {}\n"
+            "    m3.LoadingIndicator()\n"
+            "    m3.ButtonGroup(overflowIndicator = {}) {}\n"
+            "}\n"
+        )
+        s1_hits = ssg.scan_kotlin_source(pkg_alias_src, "android/feature/chat/BadM3eAlias.kt")
+        self.assertEqual(len(s1_hits), 3, f"expected 3 S1 package-alias M3E hits, got: {s1_hits}")
+
+        # 2) dimensGate no longer exempts arbitrary `*Dimens.kt` files outside canonical `theme/Dimens.kt`
+        self.assertFalse(dg.is_exempt_path("android/feature/chat/SneakyDimens.kt"))
+        self.assertEqual(
+            len(
+                dg.scan_kotlin_source(
+                    "package demo\n@Composable fun Bad() { Box(Modifier.padding(12.dp)) }\n",
+                    "android/feature/chat/SneakyDimens.kt",
+                )
+            ),
+            1,
+        )
+
+        # 3) Synthetic repo verifies expanded roots (platform, renderengine/com/mine/mio, designsystem/format) & S9 hardcoded colors
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+
+            platform_bad = self._write(
+                root,
+                "android/platform/browser/src/main/java/demo/BadColor.kt",
+                "package demo\nimport androidx.compose.ui.graphics.Color\nval Bad = Color(0xFFFF0000)\n",
+            )
+            renderengine_bad = self._write(
+                root,
+                "android/client/renderengine/src/main/java/com/mine/mio/core/renderengine/latex/BadLatexColor.kt",
+                "package com.mine.mio.core.renderengine.latex\n"
+                "import androidx.compose.ui.graphics.Color\n"
+                "@Composable fun Bad(c: Color = Color.Black) {}\n",
+            )
+            ds_format_bad = self._write(
+                root,
+                "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/format/BadShape.kt",
+                "package com.mine.mio.core.designsystem.format\n"
+                "import androidx.compose.foundation.shape.CircleShape\n"
+                "val S = CircleShape\n",
+            )
+            chat_parse_bad = self._write(
+                root,
+                "android/feature/chat/src/main/java/demo/BadParse.kt",
+                "package demo\nfun bad() = android.graphics.Color.parseColor(\"#b3261e\")\n",
+            )
+            errs = ssg.run_style_socket_gate(root)
+            self.assertTrue(any("[S9" in e and "android/platform/browser" in e for e in errs), f"platform S9 missed: {errs}")
+            self.assertTrue(any("[S9" in e and "BadLatexColor.kt" in e for e in errs), f"renderengine S9 missed: {errs}")
+            self.assertTrue(any("[S6" in e and "BadShape.kt" in e for e in errs), f"designsystem/format S6 missed: {errs}")
+            self.assertTrue(any("[S9" in e and "BadParse.kt" in e for e in errs), f"parseColor S9 missed: {errs}")
+
+            platform_bad.unlink()
+            renderengine_bad.unlink()
+            ds_format_bad.unlink()
+            chat_parse_bad.unlink()
+
+            # Allowed S9 cases: Color.Transparent, Color.Unspecified, @Preview, :client:color, optical QR owner
+            legit_chat = self._write(
+                root,
+                "android/feature/chat/src/main/java/demo/LegitSentinels.kt",
+                "package demo\n"
+                "import androidx.compose.ui.graphics.Color\n"
+                "val A = Color.Transparent\n"
+                "val B = Color.Unspecified\n"
+                "@Preview @Composable private fun P() { val p = Color(0xFF112233) }\n",
+            )
+            self.assertEqual(ssg.run_style_socket_gate(root), [])
+            legit_chat.unlink()
+
+        import subprocess
+        from unittest import mock
+
         self.assertFalse(pc.needs_android_dimens_gate(["README.md"]))
         self.assertFalse(pc.needs_android_dimens_gate(["desktop/src/App.tsx"]))
 

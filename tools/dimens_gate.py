@@ -389,7 +389,7 @@ def is_exempt_path(rel: str) -> bool:
         return True
     if any(rel.startswith(prefix) for prefix in EXEMPT_PREFIXES):
         return True
-    if rel in EXEMPT_FILES or rel.endswith("Dimens.kt"):
+    if rel in EXEMPT_FILES:
         return True
     return False
 

@@ -32,22 +32,28 @@ if str(TOOLS_DIR) not in sys.path:
 
 import style_socket_rules as rules  # noqa: E402
 
-CODE_ROOTS = ("android/app", "android/feature", "android/client")
+CODE_ROOTS = ("android/app", "android/feature", "android/client", "android/platform")
 S8A_CODE_ROOTS = ("android/app", "android/feature", "android/client", "android/platform", "android/api")
 EXEMPT_PREFIXES = (
     "android/client/designsystem/",
     "android/client/stylepacks/",
     "android/client/datastore/",
-    "android/client/renderengine/",
+    "android/client/renderengine/src/main/java/org/intellij/markdown/",
 )
-RATCHET_FORBIDDEN_MODULES = frozenset(
-    {
-        "android/client/designsystem",
-        "android/client/stylepacks",
-        "android/client/color",
-        "android/client/datastore",
-        "android/client/renderengine",
-    }
+DESIGNSYSTEM_AUX_UI_PREFIXES = (
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/diagnostics/",
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/format/",
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/",
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/motion/",
+)
+DESIGNSYSTEM_IMAGEVECTOR_PREFIX = (
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/imagevector/"
+)
+MIO_ICON_PACK_REL = (
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/icon/MioIconPack.kt"
+)
+PRESS_SCALE_MODIFIER_REL = (
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/motion/PressScaleModifier.kt"
 )
 COMPONENT_PREFIX = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/"
@@ -126,14 +132,16 @@ def scan_kotlin_source(src: str, rel: str = "<input>.kt") -> list[str]:
 
 
 def check_no_legacy_baseline(root: Path) -> list[str]:
-    """Fail-Closed guard: reject any leftover or resurrected `tools/style_socket_baseline.json`."""
-    path = root / BASELINE_REL
-    if os.path.lexists(path):
-        return [
-            f"styleSocketGate[fail-closed]: 已退役基线文件 `{BASELINE_REL}` 严禁残留或复辟"
-            "（全仓 Android 模块已统一严格 0 容忍，请物理删除该文件）"
-        ]
-    return []
+    """Fail-Closed guard: reject any leftover or resurrected baseline/ratchet JSON files."""
+    errs: list[str] = []
+    for retired_rel in (BASELINE_REL, COLOR_SCHEME_RATCHET_REL):
+        path = root / retired_rel
+        if os.path.lexists(path):
+            errs.append(
+                f"styleSocketGate[fail-closed]: 已退役基线/棘轮文件 `{retired_rel}` 严禁残留或复辟"
+                "（全仓 Android 模块已统一严格 0 容忍，请物理删除该文件）"
+            )
+    return errs
 
 
 def _iter_kt_files(directory: Path, root: Path) -> list[tuple[Path, str]]:
@@ -148,80 +156,17 @@ def _iter_kt_files(directory: Path, root: Path) -> list[tuple[Path, str]]:
     return out
 
 
-RATCHET_MODULE_KEY_RE = re.compile(r"\Aandroid/(?:app|(?:feature|client)/[a-z][a-z0-9_-]*)\Z")
-
-
-def _load_json_reject_duplicate_keys(raw_text: str) -> object:
-    def _pairs_hook(pairs: list[tuple[str, object]]) -> dict[str, object]:
-        obj: dict[str, object] = {}
-        for k, v in pairs:
-            if k in obj:
-                raise ValueError(f"duplicate JSON key `{k}`")
-            obj[k] = v
-        return obj
-
-    return json.loads(raw_text, object_pairs_hook=_pairs_hook)
-
-
-def _load_and_validate_color_scheme_ratchet(root: Path) -> tuple[dict[str, int] | None, list[str]]:
-    """Fail-Closed loader for `tools/android_color_scheme_ratchet.json`."""
-    path = root / COLOR_SCHEME_RATCHET_REL
-    if not path.is_file():
-        return None, [
-            f"[S8c color-scheme-ratchet] 缺失必需基线文件 `{COLOR_SCHEME_RATCHET_REL}`（Fail-Closed）"
-        ]
-    try:
-        data = _load_json_reject_duplicate_keys(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError, ValueError) as exc:
-        return None, [
-            f"[S8c color-scheme-ratchet] 基线文件 `{COLOR_SCHEME_RATCHET_REL}` JSON 损坏或存在重复键（Fail-Closed）: {exc}"
-        ]
-    if (
-        not isinstance(data, dict)
-        or type(data.get("version")) is not int
-        or data.get("version") != 1
-        or not isinstance(data.get("modules"), dict)
-    ):
-        return None, [
-            f"[S8c color-scheme-ratchet] `{COLOR_SCHEME_RATCHET_REL}` schema 非法（必须包含整数 version=1 与 modules 对象）"
-        ]
-    errs: list[str] = []
-    caps: dict[str, int] = {}
-    for mod, raw_cap in data["modules"].items():
-        if not isinstance(mod, str) or not RATCHET_MODULE_KEY_RE.match(mod):
-            errs.append(
-                f"[S8c color-scheme-ratchet] 非法模块键 `{mod!r}`（必须严格匹配 canonical Android 模块路径 `android/(app|(feature|client)/<name>)`）"
-            )
-            continue
-        if mod in RATCHET_FORBIDDEN_MODULES:
-            errs.append(
-                f"[S8c color-scheme-ratchet] 禁止将零容忍/豁免模块 `{mod}` 偷渡写入 `{COLOR_SCHEME_RATCHET_REL}`"
-            )
-            continue
-        if type(raw_cap) is not int or raw_cap < 0:
-            errs.append(
-                f"[S8c color-scheme-ratchet] 模块 `{mod}` 上限必须为非负整数，实际为 `{raw_cap!r}`"
-            )
-            continue
-        if not (root / mod).is_dir():
-            errs.append(
-                f"[S8c color-scheme-ratchet] 幽灵模块 `{mod}` 在工作区中不存在（Fail-Closed）"
-            )
-            continue
-        caps[mod] = raw_cap
-    return (None if errs else caps), errs
-
-
 def evaluate_style_socket_gate(
     root: Path = ROOT,
     *,
     strict_zero_debt: bool = False,
 ) -> tuple[list[str], list[str]]:
-    """Run full S1-S8c gate and return `(errors, debt_notes)`."""
+    """Run full S1-S9 gate and return `(errors, debt_notes)` (strict 0 tolerance everywhere)."""
+    _ = strict_zero_debt
     errors: list[str] = []
     debt_notes: list[str] = []
 
-    # 0. Fail-Closed guards against legacy baseline or legacy designsystem/.../packs resurrection
+    # 0. Fail-Closed guards against legacy baseline/ratchet or legacy designsystem/.../packs resurrection
     errors.extend(check_no_legacy_baseline(root))
     legacy_packs_dir = root / LEGACY_DESIGNSYSTEM_PACKS_PREFIX
     if os.path.lexists(legacy_packs_dir):
@@ -229,8 +174,7 @@ def evaluate_style_socket_gate(
             f"[S5 legacy-packs-resurrected] `{LEGACY_DESIGNSYSTEM_PACKS_PREFIX}` 已迁至 `:client:stylepacks`，严禁在 `:client:designsystem` 复辟"
         )
 
-    # 1. Fail-closed check for Android code roots & scan ALL non-exempt business modules (S1-S4, S6 + S8c count)
-    s8c_hits_by_module: dict[str, list[str]] = {}
+    # 1. Fail-closed check for Android code roots & scan ALL non-exempt modules (S1-S4, S6, S8c 0-tolerance, S9)
     for top in CODE_ROOTS:
         top_dir = root / top
         if not top_dir.is_dir():
@@ -248,14 +192,16 @@ def evaluate_style_socket_gate(
                 errors.extend(s6_hits[dim])
             for ln in rules.find_static_material_theme_color_scheme_imports(src):
                 errors.append(
-                    f"[S8c static-color-scheme-import] {rel}:{ln} (static import of MaterialTheme.colorScheme/* is strictly forbidden — prevents folding Ratchet count)"
+                    f"[S8c static-color-scheme-import] {rel}:{ln} (static import of MaterialTheme.colorScheme/* is strictly forbidden)"
                 )
-            cs_lines = rules.find_material_theme_color_scheme_lines(src)
-            if cs_lines:
-                mod = module_of(rel)
-                s8c_hits_by_module.setdefault(mod, []).extend(f"{rel}:{ln}" for ln in cs_lines)
+            for ln in rules.find_material_theme_color_scheme_lines(src):
+                errors.append(
+                    f"[S8c zero-tolerance] {rel}:{ln} (MaterialTheme.colorScheme is strictly forbidden in {module_of(rel)} — use MaterialTheme.styleColors.colorScheme)"
+                )
+            if not rel.startswith("android/client/color/"):
+                errors.extend(rules.scan_s9_hardcoded_colors(src, rel))
 
-    # 2. Scan `designsystem/component/` for S2 + S3 + S4 + S6 (strict 0 tolerance; S1 skipped for M3 wrappers)
+    # 2. Scan `designsystem/{component,diagnostics,format,icon,motion}/` for S2 + S3 + S4 + S6 + S9 (strict 0 tolerance)
     comp_dir = root / COMPONENT_PREFIX
     if not comp_dir.is_dir():
         errors.append(f"styleSocketGate: 扫描目录缺失 `{COMPONENT_PREFIX}`（fail-closed）")
@@ -268,6 +214,27 @@ def evaluate_style_socket_gate(
             errors.extend(hard)
             for dim in S6_DIMENSIONS:
                 errors.extend(s6_hits[dim])
+            errors.extend(rules.scan_s9_hardcoded_colors(src, rel))
+
+    for aux_prefix in DESIGNSYSTEM_AUX_UI_PREFIXES:
+        aux_dir = root / aux_prefix
+        if not aux_dir.is_dir():
+            continue
+        for kt_file, rel in _iter_kt_files(aux_dir, root):
+            if rel.startswith(DESIGNSYSTEM_IMAGEVECTOR_PREFIX):
+                continue
+            src = kt_file.read_text(encoding="utf-8")
+            hard, s6_hits = rules.scan_business_file(
+                src, rel, include_s1=False, include_s2_s3=True, include_s4=True, include_s6=True
+            )
+            errors.extend(hard)
+            for dim in S6_DIMENSIONS:
+                if dim == "s6_icons" and rel == MIO_ICON_PACK_REL:
+                    continue
+                if dim == "s6_motion" and rel == PRESS_SCALE_MODIFIER_REL:
+                    continue
+                errors.extend(s6_hits[dim])
+            errors.extend(rules.scan_s9_hardcoded_colors(src, rel))
 
     # 2b. S8b: Strict 0 tolerance for `MaterialTheme.colorScheme` across ALL of `:client:designsystem/src/main/`
     #     (component/, GlassStyle.kt, theme/style/Default*Renderers) AND `:client:stylepacks/src/{main,debug}/`
@@ -381,48 +348,6 @@ def evaluate_style_socket_gate(
                 continue
             errors.extend(rules.scan_s8a_color_facade_and_bootstrap(kt_file.read_text(encoding="utf-8"), rel))
 
-    # 7. S8c: Fail-Closed Ratchet for legacy business MaterialTheme.colorScheme counts
-    ratchet_caps, ratchet_errs = _load_and_validate_color_scheme_ratchet(root)
-    errors.extend(ratchet_errs)
-    if ratchet_caps is not None:
-        total_actual = sum(len(hits) for hits in s8c_hits_by_module.values())
-        total_cap = sum(ratchet_caps.values())
-        active_mods = sorted(
-            (
-                (mod, len(s8c_hits_by_module.get(mod, ())), ratchet_caps.get(mod, 0))
-                for mod in set(s8c_hits_by_module) | set(ratchet_caps)
-                if len(s8c_hits_by_module.get(mod, ())) > 0 or ratchet_caps.get(mod, 0) > 0
-            ),
-            key=lambda item: (-item[1], -item[2], item[0]),
-        )
-        for mod, hits in sorted(s8c_hits_by_module.items()):
-            actual = len(hits)
-            if mod not in ratchet_caps:
-                sample = ", ".join(hits[:5])
-                errors.append(
-                    f"[S8c color-scheme-ratchet] {mod} 未在 `{COLOR_SCHEME_RATCHET_REL}` 登记却出现 {actual} 处 MaterialTheme.colorScheme（新模块与 :client:color 严格 0 容忍，请改用 MaterialTheme.styleColors.colorScheme）: {sample}"
-                )
-            elif actual > ratchet_caps[mod]:
-                cap = ratchet_caps[mod]
-                sample = ", ".join(hits[:5])
-                errors.append(
-                    f"[S8c color-scheme-ratchet] {mod} 存量 MaterialTheme.colorScheme 超标 ({actual} > {cap})，严禁新增（请改用 MaterialTheme.styleColors.colorScheme）: {sample}"
-                )
-        if total_actual > 0 or total_cap > 0:
-            top_preview = ", ".join(f"{mod}={actual}/{cap}" for mod, actual, cap in active_mods[:5])
-            debt_msg = (
-                f"[ACTIVE_DEBT] S8c `{COLOR_SCHEME_RATCHET_REL}` 存量欠债: "
-                f"actual={total_actual}, ratchet_cap={total_cap}, modules={len(active_mods)} "
-                f"(top: {top_preview})"
-            )
-            debt_notes.append(debt_msg)
-            if strict_zero_debt:
-                errors.append(
-                    f"[S8c zero-debt] --zero-debt 终验未归零（actual={total_actual}, ratchet_cap={total_cap}, "
-                    f"modules={len(active_mods)}; top: {top_preview}）——"
-                    "全量收口前严禁宣称零欠债完成"
-                )
-
     return errors, debt_notes
 
 
@@ -443,9 +368,9 @@ def main(argv: list[str] | None = None) -> int:
     for note in debt_notes:
         print(note)
     if not errors:
-        mode_note = "全仓零欠债终验通过（--zero-debt）" if strict_zero_debt else "S1-S8b 严格 0 容忍，S8c Fail-Closed 存量棘轮合规"
+        mode_note = "全仓零欠债终验通过（--zero-debt）" if strict_zero_debt else "S1-S9 全仓严格 0 容忍（零棘轮豁免）"
         print(
-            "styleSocketGate ✓ 全仓 Android S1-S8c 风格插槽、三层色彩漏斗与双模块零字节隔离门禁通过"
+            "styleSocketGate ✓ 全仓 Android S1-S9 风格插槽、三层色彩漏斗、硬编码色值与双模块零字节隔离门禁通过"
             f"（{mode_note}）"
         )
         return 0
