@@ -73,7 +73,7 @@ export function generateM3Palette(
 
   return {
     bg: c(MDC.surface()),
-    surface: isDark ? c(MDC.surfaceContainerLow()) : c(MDC.surfaceContainerLowest()),
+    surface: isDark ? c(MDC.surfaceContainer()) : c(MDC.surfaceContainerLowest()),
     surfaceLow: c(MDC.surfaceContainerLow()),
     surfaceContainer: c(MDC.surfaceContainer()),
     surfaceHigh: c(MDC.surfaceContainerHigh()),
