@@ -19,66 +19,82 @@ private fun tonalSlot(slot: SchemeColorSlot, elevationDp: Float = 0f): SurfaceSp
     elevationDp = elevationDp,
 )
 
-private val M3eCompiledSpecPack: SurfaceSpecPack = SurfaceSpecPack(
-    mapOf(
-        SurfaceSlot.AssistantBubble to tonalSlot(SchemeColorSlot.SurfaceContainerHigh),
-        SurfaceSlot.UserBubble to tonalSlot(SchemeColorSlot.PrimaryContainer),
-        SurfaceSlot.Composer to tonalSlot(SchemeColorSlot.SurfaceContainerHighest),
-        SurfaceSlot.Thinking to tonalSlot(SchemeColorSlot.SurfaceContainer),
-        SurfaceSlot.Summary to tonalSlot(SchemeColorSlot.SurfaceContainerLow),
-        SurfaceSlot.CodeBlock to tonalSlot(SchemeColorSlot.SurfaceContainer),
-        SurfaceSlot.Details to tonalSlot(SchemeColorSlot.SurfaceContainerLow),
-        SurfaceSlot.ImageBlock to tonalSlot(SchemeColorSlot.SurfaceContainerLow),
-        SurfaceSlot.SnackbarSuccess to snackbarSurfaceSpec(
-            bg = ColorSpec.Extend(ExtendColorSlot.Green1),
-            border = ColorSpec.Extend(ExtendColorSlot.Green2),
-            opacity = 1f,
-            borderOpacity = 0f,
-            elevationDp = SurfaceElevation.Raised.dp,
-        ),
-        SurfaceSlot.SnackbarError to snackbarSurfaceSpec(
-            bg = ColorSpec.Extend(ExtendColorSlot.Red1),
-            border = ColorSpec.Extend(ExtendColorSlot.Red2),
-            opacity = 1f,
-            borderOpacity = 0f,
-            elevationDp = SurfaceElevation.Raised.dp,
-        ),
-        SurfaceSlot.BottomBar to tonalSlot(SchemeColorSlot.SurfaceContainerHigh, SurfaceElevation.FloatingBar.dp),
-        SurfaceSlot.FoldedBox to tonalSlot(SchemeColorSlot.SurfaceContainerHigh),
-        SurfaceSlot.FoldedBoxDialog to tonalSlot(SchemeColorSlot.SurfaceContainerHigh),
-        SurfaceSlot.Pill to tonalSlot(SchemeColorSlot.SurfaceContainerHigh),
-        SurfaceSlot.Card to tonalSlot(SchemeColorSlot.SurfaceContainerLowest),
-        SurfaceSlot.CardSelected to tonalSlot(SchemeColorSlot.SecondaryContainer),
-        SurfaceSlot.ControlRaised to tonalSlot(SchemeColorSlot.SurfaceContainerLowest),
-        SurfaceSlot.ControlInset to tonalSlot(SchemeColorSlot.SurfaceContainer),
-        SurfaceSlot.DialogSurface to tonalSlot(SchemeColorSlot.SurfaceContainerHigh),
-        SurfaceSlot.DialogInset to tonalSlot(SchemeColorSlot.SurfaceContainer),
-        SurfaceSlot.Badge to tonalSlot(SchemeColorSlot.TertiaryContainer),
-    ),
-)
+private fun buildM3eCompiledSurface(isDark: Boolean): CompiledSurfacePack {
+    val pageCanvasSlot = if (isDark) SchemeColorSlot.Surface else SchemeColorSlot.SurfaceContainerLow
+    val cardSlot = if (isDark) SchemeColorSlot.SurfaceContainer else SchemeColorSlot.SurfaceContainerLowest
+    val insetSlot = if (isDark) SchemeColorSlot.SurfaceContainerLowest else SchemeColorSlot.SurfaceContainer
+    val dialogSlot = if (isDark) SchemeColorSlot.SurfaceContainerHighest else SchemeColorSlot.SurfaceContainerHigh
+    val dialogInsetSlot = if (isDark) SchemeColorSlot.SurfaceContainerLow else SchemeColorSlot.SurfaceContainer
+    val controlRaisedSlot = if (isDark) SchemeColorSlot.SurfaceContainerHigh else SchemeColorSlot.SurfaceContainerLowest
+    val controlInsetSlot = if (isDark) SchemeColorSlot.SurfaceContainerLowest else SchemeColorSlot.SurfaceContainer
+    val assistantBubbleSlot = if (isDark) SchemeColorSlot.SurfaceContainerHigh else SchemeColorSlot.SurfaceContainerLowest
+    val contentBlockSlot = if (isDark) SchemeColorSlot.SurfaceContainerLow else SchemeColorSlot.SurfaceContainer
+    val bottomBarSlot = if (isDark) SchemeColorSlot.SurfaceContainerHighest else SchemeColorSlot.SurfaceContainerHigh
 
-private val M3eCompiledSurface: CompiledSurfacePack = CompiledSurfacePack(
-    glassAllowedSlots = M3eCompiledSpecPack,
-    opaqueFallbackSlots = M3eCompiledSpecPack,
-    semantics = CompiledSurfaceSemantics(
-        supportsGlass = false,
-        usesChromaticNavLens = false,
-        staticBackdropBlurDp = 0f,
-        pageCanvasColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow),
-        cardContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLowest),
-        insetContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer),
-        dialogContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh),
-        dividerColor = ColorSpec.Scheme(SchemeColorSlot.OutlineVariant),
-        badgeContentColor = ColorSpec.Scheme(SchemeColorSlot.OnTertiaryContainer),
-        etchedDividerDark = ColorSpec.Scheme(SchemeColorSlot.OutlineVariant),
-        etchedDividerLight = ColorSpec.Scheme(SchemeColorSlot.SurfaceBright),
-        userBubbleNeutralOnSurface = false,
-    ),
-)
+    val specPack = SurfaceSpecPack(
+        mapOf(
+            SurfaceSlot.AssistantBubble to tonalSlot(assistantBubbleSlot),
+            SurfaceSlot.UserBubble to tonalSlot(SchemeColorSlot.PrimaryContainer),
+            SurfaceSlot.Composer to tonalSlot(SchemeColorSlot.SurfaceContainerHighest),
+            SurfaceSlot.Thinking to tonalSlot(SchemeColorSlot.SurfaceContainer),
+            SurfaceSlot.Summary to tonalSlot(contentBlockSlot),
+            SurfaceSlot.CodeBlock to tonalSlot(SchemeColorSlot.SurfaceContainer),
+            SurfaceSlot.Details to tonalSlot(contentBlockSlot),
+            SurfaceSlot.ImageBlock to tonalSlot(contentBlockSlot),
+            SurfaceSlot.SnackbarSuccess to snackbarSurfaceSpec(
+                bg = ColorSpec.Extend(ExtendColorSlot.Green1),
+                border = ColorSpec.Extend(ExtendColorSlot.Green2),
+                opacity = 1f,
+                borderOpacity = 0f,
+                elevationDp = SurfaceElevation.Raised.dp,
+            ),
+            SurfaceSlot.SnackbarError to snackbarSurfaceSpec(
+                bg = ColorSpec.Extend(ExtendColorSlot.Red1),
+                border = ColorSpec.Extend(ExtendColorSlot.Red2),
+                opacity = 1f,
+                borderOpacity = 0f,
+                elevationDp = SurfaceElevation.Raised.dp,
+            ),
+            SurfaceSlot.BottomBar to tonalSlot(bottomBarSlot, SurfaceElevation.FloatingBar.dp),
+            SurfaceSlot.FoldedBox to tonalSlot(SchemeColorSlot.SurfaceContainerHigh),
+            SurfaceSlot.FoldedBoxDialog to tonalSlot(SchemeColorSlot.SurfaceContainerHigh),
+            SurfaceSlot.Pill to tonalSlot(SchemeColorSlot.SurfaceContainerHigh),
+            SurfaceSlot.Card to tonalSlot(cardSlot),
+            SurfaceSlot.CardSelected to tonalSlot(SchemeColorSlot.SecondaryContainer),
+            SurfaceSlot.ControlRaised to tonalSlot(controlRaisedSlot),
+            SurfaceSlot.ControlInset to tonalSlot(controlInsetSlot),
+            SurfaceSlot.DialogSurface to tonalSlot(dialogSlot),
+            SurfaceSlot.DialogInset to tonalSlot(dialogInsetSlot),
+            SurfaceSlot.Badge to tonalSlot(SchemeColorSlot.TertiaryContainer),
+        ),
+    )
+
+    return CompiledSurfacePack(
+        glassAllowedSlots = specPack,
+        opaqueFallbackSlots = specPack,
+        semantics = CompiledSurfaceSemantics(
+            supportsGlass = false,
+            usesChromaticNavLens = false,
+            staticBackdropBlurDp = 0f,
+            pageCanvasColor = ColorSpec.Scheme(pageCanvasSlot),
+            cardContainerColor = ColorSpec.Scheme(cardSlot),
+            insetContainerColor = ColorSpec.Scheme(insetSlot),
+            dialogContainerColor = ColorSpec.Scheme(dialogSlot),
+            dividerColor = ColorSpec.Scheme(SchemeColorSlot.OutlineVariant),
+            badgeContentColor = ColorSpec.Scheme(SchemeColorSlot.OnTertiaryContainer),
+            etchedDividerDark = ColorSpec.Scheme(SchemeColorSlot.OutlineVariant),
+            etchedDividerLight = ColorSpec.Scheme(SchemeColorSlot.SurfaceBright),
+            userBubbleNeutralOnSurface = false,
+        ),
+    )
+}
+
+private val M3eLightCompiledSurface: CompiledSurfacePack = buildM3eCompiledSurface(isDark = false)
+private val M3eDarkCompiledSurface: CompiledSurfacePack = buildM3eCompiledSurface(isDark = true)
 
 internal fun compileM3eSurfaces(
     @Suppress("UNUSED_PARAMETER") colors: ResolvedStyleColors,
-    @Suppress("UNUSED_PARAMETER") isDark: Boolean,
+    isDark: Boolean,
     @Suppress("UNUSED_PARAMETER") tuning: Map<String, StyleTuningValue>,
     @Suppress("UNUSED_PARAMETER") allowGlass: Boolean,
-): CompiledSurfacePack = M3eCompiledSurface
+): CompiledSurfacePack = if (isDark) M3eDarkCompiledSurface else M3eLightCompiledSurface

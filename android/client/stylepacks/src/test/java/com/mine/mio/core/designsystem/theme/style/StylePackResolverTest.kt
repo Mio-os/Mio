@@ -226,8 +226,13 @@ class StylePackResolverTest {
                 )
                 val m3eEngine = SurfaceEngine(m3eResolved)
                 assertFalse(m3eEngine.isGlass)
+                val expectedM3eCardSlot = if (baseInput.isDark) {
+                    SchemeColorSlot.SurfaceContainer
+                } else {
+                    SchemeColorSlot.SurfaceContainerLowest
+                }
                 assertEquals(
-                    ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLowest),
+                    ColorSpec.Scheme(expectedM3eCardSlot),
                     (m3eEngine.specForTest(SurfaceSlot.Card, hasGlassBackdrop = true).fill as? FillSpec.Solid)?.color,
                 )
                 assertEquals(

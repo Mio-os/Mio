@@ -549,6 +549,126 @@ class MioControlRendererRegressionTest {
         assertEquals("对母板已有高对比的 onSurface 前景色必须保持原样", voiceExpectedOnSurface, voiceTint)
     }
 
+    @Test
+    fun t04_neumorphismButtonRespectsExplicitContentColor() {
+        var capturedExplicitContentColor = Color.Unspecified
+        var capturedDefaultContentColor = Color.Unspecified
+        var expectedErrorColor = Color.Unspecified
+        var expectedPrimaryColor = Color.Unspecified
+
+        compose.setContent {
+            MioTheme(styleKit = NeumorphismPack, darkTheme = false) {
+                val scheme = MaterialTheme.colorScheme
+                expectedErrorColor = scheme.error
+                expectedPrimaryColor = scheme.primary
+                MioButton(
+                    onClick = {},
+                    colors = ButtonDefaults.buttonColors(contentColor = expectedErrorColor),
+                    modifier = Modifier.testTag("t04_neu_error_btn"),
+                ) {
+                    capturedExplicitContentColor = LocalContentColor.current
+                    Text("删除")
+                }
+                MioButton(
+                    onClick = {},
+                    modifier = Modifier.testTag("t04_neu_default_btn"),
+                ) {
+                    capturedDefaultContentColor = LocalContentColor.current
+                    Text("默认")
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertTrue(
+            "Precondition: error color must differ from primary color",
+            expectedErrorColor != expectedPrimaryColor,
+        )
+        assertEquals(
+            "T04: MioButton with explicit colors must preserve contentColor instead of overriding with scheme.primary",
+            expectedErrorColor,
+            capturedExplicitContentColor,
+        )
+        assertEquals(
+            "Default MioButton without explicit colors must still use scheme.primary",
+            expectedPrimaryColor,
+            capturedDefaultContentColor,
+        )
+    }
+
+    @Test
+    fun t04_neumorphismFilledIconButtonDisabledAppliesDisabledControlAlpha() {
+        compose.setContent {
+            MioTheme(styleKit = NeumorphismPack, darkTheme = false) {
+                val checkIcon = LocalMioIconPack.current.resolve(MioIconKey.Check)
+                Column {
+                    Box(modifier = Modifier.background(Color.White).testTag("t04_neu_filled_disabled_on_white")) {
+                        MioFilledIconButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(checkIcon, contentDescription = "禁用白底")
+                        }
+                    }
+                    Box(modifier = Modifier.background(Color.Black).testTag("t04_neu_filled_disabled_on_black")) {
+                        MioFilledIconButton(
+                            onClick = {},
+                            enabled = false,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(checkIcon, contentDescription = "禁用黑底")
+                        }
+                    }
+                    Box(modifier = Modifier.background(Color.Black).testTag("t04_neu_filled_enabled_active")) {
+                        MioFilledIconButton(
+                            onClick = {},
+                            enabled = true,
+                            active = true,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(checkIcon, contentDescription = "启用态")
+                        }
+                    }
+                    Box(modifier = Modifier.background(Color.Black).testTag("t04_neu_filled_disabled_active")) {
+                        MioFilledIconButton(
+                            onClick = {},
+                            enabled = false,
+                            active = true,
+                            modifier = Modifier.size(44.dp),
+                        ) {
+                            Icon(checkIcon, contentDescription = "禁用激活态")
+                        }
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        val onWhitePixels = compose.onNodeWithTag("t04_neu_filled_disabled_on_white").captureToImage().toPixelMap()
+        val onBlackPixels = compose.onNodeWithTag("t04_neu_filled_disabled_on_black").captureToImage().toPixelMap()
+        val sampleX = 5
+        val sampleY = onWhitePixels.height / 2
+        val whiteSample = onWhitePixels[sampleX, sampleY]
+        val blackSample = onBlackPixels[sampleX, sampleY]
+        val expectedAlphaDelta = 1f - DisabledControlAlpha
+        val actualDelta = whiteSample.red - blackSample.red
+        assertTrue(
+            "T04: Disabled MioFilledIconButton must apply DisabledControlAlpha ($DisabledControlAlpha) so backdrop shows through (white=$whiteSample, black=$blackSample, delta=$actualDelta, expected>=$expectedAlphaDelta-0.15f)",
+            actualDelta >= expectedAlphaDelta - 0.15f,
+        )
+
+        val enabledActivePixels = compose.onNodeWithTag("t04_neu_filled_enabled_active").captureToImage().toPixelMap()
+        val disabledActivePixels = compose.onNodeWithTag("t04_neu_filled_disabled_active").captureToImage().toPixelMap()
+        val activeCenterDiff = kotlin.math.abs(enabledActivePixels[sampleX, sampleY].red - disabledActivePixels[sampleX, sampleY].red) +
+            kotlin.math.abs(enabledActivePixels[sampleX, sampleY].green - disabledActivePixels[sampleX, sampleY].green) +
+            kotlin.math.abs(enabledActivePixels[sampleX, sampleY].blue - disabledActivePixels[sampleX, sampleY].blue)
+        assertTrue(
+            "T04: Disabled active MioFilledIconButton must visibly dim vs enabled active button (enabled=${enabledActivePixels[sampleX, sampleY]}, disabled=${disabledActivePixels[sampleX, sampleY]})",
+            activeCenterDiff > 0.15f,
+        )
+    }
+
     private fun isSolidBlack(c: Color): Boolean =
         c.alpha > 0.95f && c.red < 0.05f && c.green < 0.05f && c.blue < 0.05f
 

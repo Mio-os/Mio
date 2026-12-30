@@ -292,6 +292,7 @@ internal fun TactileFilledIconButton(
     val fg = contentColor ?: if (active) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.textColors.disabled
     Box(
         modifier = modifier
+            .alpha(if (enabled) 1f else DisabledControlAlpha)
             .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
             .surface(engine.surface(slot, null), shape, hazeState = null),
         contentAlignment = Alignment.Center,
@@ -320,6 +321,7 @@ internal fun TactileCheckbox(
     onCheckedChange: ((Boolean) -> Unit)?,
     modifier: Modifier,
     enabled: Boolean,
+    checkmarkColor: Color,
 ) {
     val kit = LocalMioStyleKit.current
     val engine = LocalSurfaceEngine.current
@@ -352,7 +354,7 @@ internal fun TactileCheckbox(
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
-                    tint = MaterialTheme.styleColors.colorScheme.primary,
+                    tint = checkmarkColor,
                     modifier = Modifier.size(TactileCheckIconSize),
                 )
             }
@@ -366,6 +368,7 @@ internal fun TactileRadioButton(
     onClick: (() -> Unit)?,
     modifier: Modifier,
     enabled: Boolean,
+    dotColor: Color,
 ) {
     val kit = LocalMioStyleKit.current
     val engine = LocalSurfaceEngine.current
@@ -404,7 +407,7 @@ internal fun TactileRadioButton(
                         modifier = Modifier
                             .size(ControlLedDotSize)
                             .clip(CircleShape)
-                            .background(MaterialTheme.styleColors.colorScheme.primary),
+                            .background(dotColor),
                     )
                 }
             }

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.ColorPolicy
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.style.ChromeBlurTarget
 import com.mine.mio.core.designsystem.theme.style.ColorSpec
 import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
@@ -113,15 +114,14 @@ class CardGroupVariantTest {
         verifyGroupRendersAndClicks(MioOriginalPack)
     }
 
-    @Test
-    fun splitVariantItemsRenderViaSurfaceSlotCardUnderM3ePack() {
+    private fun verifySplitVariantCardColor(darkTheme: Boolean) {
         var cardSlotColor = Color.Unspecified
-        var surfaceBright = Color.Unspecified
+        var compareSlotColor = Color.Unspecified
         compose.setContent {
-            MioTheme(styleKit = M3ePack, darkTheme = true) {
-                val scheme = MaterialTheme.colorScheme
-                cardSlotColor = scheme.surfaceContainerLowest
-                surfaceBright = scheme.surfaceBright
+            MioTheme(styleKit = M3ePack, darkTheme = darkTheme) {
+                val scheme = MaterialTheme.styleColors.colorScheme
+                cardSlotColor = if (darkTheme) scheme.surfaceContainer else scheme.surfaceContainerLowest
+                compareSlotColor = if (darkTheme) scheme.surfaceBright else scheme.surfaceContainerLow
                 CardGroup {
                     item(
                         modifier = Modifier.testTag("split_row"),
@@ -137,14 +137,24 @@ class CardGroupVariantTest {
             }
         }
         compose.waitForIdle()
-        assertNotEquals("Test theme must distinguish Card slot from surfaceBright", surfaceBright, cardSlotColor)
+        assertNotEquals("Test theme must distinguish Card slot from compare slot", compareSlotColor, cardSlotColor)
         listOf("split_row", "split_expandable").forEach { tag ->
             val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
             val sample = pixels[pixels.width / 2, pixels.height / 2]
-            assertEquals("Split $tag must sample SurfaceSlot.Card color", cardSlotColor.red, sample.red, 0.02f)
-            assertEquals("Split $tag must sample SurfaceSlot.Card color", cardSlotColor.green, sample.green, 0.02f)
-            assertEquals("Split $tag must sample SurfaceSlot.Card color", cardSlotColor.blue, sample.blue, 0.02f)
+            assertEquals("Split $tag (dark=$darkTheme) must sample SurfaceSlot.Card color", cardSlotColor.red, sample.red, 0.02f)
+            assertEquals("Split $tag (dark=$darkTheme) must sample SurfaceSlot.Card color", cardSlotColor.green, sample.green, 0.02f)
+            assertEquals("Split $tag (dark=$darkTheme) must sample SurfaceSlot.Card color", cardSlotColor.blue, sample.blue, 0.02f)
         }
+    }
+
+    @Test
+    fun splitVariantItemsRenderViaSurfaceSlotCardUnderM3ePack() {
+        verifySplitVariantCardColor(darkTheme = true)
+    }
+
+    @Test
+    fun splitVariantItemsRenderViaSurfaceSlotCardUnderM3ePackLight() {
+        verifySplitVariantCardColor(darkTheme = false)
     }
 
     @Test

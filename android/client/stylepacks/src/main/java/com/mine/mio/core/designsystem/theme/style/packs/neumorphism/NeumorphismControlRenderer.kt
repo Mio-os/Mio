@@ -90,6 +90,17 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
     }
 
     @Composable
+    private fun resolveButtonContentColor(
+        colors: ButtonColors?,
+        enabled: Boolean,
+        defaultEnabledColor: Color,
+    ): Color {
+        val fallback = if (enabled) defaultEnabledColor else MaterialTheme.textColors.disabled
+        return (if (enabled) colors?.contentColor else colors?.disabledContentColor)
+            ?.takeOrElse { fallback } ?: fallback
+    }
+
+    @Composable
     override fun Button(
         onClick: () -> Unit,
         modifier: Modifier,
@@ -106,7 +117,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
             enabled = enabled,
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             contentPadding = contentPadding,
-            contentColor = MaterialTheme.styleColors.colorScheme.primary,
+            contentColor = resolveButtonContentColor(colors, enabled, MaterialTheme.styleColors.colorScheme.primary),
             showAccentDot = true,
             content = content,
         )
@@ -129,7 +140,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
             enabled = enabled,
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             contentPadding = contentPadding,
-            contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
+            contentColor = resolveButtonContentColor(colors, enabled, MaterialTheme.styleColors.colorScheme.onSurface),
             showAccentDot = false,
             content = content,
         )
@@ -153,7 +164,7 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
             enabled = enabled,
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             contentPadding = contentPadding,
-            contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
+            contentColor = resolveButtonContentColor(colors, enabled, MaterialTheme.styleColors.colorScheme.onSurface),
             showAccentDot = false,
             content = content,
         )
@@ -170,16 +181,13 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         content: @Composable RowScope.() -> Unit,
     ) {
         val kit = LocalMioStyleKit.current
-        val defaultColor = if (enabled) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.textColors.disabled
-        val resolvedColor = (if (enabled) colors?.contentColor else colors?.disabledContentColor)
-            ?.takeOrElse { defaultColor } ?: defaultColor
         TactileTextButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
             shape = shape ?: kit.shapes.shapeFor(kit.shapes.mediumCorner),
             contentPadding = contentPadding,
-            contentColor = resolvedColor,
+            contentColor = resolveButtonContentColor(colors, enabled, MaterialTheme.styleColors.colorScheme.primary),
             content = content,
         )
     }
@@ -248,7 +256,15 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         enabled: Boolean,
         colors: CheckboxColors?,
     ) {
-        TactileCheckbox(checked, onCheckedChange, modifier, enabled)
+        val scheme = MaterialTheme.styleColors.colorScheme
+        val fallback = if (enabled) scheme.primary else MaterialTheme.textColors.disabled
+        val checkmarkColor = resolveMonolithIconTint(
+            plateColor = scheme.surface,
+            candidateContent = if (enabled) colors?.checkedCheckmarkColor else colors?.disabledCheckmarkColor,
+            candidateContainer = if (enabled) colors?.checkedBoxColor else colors?.disabledCheckedBoxColor,
+            fallback = fallback,
+        )
+        TactileCheckbox(checked, onCheckedChange, modifier, enabled, checkmarkColor)
     }
 
     @Composable
@@ -259,7 +275,10 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         enabled: Boolean,
         colors: RadioButtonColors?,
     ) {
-        TactileRadioButton(selected, onClick, modifier, enabled)
+        val fallback = if (enabled) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.textColors.disabled
+        val dotColor = (if (enabled) colors?.selectedColor else colors?.disabledSelectedColor)
+            ?.takeOrElse { fallback } ?: fallback
+        TactileRadioButton(selected, onClick, modifier, enabled, dotColor)
     }
 
     @Composable

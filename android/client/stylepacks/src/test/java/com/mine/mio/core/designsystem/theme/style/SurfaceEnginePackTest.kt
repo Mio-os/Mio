@@ -221,57 +221,83 @@ class SurfaceEnginePackTest {
 
     @Test
     fun `M3E 色调材质覆盖全 21 槽且零模糊零颗粒零混色`() {
-        val engine = resolveEngine(M3ePack)
-        val pack = engine.resolved.compiledSurface.glassAllowedSlots
-        assertEquals(SurfaceSlot.entries.toSet(), pack.slots.keys)
-
-        SurfaceSlot.entries.forEach { slot ->
-            val spec = pack[slot]
-            assertTrue(spec.effects.none { it is EffectSpec.Glass }, "M3E 槽位 $slot 严禁包含 Glass")
-            assertTrue(spec.effects.none { it is EffectSpec.Grain }, "M3E 槽位 $slot 严禁包含 Grain")
-            val fill = spec.fill as FillSpec.Solid
-            assertFalse(fill.color is ColorSpec.Blend, "M3E 槽位 $slot 严禁使用 ColorSpec.Blend")
-            assertEquals(1f, fill.alpha, "M3E 槽位 $slot 必须保持满不透明")
-            assertNull(spec.stroke, "M3E 槽位 $slot 严禁发丝描边")
-        }
-
-        val expectedSchemeSlots = mapOf(
-            SurfaceSlot.Card to SchemeColorSlot.SurfaceContainerLowest,
-            SurfaceSlot.CardSelected to SchemeColorSlot.SecondaryContainer,
-            SurfaceSlot.AssistantBubble to SchemeColorSlot.SurfaceContainerHigh,
-            SurfaceSlot.UserBubble to SchemeColorSlot.PrimaryContainer,
-            SurfaceSlot.Composer to SchemeColorSlot.SurfaceContainerHighest,
-            SurfaceSlot.BottomBar to SchemeColorSlot.SurfaceContainerHigh,
-            SurfaceSlot.DialogSurface to SchemeColorSlot.SurfaceContainerHigh,
-            SurfaceSlot.Thinking to SchemeColorSlot.SurfaceContainer,
-            SurfaceSlot.Summary to SchemeColorSlot.SurfaceContainerLow,
-            SurfaceSlot.CodeBlock to SchemeColorSlot.SurfaceContainer,
-            SurfaceSlot.Details to SchemeColorSlot.SurfaceContainerLow,
-            SurfaceSlot.ImageBlock to SchemeColorSlot.SurfaceContainerLow,
-            SurfaceSlot.FoldedBox to SchemeColorSlot.SurfaceContainerHigh,
-            SurfaceSlot.FoldedBoxDialog to SchemeColorSlot.SurfaceContainerHigh,
-            SurfaceSlot.Pill to SchemeColorSlot.SurfaceContainerHigh,
-            SurfaceSlot.ControlRaised to SchemeColorSlot.SurfaceContainerLowest,
-            SurfaceSlot.ControlInset to SchemeColorSlot.SurfaceContainer,
-            SurfaceSlot.DialogInset to SchemeColorSlot.SurfaceContainer,
-            SurfaceSlot.Badge to SchemeColorSlot.TertiaryContainer,
+        val expectedByMode = mapOf(
+            false to mapOf(
+                SurfaceSlot.Card to SchemeColorSlot.SurfaceContainerLowest,
+                SurfaceSlot.CardSelected to SchemeColorSlot.SecondaryContainer,
+                SurfaceSlot.AssistantBubble to SchemeColorSlot.SurfaceContainerLowest,
+                SurfaceSlot.UserBubble to SchemeColorSlot.PrimaryContainer,
+                SurfaceSlot.Composer to SchemeColorSlot.SurfaceContainerHighest,
+                SurfaceSlot.BottomBar to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.DialogSurface to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.Thinking to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.Summary to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.CodeBlock to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.Details to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.ImageBlock to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.FoldedBox to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.FoldedBoxDialog to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.Pill to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.ControlRaised to SchemeColorSlot.SurfaceContainerLowest,
+                SurfaceSlot.ControlInset to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.DialogInset to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.Badge to SchemeColorSlot.TertiaryContainer,
+            ),
+            true to mapOf(
+                SurfaceSlot.Card to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.CardSelected to SchemeColorSlot.SecondaryContainer,
+                SurfaceSlot.AssistantBubble to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.UserBubble to SchemeColorSlot.PrimaryContainer,
+                SurfaceSlot.Composer to SchemeColorSlot.SurfaceContainerHighest,
+                SurfaceSlot.BottomBar to SchemeColorSlot.SurfaceContainerHighest,
+                SurfaceSlot.DialogSurface to SchemeColorSlot.SurfaceContainerHighest,
+                SurfaceSlot.Thinking to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.Summary to SchemeColorSlot.SurfaceContainerLow,
+                SurfaceSlot.CodeBlock to SchemeColorSlot.SurfaceContainer,
+                SurfaceSlot.Details to SchemeColorSlot.SurfaceContainerLow,
+                SurfaceSlot.ImageBlock to SchemeColorSlot.SurfaceContainerLow,
+                SurfaceSlot.FoldedBox to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.FoldedBoxDialog to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.Pill to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.ControlRaised to SchemeColorSlot.SurfaceContainerHigh,
+                SurfaceSlot.ControlInset to SchemeColorSlot.SurfaceContainerLowest,
+                SurfaceSlot.DialogInset to SchemeColorSlot.SurfaceContainerLow,
+                SurfaceSlot.Badge to SchemeColorSlot.TertiaryContainer,
+            ),
         )
-        expectedSchemeSlots.forEach { (slot, expectedColorSlot) ->
+
+        expectedByMode.forEach { (isDark, expectedSchemeSlots) ->
+            val engine = resolveEngine(M3ePack, isDark = isDark)
+            val pack = engine.resolved.compiledSurface.glassAllowedSlots
+            assertEquals(SurfaceSlot.entries.toSet(), pack.slots.keys)
+
+            SurfaceSlot.entries.forEach { slot ->
+                val spec = pack[slot]
+                assertTrue(spec.effects.none { it is EffectSpec.Glass }, "M3E (isDark=$isDark) 槽位 $slot 严禁包含 Glass")
+                assertTrue(spec.effects.none { it is EffectSpec.Grain }, "M3E (isDark=$isDark) 槽位 $slot 严禁包含 Grain")
+                val fill = spec.fill as FillSpec.Solid
+                assertFalse(fill.color is ColorSpec.Blend, "M3E (isDark=$isDark) 槽位 $slot 严禁使用 ColorSpec.Blend")
+                assertEquals(1f, fill.alpha, "M3E (isDark=$isDark) 槽位 $slot 必须保持满不透明")
+                assertNull(spec.stroke, "M3E (isDark=$isDark) 槽位 $slot 严禁发丝描边")
+            }
+
+            expectedSchemeSlots.forEach { (slot, expectedColorSlot) ->
+                assertEquals(
+                    ColorSpec.Scheme(expectedColorSlot),
+                    (pack[slot].fill as FillSpec.Solid).color,
+                    "M3E (isDark=$isDark) 槽位 $slot 色槽不匹配",
+                )
+            }
+
             assertEquals(
-                ColorSpec.Scheme(expectedColorSlot),
-                (pack[slot].fill as FillSpec.Solid).color,
-                "M3E 槽位 $slot 色槽不匹配",
+                ColorSpec.Extend(ExtendColorSlot.Green1),
+                (pack[SurfaceSlot.SnackbarSuccess].fill as FillSpec.Solid).color,
+            )
+            assertEquals(
+                ColorSpec.Extend(ExtendColorSlot.Red1),
+                (pack[SurfaceSlot.SnackbarError].fill as FillSpec.Solid).color,
             )
         }
-
-        assertEquals(
-            ColorSpec.Extend(ExtendColorSlot.Green1),
-            (pack[SurfaceSlot.SnackbarSuccess].fill as FillSpec.Solid).color,
-        )
-        assertEquals(
-            ColorSpec.Extend(ExtendColorSlot.Red1),
-            (pack[SurfaceSlot.SnackbarError].fill as FillSpec.Solid).color,
-        )
     }
 
     @Test
