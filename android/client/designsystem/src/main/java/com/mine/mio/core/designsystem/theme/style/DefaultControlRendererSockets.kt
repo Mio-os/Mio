@@ -149,7 +149,7 @@ internal fun DefaultMioListItem(
         supportingContent = supportingContent,
         leadingContent = leadingContent,
         trailingContent = trailingContent,
-        colors = colors ?: ListItemDefaults.colors(),
+        colors = colors ?: ListItemDefaults.colors(containerColor = Color.Transparent),
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
     )

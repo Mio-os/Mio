@@ -25,13 +25,16 @@ import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
+import com.mine.mio.core.designsystem.theme.ColorPolicy
 import com.mine.mio.core.designsystem.theme.ColorSchemeArgbSize
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.ThemeColorSlot
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.CustomTheme
+import com.mine.mio.feature.settings.component.ColorPolicyNoticeBanner
 import com.mine.mio.feature.settings.component.ThemeEditorPreview
 import com.mine.mio.feature.settings.component.ThemePaletteGrid
 import com.mine.mio.feature.settings.component.ThemeSlotColorSheet
@@ -117,6 +120,7 @@ private fun ColumnScope.ThemePalettePageContent(
     val scheme = remember(colors, colorCatalog, previewFallback) {
         colorCatalog?.decodeSchemeArgb(colors) ?: previewFallback
     }
+    val policy = LocalMioStyleKit.current.colorPolicy
     LazyColumn(
         modifier = Modifier.weight(1f).fillMaxWidth(),
         contentPadding = PaddingValues(
@@ -125,6 +129,11 @@ private fun ColumnScope.ThemePalettePageContent(
         ),
         verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
     ) {
+        if (policy != ColorPolicy.Full) {
+            item(key = "color_policy_banner", contentType = "color-policy-banner") {
+                ColorPolicyNoticeBanner(policy = policy)
+            }
+        }
         item(key = "name", contentType = "name-field") {
             EditorTextField(
                 label = stringResource(R.string.settings_theme_name),

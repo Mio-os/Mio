@@ -170,7 +170,7 @@ def needs_gate_self_tests(files: list[str]) -> bool:
 def needs_android_style_socket_gate(files: list[str]) -> bool:
     for raw in files:
         rel = raw.replace("\\", "/")
-        if rel == ANDROID_COLOR_RATCHET_REL:
+        if rel in (ANDROID_COLOR_RATCHET_REL, "tools/dimens_gate.py"):
             return True
         if rel.startswith("tools/style_socket_") and rel.endswith(".py"):
             return True

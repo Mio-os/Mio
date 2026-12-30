@@ -3380,6 +3380,35 @@ fun BadObfuscated(c: Any) {
             self.assertEqual(ssg.run_style_socket_gate(root), [])
             legit_chat.unlink()
 
+            # Expanded S9: multi-arg/named Color(...), Color.hsl/hsv, static Color.Companion.White, .toColorInt(), CSS #hex, and :client:datastore scan
+            s9_multi_bad = self._write(
+                root,
+                "android/feature/chat/src/main/java/demo/BadS9Variants.kt",
+                "package demo\n"
+                "import androidx.compose.ui.graphics.Color\n"
+                "import androidx.compose.ui.graphics.Color.Companion.White\n"
+                "import androidx.core.graphics.toColorInt\n"
+                "val c1 = Color(255, 0, 0)\n"
+                "val c2 = Color(red = 1f, green = 0f, blue = 0f)\n"
+                "val c3 = Color.hsl(120f, 0.5f, 0.5f)\n"
+                "val c4 = \"#ff00aa\".toColorInt()\n"
+                "val html = \"<style>#err{color:#b3261e;}</style>\"\n",
+            )
+            datastore_bad = self._write(
+                root,
+                "android/client/datastore/src/main/java/demo/BadDatastoreColor.kt",
+                "package demo\nimport androidx.compose.ui.graphics.Color\nval Bad = Color(0xFF123456)\n",
+            )
+            s9_variant_errs = [e for e in ssg.run_style_socket_gate(root) if "[S9" in e and "BadS9Variants.kt" in e]
+            self.assertEqual(len(s9_variant_errs), 6, f"expected 6 expanded S9 hits, got: {s9_variant_errs}")
+            ds_errs = [e for e in ssg.run_style_socket_gate(root) if "BadDatastoreColor.kt" in e]
+            self.assertEqual(len(ds_errs), 1, f"datastore S9 must be scanned, got: {ds_errs}")
+            s9_multi_bad.unlink()
+            datastore_bad.unlink()
+
+        self.assertTrue(pc.needs_android_style_socket_gate(["tools/dimens_gate.py"]))
+        self.assertTrue(pc.needs_android_style_socket_gate(["tools/style_socket_lexer.py"]))
+
         import subprocess
         from unittest import mock
 
@@ -3484,10 +3513,28 @@ class PopoverGateTests(unittest.TestCase):
                 'import androidx.compose.material3.DropdownMenuPopup as PopupMenu\n'
                 '@Composable fun Bad() { PopupMenu(expanded = true, onDismissRequest = {}) {} }\n'
             ),
+            "bare_model_select_menu": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.ModelSelectMenu\n'
+                '@Composable fun Bad() { ModelSelectMenu(expanded = true, onDismissRequest = {}) }\n'
+            ),
+            "two_menus_one_popover": (
+                'package demo\n'
+                'import com.mine.mio.core.designsystem.component.AppPopover\n'
+                'import com.mine.mio.core.designsystem.component.MioDropdownMenu\n'
+                '@Composable fun HalfAdopted() {\n'
+                '    AppPopover(expanded = true, onDismiss = {}) {\n'
+                '        MioDropdownMenu(expanded = true, onDismissRequest = {}) {}\n'
+                '    }\n'
+                '    MioDropdownMenu(expanded = true, onDismissRequest = {}) {}\n'
+                '}\n'
+            ),
         }
         for name, src in bad_cases.items():
             hits = pg.scan_kotlin_source(src, f"android/feature/demo/{name}.kt")
             self.assertEqual(len(hits), 1, f"popoverGate missed counterexample `{name}`: {hits}")
+        self.assertTrue(pg.is_exempt_path("android/feature/chat/src/test/java/demo/MenuTest.kt"))
+        self.assertTrue(pg.is_exempt_path("android/feature/chat/src/androidTest/java/demo/MenuUiTest.kt"))
 
         # Even inside stylepacks/packs/, a helper OTHER than `override fun DropdownMenu` must be blocked!
         leaky_pack_src = (

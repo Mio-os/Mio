@@ -166,8 +166,8 @@ fun MioModalBottomSheet(
     sheetState: SheetState = rememberModalBottomSheetState(),
     shape: Shape? = null,
     containerColor: Color? = null,
-    dragHandle: (@Composable () -> Unit)? = { BottomSheetDefaults.DragHandle() },
-    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.windowInsets },
+    dragHandle: (@Composable () -> Unit)? = { LocalMioStyleKit.current.controlRenderer.SheetDragHandle() },
+    contentWindowInsets: @Composable () -> WindowInsets = { BottomSheetDefaults.modalWindowInsets },
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit,
 ) {

@@ -63,6 +63,9 @@ import com.mine.mio.core.designsystem.theme.style.surface
 private val BrutalistButtonMinHeight = 40.dp
 private val BrutalistSwitchBorderGap = 2.dp
 private val BrutalistSwitchMinThumbSize = 14.dp
+private val BrutalistDragHandleWidth = 36.dp
+private val BrutalistDragHandleHeight = 4.dp
+private val BrutalistDragHandlePadV = 10.dp
 private val BrutalistPreviewHeight = 104.dp
 private val BrutalistPreviewBorder = 2.dp
 private val BrutalistPreviewShadow = 3.dp
@@ -342,6 +345,22 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
 
     @Composable
     override fun ValuePill(text: String, modifier: Modifier) = BrutalistValuePillImpl(text, modifier)
+
+    @Composable
+    override fun SheetDragHandle() {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = BrutalistDragHandlePadV),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = BrutalistDragHandleWidth, height = BrutalistDragHandleHeight)
+                    .background(LocalSurfaceEngine.current.dividerColor(), RectangleShape),
+            )
+        }
+    }
 
     @Composable
     override fun Divider(modifier: Modifier, thickness: Dp, color: Color) {

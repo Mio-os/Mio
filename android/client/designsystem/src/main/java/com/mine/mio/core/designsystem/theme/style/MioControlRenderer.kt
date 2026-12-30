@@ -409,6 +409,9 @@ interface MioControlRenderer {
     )
 
     @Composable
+    fun SheetDragHandle()
+
+    @Composable
     fun CardGroup(
         modifier: Modifier = Modifier,
         title: (@Composable () -> Unit)? = null,

@@ -9,6 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
@@ -96,30 +98,51 @@ class BrowserStyleSocketConvergenceTest {
 
     @Test
     fun overflowMenuCheckboxDelegatesToControlRendererSocket() {
-        val counters = renderOverflowMenuWithSpy()
+        val result = renderOverflowMenuWithSpy()
         assertTrue(
             "BrowserOverflowMenu 中的复选框必须委托给 MioCheckbox -> controlRenderer.Checkbox，" +
-                "禁止 ChromeCheckMark 用 Box + outlinedTransparentSurface 手画假复选框 (actual=${counters.checkboxCalls})",
-            counters.checkboxCalls > 0,
+                "禁止 ChromeCheckMark 用 Box + outlinedTransparentSurface 手画假复选框 (actual=${result.counters.checkboxCalls})",
+            result.counters.checkboxCalls > 0,
+        )
+        assertTrue(
+            "BrowserOverflowMenu 中的已勾选复选框必须向 controlRenderer.Checkbox 传入 checked=true (checkedValues=${result.counters.checkedValues})",
+            true in result.counters.checkedValues,
         )
     }
 
     @Test
     fun overflowMenuFloatingAspectDelegatesToSingleChoiceSegmentedSocket() {
-        val counters = renderOverflowMenuWithSpy()
+        val result = renderOverflowMenuWithSpy()
         assertTrue(
             "BrowserOverflowMenu 中的浮窗比例切换必须委托给 SegmentedChoiceRow -> controlRenderer.SingleChoiceSegmented，" +
-                "禁止 FloatingAspectRow 手画分段按钮绕过风格插槽 (actual=${counters.segmentedCalls})",
-            counters.segmentedCalls > 0,
+                "禁止 FloatingAspectRow 手画分段按钮绕过风格插槽 (actual=${result.counters.segmentedCalls})",
+            result.counters.segmentedCalls > 0,
+        )
+        compose.onNodeWithText(BrowserWindowAspect.Compact3x4.label).performClick()
+        compose.waitForIdle()
+        assertTrue(
+            "点击 SegmentedChoiceRow 中的 3:4 比例后必须真实更新 window.geometry.aspect (actual=${result.window.geometry.aspect})",
+            result.window.geometry.aspect == BrowserWindowAspect.Compact3x4,
+        )
+        assertTrue(
+            "点击 SegmentedChoiceRow 后必须触发 onDismiss (dismissCount=${result.counters.dismissCalls})",
+            result.counters.dismissCalls > 0,
         )
     }
 
     private data class SpyCounters(
         var checkboxCalls: Int = 0,
         var segmentedCalls: Int = 0,
+        var dismissCalls: Int = 0,
+        val checkedValues: MutableList<Boolean> = mutableListOf(),
     )
 
-    private fun renderOverflowMenuWithSpy(): SpyCounters {
+    private data class OverflowRenderResult(
+        val counters: SpyCounters,
+        val window: BrowserWindowState,
+    )
+
+    private fun renderOverflowMenuWithSpy(): OverflowRenderResult {
         val counters = SpyCounters()
         val spyRenderer = object : DefaultControlRenderer() {
             @Composable
@@ -131,6 +154,7 @@ class BrowserStyleSocketConvergenceTest {
                 colors: CheckboxColors?,
             ) {
                 counters.checkboxCalls++
+                counters.checkedValues += checked
                 super.Checkbox(checked, onCheckedChange, modifier, enabled, colors)
             }
 
@@ -163,13 +187,17 @@ class BrowserStyleSocketConvergenceTest {
             desktopMode = true,
         )
         val window = BrowserWindowState(BrowserWindowGeometry.initial(host))
+        val actions = BrowserWindowActions(
+            onToggleDesktop = {},
+            onNumbers = {},
+        )
 
         compose.setContent {
             MioTheme(styleKit = spyPack) {
                 BrowserOverflowMenu(
                     state = state,
                     window = window,
-                    actions = BrowserWindowActions(),
+                    actions = actions,
                     maximized = false,
                     barPosition = BrowserBarPosition.Top,
                     host = host,
@@ -178,12 +206,12 @@ class BrowserStyleSocketConvergenceTest {
                     onMinimize = {},
                     onToggleBarPosition = {},
                     onOpenTargets = {},
-                    onDismiss = {},
+                    onDismiss = { counters.dismissCalls++ },
                 )
             }
         }
         compose.waitForIdle()
-        return counters
+        return OverflowRenderResult(counters, window)
     }
 
     private companion object {

@@ -17,6 +17,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.Button as M3Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
@@ -506,6 +507,10 @@ open class DefaultControlRenderer : MioControlRenderer {
     ) = DefaultMioModalBottomSheet(
         onDismissRequest, modifier, sheetState, shape, containerColor, dragHandle, contentWindowInsets, properties, content,
     )
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun SheetDragHandle() = BottomSheetDefaults.DragHandle()
 
     @Composable
     override fun CardGroup(

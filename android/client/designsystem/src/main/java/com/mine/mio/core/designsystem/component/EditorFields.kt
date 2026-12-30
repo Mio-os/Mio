@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -33,10 +32,6 @@ fun editorFieldColors(): TextFieldColors =
 @Composable
 fun readOnlyEditorFieldColors(): TextFieldColors =
     LocalMioStyleKit.current.controlRenderer.readOnlyEditorFieldColors()
-
-// 开关统一配色：全 App 一个风格 = Material3 默认（开 = primary 轨道，关 = 中性轨道）
-@Composable
-fun editorSwitchColors() = SwitchDefaults.colors()
 
 // 文本输入行（全项目唯一标准）：minLines>1 时为多行区（光标跟随标准框），否则单行；
 // isError/supportingText/maxLines 两分支同口径生效；visualTransformation 仅单行分支

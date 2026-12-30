@@ -11,6 +11,7 @@ import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StylePacksTestBootstrapRule
 import com.mine.mio.core.designsystem.theme.style.StyleResolver
+import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
 import com.mine.mio.core.designsystem.theme.style.SurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
@@ -80,46 +81,49 @@ class M3eSurfaceOrthogonalityTest {
     }
 
     private fun captureAllM3eSnapshots(): List<M3eSurfaceSnapshot> {
-        val lightInput = buildPresetBaseColorInput(presetIndex = 0, isDark = false)
-        val darkInput = buildPresetBaseColorInput(presetIndex = 0, isDark = true)
-        assertTrue(
-            "Precondition: Dark M3 ladder must have surfaceContainerLowest < surface < surfaceContainerLow",
-            darkInput.scheme.surfaceContainerLowest.luminance() < darkInput.scheme.surface.luminance() &&
-                darkInput.scheme.surface.luminance() < darkInput.scheme.surfaceContainerLow.luminance(),
-        )
-        val resolvedLight = StyleResolver.resolve(pack = M3ePack, baseInput = lightInput)
-        val resolvedDark = StyleResolver.resolve(pack = M3ePack, baseInput = darkInput)
+        val presets = StyleSystemBootstrap.colorCatalog.presets()
+        assertTrue("Expected 5 built-in presets, got ${presets.size}", presets.size == 5)
+
+        val resolvedEntries = presets.flatMapIndexed { presetIndex, preset ->
+            val lightInput = buildPresetBaseColorInput(presetIndex = presetIndex, isDark = false)
+            val darkInput = buildPresetBaseColorInput(presetIndex = presetIndex, isDark = true)
+            assertTrue(
+                "Precondition (${preset.id}): Dark M3 ladder must have surfaceContainerLowest < surface < surfaceContainerLow",
+                darkInput.scheme.surfaceContainerLowest.luminance() < darkInput.scheme.surface.luminance() &&
+                    darkInput.scheme.surface.luminance() < darkInput.scheme.surfaceContainerLow.luminance(),
+            )
+            listOf(
+                Triple(preset.id, false, StyleResolver.resolve(pack = M3ePack, baseInput = lightInput)),
+                Triple(preset.id, true, StyleResolver.resolve(pack = M3ePack, baseInput = darkInput)),
+            )
+        }
 
         val snapshots = mutableListOf<M3eSurfaceSnapshot>()
         compose.setContent {
             Column {
-                for (dark in listOf(false, true)) {
-                    ProvideMioStyleHost(
-                        themeSettings = ThemeSettings(
-                            themeId = ClaudePreset.id,
-                            colorMode = if (dark) ColorMode.Dark else ColorMode.Light,
-                        ),
-                        effectSettings = EffectSettings(styleKitId = M3ePack.id),
-                        isDark = dark,
-                    ) {
-                        snapshots += captureEngineSnapshot("ProvideMioStyleHost(dark=$dark)", dark)
+                for (preset in presets) {
+                    for (dark in listOf(false, true)) {
+                        ProvideMioStyleHost(
+                            themeSettings = ThemeSettings(
+                                themeId = preset.id,
+                                colorMode = if (dark) ColorMode.Dark else ColorMode.Light,
+                            ),
+                            effectSettings = EffectSettings(styleKitId = M3ePack.id),
+                            isDark = dark,
+                        ) {
+                            snapshots += captureEngineSnapshot("ProvideMioStyleHost(preset=${preset.id}, dark=$dark)", dark)
+                        }
                     }
                 }
-                MioTheme(
-                    themeId = ClaudePreset.id,
-                    darkTheme = false,
-                    styleKit = M3ePack,
-                    resolvedStylePack = resolvedLight,
-                ) {
-                    snapshots += captureEngineSnapshot("StyleResolver+MioTheme(dark=false)", isDark = false)
-                }
-                MioTheme(
-                    themeId = ClaudePreset.id,
-                    darkTheme = true,
-                    styleKit = M3ePack,
-                    resolvedStylePack = resolvedDark,
-                ) {
-                    snapshots += captureEngineSnapshot("StyleResolver+MioTheme(dark=true)", isDark = true)
+                for ((presetId, dark, resolved) in resolvedEntries) {
+                    MioTheme(
+                        themeId = presetId,
+                        darkTheme = dark,
+                        styleKit = M3ePack,
+                        resolvedStylePack = resolved,
+                    ) {
+                        snapshots += captureEngineSnapshot("StyleResolver+MioTheme(preset=$presetId, dark=$dark)", isDark = dark)
+                    }
                 }
             }
         }

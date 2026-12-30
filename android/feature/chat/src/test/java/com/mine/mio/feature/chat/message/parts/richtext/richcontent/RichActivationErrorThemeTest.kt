@@ -24,6 +24,7 @@ import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -87,6 +88,16 @@ class RichActivationErrorThemeTest {
             "Mermaid #err CSS must reflect dark theme error hex #88ccaa: $css",
             css.contains("#88ccaa", ignoreCase = true),
         )
+    }
+
+    @Test
+    fun wrapMermaidDocumentRejectsMissingOrMalformedErrorBkgColor() {
+        assertThrows(IllegalArgumentException::class.java) {
+            wrapMermaidDocument("graph LR\n  A-->B", "default", mapOf("primaryColor" to "#123456"))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            wrapMermaidDocument("graph LR\n  A-->B", "default", mapOf("errorBkgColor" to "not-a-hex"))
+        }
     }
 
     @Test

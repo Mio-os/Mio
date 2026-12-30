@@ -63,6 +63,8 @@ class PresetColorContrastTest {
         assertEquals(onFixedLight, onFixedDark, "$presetId on${role}Fixed 明暗必须同值")
         assertEquals(onFixedVariantLight, onFixedVariantDark, "$presetId on${role}FixedVariant 明暗必须同值")
 
+        assertNotEquals(Color.White, fixedLight, "$presetId ${role}Fixed 不可为纯白占位")
+        assertNotEquals(Color.White, fixedDimLight, "$presetId ${role}FixedDim 不可为纯白占位")
         assertNotEquals(Color.White, onFixedLight, "$presetId on${role}Fixed 不可为纯白占位")
         assertNotEquals(Color.White, onFixedVariantLight, "$presetId on${role}FixedVariant 不可为纯白占位")
 

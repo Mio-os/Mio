@@ -59,6 +59,9 @@ internal val EinkLineThickness = 1.dp
 private val EinkButtonMinHeight = 40.dp
 private val EinkSwitchPad = 3.dp
 private val EinkSwitchThumbSize = 20.dp
+private val EinkDragHandleWidth = 36.dp
+private val EinkDragHandleHeight = 2.dp
+private val EinkDragHandlePadV = 10.dp
 private val EinkPreviewHeight = 104.dp
 private val EinkPreviewHeaderHeight = 12.dp
 private val EinkPreviewLineHeight = 2.dp
@@ -283,6 +286,22 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
 
     @Composable
     override fun ValuePill(text: String, modifier: Modifier) = EinkValuePillImpl(text, modifier)
+
+    @Composable
+    override fun SheetDragHandle() {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = EinkDragHandlePadV),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(width = EinkDragHandleWidth, height = EinkDragHandleHeight)
+                    .background(MaterialTheme.styleColors.colorScheme.onSurface, RectangleShape),
+            )
+        }
+    }
 
     @Composable
     override fun Divider(modifier: Modifier, thickness: Dp, color: Color) {

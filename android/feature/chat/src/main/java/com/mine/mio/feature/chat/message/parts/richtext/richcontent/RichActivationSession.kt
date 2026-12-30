@@ -127,9 +127,11 @@ internal fun wrapMermaidDocument(
     val themeJson = Json.encodeToString(String.serializer(), themeName).replace("</", "<\\/")
     val varsJson = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), themeVariables)
         .replace("</", "<\\/")
-    val errColor = themeVariables["errorBkgColor"]
-        ?.takeIf { CssHexColorRegex.matches(it) }
-        ?: DefaultMermaidErrorCssHex
+    val errColor = requireNotNull(themeVariables["errorBkgColor"]) {
+        "Mermaid themeVariables missing required errorBkgColor"
+    }.also {
+        require(CssHexColorRegex.matches(it)) { "Invalid Mermaid errorBkgColor CSS hex: $it" }
+    }
     return buildString {
         append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
@@ -155,7 +157,6 @@ internal fun wrapMermaidDocument(
 }
 
 private const val TAG_SESSION = "RichRepro"
-private const val DefaultMermaidErrorCssHex = "#b3261e"
 private val CssHexColorRegex = Regex("^#[0-9A-Fa-f]{6,8}$")
 
 // 活页就绪超时（保罩转 Failed 的上限）。

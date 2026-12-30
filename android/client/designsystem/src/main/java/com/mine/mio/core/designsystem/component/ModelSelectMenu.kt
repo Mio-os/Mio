@@ -153,6 +153,7 @@ fun ModelSelectMenu(
     } else {
         ModelMenuWidth
     }
+    if (!LocalNavForeground.current) return
     DropdownMenuPopup(
         expanded = expanded,
         onDismissRequest = onDismissRequest,

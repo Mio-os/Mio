@@ -43,6 +43,9 @@ CODE_ROOTS = ("android/app", "android/api", "android/feature", "android/client",
 EXEMPT_PREFIXES = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/",
 )
+TEST_SOURCE_DIR_RE = re.compile(
+    r"(^|/)src/(?:test[^/]*|androidTest[^/]*|commonTest|jvmTest|androidUnitTest|androidInstrumentedTest)/"
+)
 SOCKET_MENU_IMPL_PREFIXES = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/",
     "android/client/stylepacks/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/",
@@ -60,7 +63,7 @@ IMPORT_OR_PKG_DIRECTIVE_RE = re.compile(
     re.MULTILINE,
 )
 MENU_ALIAS_IMPORT_RE = re.compile(
-    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+(?:(?:Mio)?DropdownMenu|DropdownMenuPopup)\s+as\s+("
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+(?:(?:Mio)?DropdownMenu|DropdownMenuPopup|ModelSelectMenu)\s+as\s+("
     + _ALIAS_IDENT_PAT
     + r")(?![A-Za-z0-9_])",
     re.MULTILINE,
@@ -72,7 +75,7 @@ POPOVER_ALIAS_IMPORT_RE = re.compile(
     re.MULTILINE,
 )
 DIRECT_OR_FQ_MENU_RE = re.compile(
-    r"(?:(?<![A-Za-z0-9_.`])|(?:\b[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+)(?:(?:Mio)?DropdownMenu|DropdownMenuPopup)\s*[({]"
+    r"(?:(?<![A-Za-z0-9_.`])|(?:\b[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+)(?:(?:Mio)?DropdownMenu|DropdownMenuPopup|ModelSelectMenu)\s*[({]"
 )
 DIRECT_OR_FQ_POPOVER_RE = re.compile(
     r"(?:(?<![A-Za-z0-9_.`])|(?:\b[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+)AppPopover\s*[({]"
@@ -85,6 +88,8 @@ def _blank_preserve_newlines(text: str) -> str:
 
 def is_exempt_path(rel: str) -> bool:
     rel_norm = rel.replace("\\", "/")
+    if TEST_SOURCE_DIR_RE.search(rel_norm) or rel_norm.startswith("android/app/baselineprofile/"):
+        return True
     return any(rel_norm.startswith(prefix) for prefix in EXEMPT_PREFIXES)
 
 
@@ -139,32 +144,26 @@ def scan_kotlin_source(src: str, rel: str = "<input>.kt") -> list[str]:
         prod_with_imports,
     )
 
-    has_menu = bool(DIRECT_OR_FQ_MENU_RE.search(prod_code))
-    if not has_menu:
-        for m in MENU_ALIAS_IMPORT_RE.finditer(clean_unwrapped):
-            alias = m.group(1)
-            pat = re.compile(r"(?<![A-Za-z0-9_.`])" + re.escape(alias) + r"\s*[({]")
-            if pat.search(prod_code):
-                has_menu = True
-                break
+    menu_count = len(DIRECT_OR_FQ_MENU_RE.findall(prod_code))
+    menu_aliases = {m.group(1) for m in MENU_ALIAS_IMPORT_RE.finditer(clean_unwrapped)}
+    for alias in sorted(menu_aliases):
+        pat = re.compile(r"(?<![A-Za-z0-9_.`])" + re.escape(alias) + r"\s*[({]")
+        menu_count += len(pat.findall(prod_code))
 
-    if not has_menu:
+    if menu_count == 0:
         return []
 
-    has_popover = bool(DIRECT_OR_FQ_POPOVER_RE.search(prod_code))
-    if not has_popover:
-        for m in POPOVER_ALIAS_IMPORT_RE.finditer(clean_unwrapped):
-            alias = m.group(1)
-            pat = re.compile(r"(?<![A-Za-z0-9_.`])" + re.escape(alias) + r"\s*[({]")
-            if pat.search(prod_code):
-                has_popover = True
-                break
+    popover_count = len(DIRECT_OR_FQ_POPOVER_RE.findall(prod_code))
+    popover_aliases = {m.group(1) for m in POPOVER_ALIAS_IMPORT_RE.finditer(clean_unwrapped)}
+    for alias in sorted(popover_aliases):
+        pat = re.compile(r"(?<![A-Za-z0-9_.`])" + re.escape(alias) + r"\s*[({]")
+        popover_count += len(pat.findall(prod_code))
 
-    if has_popover:
+    if popover_count >= menu_count:
         return []
 
     return [
-        f"[popoverGate] {rel} (裸 DropdownMenu / MioDropdownMenu 未在非 @Preview 生产代码中配套 AppPopover)"
+        f"[popoverGate] {rel} (发现 {menu_count} 处 DropdownMenu / MioDropdownMenu / DropdownMenuPopup / ModelSelectMenu，仅配套 {popover_count} 处 AppPopover)"
     ]
 
 

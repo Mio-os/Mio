@@ -200,7 +200,11 @@ class HtmlCodeBlockLayoutTest {
     }
 
     @Test fun wrapMermaidDocumentUsesOfflineAssetAndEscapesScriptClose() {
-        val doc = wrapMermaidDocument("graph LR\n  A[\"</script>\"] --> B", "dark", mapOf("primaryColor" to "#123456"))
+        val doc = wrapMermaidDocument(
+            "graph LR\n  A[\"</script>\"] --> B",
+            "dark",
+            mapOf("primaryColor" to "#123456", "errorBkgColor" to "#ff5599"),
+        )
         assertTrue(doc.contains("/assets/richcontent/mermaid.min.js"))
         assertTrue(doc.contains("securityLevel:'strict'"))
         assertTrue(doc.contains("useMaxWidth:false"))

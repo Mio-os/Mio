@@ -1500,17 +1500,36 @@ S9_NAMED_COLOR_CONSTS = (
     "CYAN",
     "MAGENTA",
 )
+S9_STATIC_COLOR_IMPORT_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+(?:androidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*graphics|android\s*\.\s*graphics)\s*\.\s*Color\s*\.\s*(?:Companion\s*\.\s*)?"
+    r"(\*|" + "|".join(S9_NAMED_COLOR_CONSTS) + r"|hsl|hsv|argb|rgb|parseColor|valueOf)(?![A-Za-z0-9_])",
+    re.MULTILINE,
+)
+S9_TO_COLOR_INT_RE = re.compile(r"\.\s*toColorInt\s*\(")
+S9_EMBEDDED_CSS_HEX_RE = re.compile(
+    r"\b(?:color|background(?:-color)?|border(?:-color)?|fill|stroke)\s*:\s*#[0-9A-Fa-f]{3,8}\b",
+    re.IGNORECASE,
+)
 
 
 def scan_s9_hardcoded_colors(src: str, rel: str = "<input>.kt") -> list[str]:
-    """Block hardcoded color literals (`Color(0x...)`, `Color.White/Black/...`, `Color.parseColor`) outside L1/L2B and documented optical owners."""
+    """Block hardcoded color literals (`Color(...)`, `Color.White/...`, `Color.hsl/parseColor`, `toColorInt`, CSS `#hex`) outside L1/L2B and documented optical owners."""
     rel_norm = rel.replace("\\", "/")
     if rel_norm in S9_OPTICAL_OWNER_ALLOWLIST:
         return []
-    clean_unwrapped = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(normalize_newlines(src)))
+    norm_src = normalize_newlines(src)
+    clean_unwrapped = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(norm_src))
+    no_comments = strip_kotlin_comments_only(norm_src)
     clean_lines = clean_unwrapped.splitlines()
     preview_lines = compute_preview_lines(clean_lines)
     import_stmt_spans = [(m.start(), m.end()) for m in S8_IMPORT_OR_PKG_STMT_RE.finditer(clean_unwrapped)]
+
+    errors: list[str] = []
+    for m in S9_STATIC_COLOR_IMPORT_RE.finditer(clean_unwrapped):
+        lineno = _import_lineno(clean_unwrapped, m)
+        errors.append(
+            f"[S9 hardcoded-color] {rel}:{lineno} (static Color.{m.group(1)} import — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of hardcoded color literal)"
+        )
 
     aliases = {m.group(1) for m in S9_COLOR_ALIAS_RE.finditer(clean_unwrapped)}
     recv_parts = [r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))Color"]
@@ -1521,12 +1540,12 @@ def scan_s9_hardcoded_colors(src: str, rel: str = "<input>.kt") -> list[str]:
 
     s9_re = re.compile(
         recv_pat
-        + r"\s*(?:\(\s*0x[0-9A-Fa-f_]+|(?:\.\s*Companion)?\s*\.\s*(?:"
+        + r"\s*(?:\(\s*(?:0x[0-9A-Fa-f_]+|(?:(?:red|green|blue|alpha|color)\s*=\s*)?\(*\s*-?(?:\d+|\.\d))"
+        + r"|(?:\.\s*Companion)?\s*\.\s*(?:"
         + named_pat
-        + r")\b|\.\s*parseColor\s*\()"
+        + r")\b|\.\s*(?:parseColor|hsl|hsv|argb|rgb|valueOf)\s*\()"
     )
 
-    errors: list[str] = []
     for m in s9_re.finditer(clean_unwrapped):
         if any(s <= m.start() < e for s, e in import_stmt_spans):
             continue
@@ -1536,5 +1555,24 @@ def scan_s9_hardcoded_colors(src: str, rel: str = "<input>.kt") -> list[str]:
         snippet = " ".join(m.group(0).split())
         errors.append(
             f"[S9 hardcoded-color] {rel}:{lineno} ({snippet} — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of hardcoded color literal)"
+        )
+
+    for m in S9_TO_COLOR_INT_RE.finditer(clean_unwrapped):
+        if any(s <= m.start() < e for s, e in import_stmt_spans):
+            continue
+        lineno = clean_unwrapped.count("\n", 0, m.start()) + 1
+        if (lineno - 1) in preview_lines:
+            continue
+        errors.append(
+            f"[S9 hardcoded-color] {rel}:{lineno} (.toColorInt() — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of parsing raw color strings)"
+        )
+
+    for m in S9_EMBEDDED_CSS_HEX_RE.finditer(no_comments):
+        lineno = no_comments.count("\n", 0, m.start()) + 1
+        if (lineno - 1) in preview_lines:
+            continue
+        snippet = " ".join(m.group(0).split())
+        errors.append(
+            f"[S9 hardcoded-color] {rel}:{lineno} ({snippet} — inject theme hex from MaterialTheme.styleColors instead of embedding raw CSS #hex)"
         )
     return errors

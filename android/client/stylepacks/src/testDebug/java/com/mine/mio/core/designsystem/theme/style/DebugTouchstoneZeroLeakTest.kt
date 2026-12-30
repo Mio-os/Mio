@@ -1,8 +1,12 @@
 package com.mine.mio.core.designsystem.theme.style
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -12,14 +16,19 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioCheckbox
 import com.mine.mio.core.designsystem.component.MioChip
 import com.mine.mio.core.designsystem.component.MioFilledIconButton
@@ -41,8 +50,10 @@ import com.mine.mio.core.designsystem.theme.style.packs.debug.DevEinkPack
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.ThemeSettings
+import kotlin.math.abs
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -51,6 +62,7 @@ import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -85,6 +97,7 @@ class DebugTouchstoneZeroLeakTest {
             "SingleChoiceSegmented",
             "MultiChoiceSegmented",
             "ListItem",
+            "SheetDragHandle",
             "ValuePill",
         )
 
@@ -227,6 +240,64 @@ class DebugTouchstoneZeroLeakTest {
             assertEquals("[$packId] Chip toggled", index % 2 == 0, chipSelected)
             assertEquals("[$packId] SingleChoiceSegmented", if (index == 0) "B" else "A", singleSelected)
             assertEquals("[$packId] MultiChoiceSegmented", if (index == 0) setOf("X", "Y") else setOf("X"), multiSelected)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [36], qualifiers = "w412dp-h900dp-xhdpi")
+    fun touchstoneControlsRenderSharpZeroDpCornersAndDevEinkIsStrictlyMonochrome() {
+        DebugStylePackController.setEnabled(true)
+
+        var activePackId by mutableStateOf(DevBrutalistPack.id)
+        compose.setContent {
+            ProvideMioStyleHost(
+                themeSettings = ThemeSettings(themeId = "claude", colorMode = ColorMode.Light),
+                effectSettings = EffectSettings(styleKitId = activePackId),
+                isDark = false,
+            ) {
+                val checkIcon = LocalMioIconPack.current.resolve(MioIconKey.Check)
+                Column(
+                    modifier = Modifier.background(Color.Magenta).padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MioButton(onClick = {}, modifier = Modifier.testTag("px_btn")) { Text("Sharp") }
+                    MioChip(selected = true, onClick = {}, label = { Text("Chip") }, modifier = Modifier.testTag("px_chip"))
+                    MioFilledIconButton(onClick = {}, modifier = Modifier.size(44.dp).testTag("px_filled_icon")) {
+                        Icon(checkIcon, contentDescription = null)
+                    }
+                    CardGroup(modifier = Modifier.testTag("px_group")) {
+                        item(headlineContent = { Text("Row1") })
+                        item(headlineContent = { Text("Row2") })
+                    }
+                }
+            }
+        }
+
+        for (packId in listOf(DevBrutalistPack.id, DevEinkPack.id)) {
+            compose.runOnIdle { activePackId = packId }
+            compose.waitForIdle()
+
+            listOf("px_btn", "px_chip", "px_filled_icon", "px_group").forEach { tag ->
+                val pixels = compose.onNodeWithTag(tag).captureToImage().toPixelMap()
+                val corner = pixels[1, 1]
+                val isMagentaLeak = corner.red > 0.85f && corner.green < 0.15f && corner.blue > 0.85f
+                assertFalse(
+                    "[$packId] $tag corner [1,1] must be sharp 0dp RectangleShape (no Magenta rounded-corner leak), got $corner",
+                    isMagentaLeak,
+                )
+                if (packId == DevEinkPack.id) {
+                    for (y in 0 until pixels.height) {
+                        for (x in 0 until pixels.width) {
+                            val c = pixels[x, y]
+                            assertTrue(
+                                "[dev_eink] $tag pixel ($x,$y)=$c must be strictly monochrome grayscale",
+                                abs(c.red - c.green) < 0.015f && abs(c.green - c.blue) < 0.015f,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

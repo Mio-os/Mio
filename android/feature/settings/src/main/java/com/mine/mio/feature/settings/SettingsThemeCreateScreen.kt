@@ -16,11 +16,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ThemeColorMode
 import com.mine.mio.core.model.ThemeSpec
 import com.mine.mio.core.model.ThemeVariant
 import com.mine.mio.core.model.newCustomThemeTemplate
+import com.mine.mio.feature.settings.component.ColorPolicyNoticeBanner
 import com.mine.mio.feature.settings.component.SeedColorRow
 import com.mine.mio.feature.settings.component.ThemeColorPickerPanel
 import com.mine.mio.feature.settings.component.ThemeSchemeSettings
@@ -82,6 +84,7 @@ internal fun SettingsThemeCreateScreenContent(
             }
         },
     ) {
+        ColorPolicyNoticeBanner(policy = LocalMioStyleKit.current.colorPolicy)
         EditorTextField(
             label = stringResource(R.string.settings_theme_name),
             value = theme.name,

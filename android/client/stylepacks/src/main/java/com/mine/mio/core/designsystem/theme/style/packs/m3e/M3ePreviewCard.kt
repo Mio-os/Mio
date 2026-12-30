@@ -47,19 +47,22 @@ private const val PreviewDotAlpha = 0.45f
 @Composable
 fun M3ePreviewCard(
     palette: ColorScheme,
-    @Suppress("UNUSED_PARAMETER") isDark: Boolean,
+    isDark: Boolean,
 ) {
     val frameShape = RoundedCornerShape(PreviewFrameCorner)
     val topCardShape = RoundedCornerShape(PreviewOuterCorner, PreviewOuterCorner, PreviewInnerCorner, PreviewInnerCorner)
     val bottomCardShape = RoundedCornerShape(PreviewInnerCorner, PreviewInnerCorner, PreviewOuterCorner, PreviewOuterCorner)
     val orbShape = RoundedCornerShape(PreviewOrbCorner)
+    val canvasColor = if (isDark) palette.surface else palette.surfaceContainerLow
+    val topCardColor = if (isDark) palette.surfaceContainer else palette.surfaceContainerLowest
+    val barColor = if (isDark) palette.surfaceContainerHighest else palette.surfaceContainerHigh
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(PreviewHeight)
             .clip(frameShape)
-            .background(palette.surfaceContainerLow)
+            .background(canvasColor)
             .border(PreviewBorderWidth, palette.outlineVariant, frameShape)
             .padding(Dimens.spacingS),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -85,7 +88,7 @@ fun M3ePreviewCard(
                     .fillMaxWidth()
                     .height(PreviewCardTopHeight)
                     .clip(topCardShape)
-                    .background(palette.surfaceContainerLowest),
+                    .background(topCardColor),
             )
             Box(
                 modifier = Modifier
@@ -101,7 +104,7 @@ fun M3ePreviewCard(
                     .width(PreviewBarWidth)
                     .height(PreviewBarHeight)
                     .clip(CircleShape)
-                    .background(palette.surfaceContainerHigh)
+                    .background(barColor)
                     .padding(horizontal = PreviewBarPadH),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,

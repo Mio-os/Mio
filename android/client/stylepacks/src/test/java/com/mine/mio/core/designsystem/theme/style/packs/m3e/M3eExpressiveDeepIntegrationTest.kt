@@ -4,35 +4,47 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.color.preset.ClaudePreset
+import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.MioAccentIndicator
 import com.mine.mio.core.designsystem.component.MioFilledIconButton
 import com.mine.mio.core.designsystem.component.MioFilledTonalIconButton
 import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.component.MioOutlinedIconButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.TopLevelPage
@@ -42,6 +54,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MioControlRenderer
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
@@ -260,6 +273,7 @@ class M3eExpressiveDeepIntegrationTest {
             "DropdownMenu",
             "DropdownMenuItem",
             "ModalBottomSheet",
+            "SheetDragHandle",
             "ValuePill",
             "AccentIndicator",
             "groupedCardShape",
@@ -369,6 +383,186 @@ class M3eExpressiveDeepIntegrationTest {
         assertTrue(
             "T07: Dark M3eHomeBottomBar HorizontalFloatingToolbar must paint SurfaceSlot.BottomBar (surfaceContainerHighest=$expectedDarkToolbarBg), matchedPixels=$matchedHighest",
             matchedHighest > 200,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun m3ePreviewCardLiftsTopCardAboveCanvasInDarkMode() {
+        val darkScheme = ClaudePreset.getColorScheme(dark = true)
+        compose.setContent {
+            Box(modifier = Modifier.width(120.dp).testTag("m3e_preview_dark")) {
+                M3ePreviewCard(palette = darkScheme, isDark = true)
+            }
+        }
+        compose.waitForIdle()
+
+        val pixels = compose.onNodeWithTag("m3e_preview_dark").captureToImage().toPixelMap()
+        val canvasSample = pixels[pixels.width - 14, 14]
+        val topCardSample = pixels[pixels.width / 2, pixels.height / 2 - 4]
+        assertTrue(
+            "D2: Dark M3ePreviewCard topCard ($topCardSample, lum=${topCardSample.luminance()}) must be brighter than canvas ($canvasSample, lum=${canvasSample.luminance()})",
+            topCardSample.luminance() > canvasSample.luminance(),
+        )
+    }
+
+    @Test
+    fun m3eCardGroupWithDefaultOuterCornerDelegatesToGroupedCardShapeAndListItem() {
+        val groupedShapeCalls = mutableListOf<Triple<Boolean, Boolean, Boolean>>()
+        val listItemColorsPassed = mutableListOf<ListItemColors?>()
+        val spyRenderer = object : MioControlRenderer by M3eControlRenderer {
+            @Composable
+            override fun groupedCardShape(
+                grouped: Boolean,
+                isFirst: Boolean,
+                isLast: Boolean,
+                isPressed: Boolean,
+            ): Shape {
+                groupedShapeCalls += Triple(grouped, isFirst, isLast)
+                return M3eControlRenderer.groupedCardShape(grouped, isFirst, isLast, isPressed)
+            }
+
+            @Composable
+            override fun ListItem(
+                headlineContent: @Composable () -> Unit,
+                modifier: Modifier,
+                overlineContent: (@Composable () -> Unit)?,
+                supportingContent: (@Composable () -> Unit)?,
+                leadingContent: (@Composable () -> Unit)?,
+                trailingContent: (@Composable () -> Unit)?,
+                colors: ListItemColors?,
+                tonalElevation: Dp,
+                shadowElevation: Dp,
+            ) {
+                listItemColorsPassed += colors
+                M3eControlRenderer.ListItem(
+                    headlineContent, modifier, overlineContent, supportingContent,
+                    leadingContent, trailingContent, colors, tonalElevation, shadowElevation,
+                )
+            }
+        }
+        val spyPack = M3ePack.copy(id = "m3e_spy_cardgroup", controlRenderer = spyRenderer)
+
+        compose.setContent {
+            MioTheme(styleKit = spyPack) {
+                CardGroup {
+                    item(headlineContent = { Text("First") })
+                    item(headlineContent = { Text("Middle") })
+                    item(headlineContent = { Text("Last") })
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertTrue(
+            "I1: Standard CardGroup must delegate to groupedCardShape for first/middle/last items (calls=$groupedShapeCalls)",
+            Triple(true, true, false) in groupedShapeCalls &&
+                Triple(true, false, false) in groupedShapeCalls &&
+                Triple(true, false, true) in groupedShapeCalls,
+        )
+        assertEquals(3, listItemColorsPassed.size)
+        assertTrue(
+            "I1: CardGroup must pass colors = null to ListItem so M3eControlRenderer applies segmentedColors (passed=$listItemColorsPassed)",
+            listItemColorsPassed.all { it == null },
+        )
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test
+    @Config(sdk = [36], qualifiers = "w412dp-h800dp-xhdpi")
+    fun m3eModalBottomSheetPreservesNullDragHandleAndUsesSheetDragHandleByDefault() {
+        var withHandle by mutableIntStateOf(0)
+        var sheetDragHandleCalls = 0
+        val spyRenderer = object : MioControlRenderer by M3eControlRenderer {
+            @Composable
+            override fun SheetDragHandle() {
+                sheetDragHandleCalls++
+                Box(modifier = Modifier.testTag("m3e_spy_drag_handle")) {
+                    M3eControlRenderer.SheetDragHandle()
+                }
+            }
+        }
+        val spyPack = M3ePack.copy(id = "m3e_spy_sheet_handle", controlRenderer = spyRenderer)
+
+        compose.setContent {
+            MioTheme(styleKit = spyPack) {
+                if (withHandle == 0) {
+                    MioModalBottomSheet(
+                        onDismissRequest = {},
+                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        dragHandle = null,
+                        contentWindowInsets = { WindowInsets(0) },
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth().height(48.dp).testTag("m3e_sheet_no_handle_body"))
+                    }
+                } else {
+                    MioModalBottomSheet(
+                        onDismissRequest = {},
+                        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                        contentWindowInsets = { WindowInsets(0) },
+                    ) {
+                        Box(modifier = Modifier.fillMaxWidth().height(48.dp).testTag("m3e_sheet_with_handle_body"))
+                    }
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals("C2: dragHandle = null must not call SheetDragHandle()", 0, sheetDragHandleCalls)
+        assertTrue(
+            "C2: MioModalBottomSheet(dragHandle = null) must not render SheetDragHandle node",
+            compose.onAllNodesWithTag("m3e_spy_drag_handle", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
+        compose.onNodeWithTag("m3e_sheet_no_handle_body").assertIsDisplayed()
+
+        compose.runOnIdle { withHandle = 1 }
+        compose.waitForIdle()
+        assertTrue("Default MioModalBottomSheet must invoke SheetDragHandle()", sheetDragHandleCalls > 0)
+        compose.onNodeWithTag("m3e_spy_drag_handle", useUnmergedTree = true).assertIsDisplayed()
+        val handleBounds = compose.onNodeWithTag("m3e_spy_drag_handle", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val withHandleBodyBounds = compose.onNodeWithTag("m3e_sheet_with_handle_body").getUnclippedBoundsInRoot()
+        assertTrue(
+            "C2: Default SheetDragHandle must sit directly above sheet body (handle=$handleBounds, body=$withHandleBodyBounds)",
+            withHandleBodyBounds.top - handleBounds.top >= 20.dp,
+        )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun m3eComposerChromeFocusStrokePaintsPrimaryBorderWhenFocused() {
+        var focused by mutableIntStateOf(1)
+        var primaryColor = Color.Unspecified
+        compose.setContent {
+            MioTheme(themeId = ClaudePreset.id, darkTheme = false, styleKit = M3ePack) {
+                primaryColor = MaterialTheme.styleColors.colorScheme.primary
+                M3eChatStageRenderer.ComposerChrome(
+                    hazeState = null,
+                    hasFocusedInput = focused == 1,
+                    imeProgress = 0f,
+                    attachmentsSlot = {},
+                    inputSlot = { Box(modifier = Modifier.fillMaxWidth().height(44.dp)) },
+                    bottomRowSlot = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        val focusedPixels = compose.onNodeWithTag("mio_chat_composer_surface").captureToImage().toPixelMap()
+        val focusedEdge = focusedPixels[focusedPixels.width / 2, 0]
+
+        compose.runOnIdle { focused = 0 }
+        compose.waitForIdle()
+        val unfocusedPixels = compose.onNodeWithTag("mio_chat_composer_surface").captureToImage().toPixelMap()
+        val unfocusedEdge = unfocusedPixels[unfocusedPixels.width / 2, 0]
+
+        assertNotEquals(
+            "M3eChatStageRenderer.ComposerChrome(hasFocusedInput = true) must paint focus border stroke distinct from unfocused",
+            unfocusedEdge,
+            focusedEdge,
+        )
+        assertTrue(
+            "Focused edge pixel ($focusedEdge) must blend primary accent ($primaryColor) distinct from unfocused ($unfocusedEdge)",
+            focusedEdge.red != unfocusedEdge.red || focusedEdge.green != unfocusedEdge.green || focusedEdge.blue != unfocusedEdge.blue,
         )
     }
 }

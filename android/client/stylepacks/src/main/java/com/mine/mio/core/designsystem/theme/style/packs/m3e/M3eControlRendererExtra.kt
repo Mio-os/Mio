@@ -191,7 +191,7 @@ internal fun M3eListItemImpl(
         supportingContent = supportingContent,
         leadingContent = leadingContent,
         trailingContent = trailingContent,
-        colors = colors ?: ListItemDefaults.segmentedColors(containerColor = LocalSurfaceEngine.current.cardContainerColor()),
+        colors = colors ?: ListItemDefaults.segmentedColors(containerColor = Color.Transparent),
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
     )
@@ -265,11 +265,17 @@ internal fun M3eModalBottomSheetImpl(
         shape = shape ?: MaterialTheme.shapes.extraLargeIncreased,
         containerColor = containerColor ?: LocalSurfaceEngine.current.dialogContainerColor(),
         contentColor = scheme.onSurface,
-        dragHandle = dragHandle ?: { BottomSheetDefaults.DragHandle(color = scheme.onSurfaceVariant) },
+        dragHandle = dragHandle,
         contentWindowInsets = contentWindowInsets ?: { BottomSheetDefaults.modalWindowInsets },
         properties = properties,
         content = content,
     )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun M3eSheetDragHandleImpl() {
+    BottomSheetDefaults.DragHandle(color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

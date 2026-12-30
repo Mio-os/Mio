@@ -256,6 +256,9 @@ object M3eControlRenderer : DefaultControlRenderer() {
     )
 
     @Composable
+    override fun SheetDragHandle() = M3eSheetDragHandleImpl()
+
+    @Composable
     override fun ValuePill(text: String, modifier: Modifier) = M3eValuePillImpl(text, modifier)
 
     @Composable

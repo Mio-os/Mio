@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Android CPU-Socket StyleKit & 3-Tier Color Funnel mechanical gate (`styleSocketGate`, S1-S8c).
+"""Android CPU-Socket StyleKit & 3-Tier Color Funnel mechanical gate (`styleSocketGate`, S1-S9).
 
 Enforces Mio's StylePack socket & 3-tier color decoupling architecture across ALL Android modules:
-  - S1-S6: strict 0 tolerance (legacy `tools/style_socket_baseline.json` is physically retired and
-    Fail-Closed rejected if ever resurrected); `:client:color/` is NOT exempt so L1 stays UI-free.
+  - S1-S6: strict 0 tolerance (legacy `tools/style_socket_baseline.json` and
+    `tools/android_color_scheme_ratchet.json` are physically retired and Fail-Closed rejected if ever
+    resurrected); `:client:color/` and `:client:datastore/` are scanned so L1/persistence stay UI-free.
   - S5 (Style Core Purity): strict 0 allowlist in `:client:designsystem` `theme/style/` and
     `theme/*.kt` (zero concrete style IDs/packs/L1/L2B refs, zero `@Composable` interface default bodies).
   - S7 & S7b (Dual-Module Release 0-Byte Isolation): guards BOTH `:client:stylepacks` (touchstones +
@@ -11,10 +12,11 @@ Enforces Mio's StylePack socket & 3-tier color decoupling architecture across AL
     strictly `check(inspectionMode)` + Release stub unconditionally throwing).
   - S8a (Color Funnel & Bootstrap Allowlist): restricts `ColorCatalogFacade`/`LocalColorCatalogFacade`,
     `ColorSource`, and `StyleSystemBootstrap.*` (`resetForTest` 0 tolerance across all production code).
-  - S8b (`designsystem/component/` & `GlassStyle.kt`): strict 0 tolerance for `MaterialTheme.colorScheme`.
-  - S8c (Business `MaterialTheme.colorScheme` Fail-Closed Ratchet): locks legacy non-designsystem
-    counts via `tools/android_color_scheme_ratchet.json` (rejects missing/corrupt/ghost/smuggled modules;
-    0 tolerance for unlisted modules and `:client:color`).
+  - S8b & S8c (`MaterialTheme.colorScheme` Global Zero-Tolerance): strict 0 tolerance across all
+    non-`@Preview` production files in `app`, `feature`, `client`, and `platform`.
+  - S9 (Hardcoded Color Literal Zero-Tolerance): blocks `Color(...)`, `Color.White/...`, `Color.hsl/hsv`,
+    `Color.parseColor`, `.toColorInt()`, static `Color.*` imports, and raw CSS `#hex` outside L1/L2B
+    and documented optical owners.
 """
 
 from __future__ import annotations
@@ -37,8 +39,14 @@ S8A_CODE_ROOTS = ("android/app", "android/feature", "android/client", "android/p
 EXEMPT_PREFIXES = (
     "android/client/designsystem/",
     "android/client/stylepacks/",
-    "android/client/datastore/",
     "android/client/renderengine/src/main/java/org/intellij/markdown/",
+)
+DATASTORE_STYLE_ID_PERSISTENCE_ALLOW = frozenset(
+    {
+        "android/client/datastore/src/main/java/com/mine/mio/core/datastore/EffectMirror.kt",
+        "android/client/datastore/src/main/java/com/mine/mio/core/model/EffectSettings.kt",
+        "android/client/datastore/src/main/java/com/mine/mio/core/model/SurfacePackRecipe.kt",
+    }
 )
 DESIGNSYSTEM_AUX_UI_PREFIXES = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/diagnostics/",
@@ -185,7 +193,12 @@ def evaluate_style_socket_gate(
                 continue
             src = kt_file.read_text(encoding="utf-8")
             hard, s6_hits = rules.scan_business_file(
-                src, rel, include_s1=True, include_s2_s3=True, include_s4=True, include_s6=True
+                src,
+                rel,
+                include_s1=True,
+                include_s2_s3=(rel not in DATASTORE_STYLE_ID_PERSISTENCE_ALLOW),
+                include_s4=True,
+                include_s6=True,
             )
             errors.extend(hard)
             for dim in S6_DIMENSIONS:

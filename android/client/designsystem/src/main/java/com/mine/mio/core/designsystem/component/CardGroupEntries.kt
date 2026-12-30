@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -197,9 +196,9 @@ fun SplitCardGroup(
                 is CardGroupEntry.Header ->
                     CardGroupHeader(entry.content, isFirst, isLast, resolvedOuter, fixedContainerShape)
                 is CardGroupEntry.Row ->
-                    CardGroupListItem(entry.item, isFirst, isLast, resolvedOuter, fixedContainerShape)
+                    CardGroupListItem(entry.item, isFirst, isLast, outerCorner, fixedContainerShape)
                 is CardGroupEntry.Expandable ->
-                    CardGroupExpandableListItem(entry.item, isFirst, isLast, resolvedOuter, fixedContainerShape)
+                    CardGroupExpandableListItem(entry.item, isFirst, isLast, outerCorner, fixedContainerShape)
             }
             if (index != scope.entries.lastIndex && entry !is CardGroupEntry.Header) {
                 Spacer(modifier = Modifier.height(shapes.groupItemSpacing))
@@ -284,12 +283,21 @@ internal fun CardGroupListItem(
     item: CardGroupItem,
     isFirst: Boolean,
     isLast: Boolean,
-    outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
+    outerCorner: Dp? = null,
     fixedShape: Shape? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val shape = rememberSplitItemShape(isFirst, isLast, isPressed, outerCorner, fixedShape)
+    val shape = when {
+        fixedShape != null -> fixedShape
+        outerCorner != null -> rememberSplitItemShape(isFirst, isLast, isPressed, outerCorner, null)
+        else -> LocalMioStyleKit.current.controlRenderer.groupedCardShape(
+            grouped = true,
+            isFirst = isFirst,
+            isLast = isLast,
+            isPressed = isPressed,
+        )
+    }
     val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
     Box(modifier = item.modifier.fillMaxWidth().surface(cardStyle, shape)) {
@@ -313,7 +321,6 @@ internal fun CardGroupListItem(
                         Modifier
                     },
                 ),
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
     }
 }
@@ -323,12 +330,21 @@ internal fun CardGroupExpandableListItem(
     item: CardGroupExpandableItem,
     isFirst: Boolean,
     isLast: Boolean,
-    outerCorner: Dp = LocalMioStyleKit.current.shapes.groupOuterCorner,
+    outerCorner: Dp? = null,
     fixedShape: Shape? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val shape = rememberSplitItemShape(isFirst, isLast, isPressed, outerCorner, fixedShape)
+    val shape = when {
+        fixedShape != null -> fixedShape
+        outerCorner != null -> rememberSplitItemShape(isFirst, isLast, isPressed, outerCorner, null)
+        else -> LocalMioStyleKit.current.controlRenderer.groupedCardShape(
+            grouped = true,
+            isFirst = isFirst,
+            isLast = isLast,
+            isPressed = isPressed,
+        )
+    }
     val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
     Box(modifier = item.modifier.fillMaxWidth().surface(cardStyle, shape)) {
@@ -353,7 +369,6 @@ internal fun CardGroupExpandableListItem(
                         indication = LocalIndication.current,
                         onClick = { item.onExpandedChange(!item.expanded) },
                     ),
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
             AnimatedVisibility(
                 visible = item.expanded,
@@ -497,7 +512,6 @@ private fun UnifiedShellListItem(item: CardGroupItem) {
                     Modifier
                 },
             ),
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }
 
@@ -525,7 +539,6 @@ private fun UnifiedShellExpandableItem(item: CardGroupExpandableItem) {
                     indication = LocalIndication.current,
                     onClick = { item.onExpandedChange(!item.expanded) },
                 ),
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
         AnimatedVisibility(
             visible = item.expanded,
