@@ -11,12 +11,13 @@ import type { StylePackControls } from "../../core/stylePack";
 
 export function NeumorphismButton({
   variant = "secondary",
+  iconOnly = false,
   children,
   ...rest
 }: ButtonProps) {
   return (
-    <DefaultButton variant={variant} {...rest}>
-      {variant === "primary" && (
+    <DefaultButton variant={variant} iconOnly={iconOnly} {...rest}>
+      {variant === "primary" && !iconOnly && (
         <span
           aria-hidden="true"
           data-neu-led="button"

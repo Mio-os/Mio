@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { generateM3Palette } from "../src/designsystem/color/m3Generator";
+import { generateM3Palette, type M3SchemeVariant } from "../src/designsystem/color/m3Generator";
 import {
   THEME_PRESETS,
   type MioPalette,
@@ -12,6 +12,14 @@ const PRESET_IDS: readonly ThemePresetId[] = [
   "pine_ink",
   "inkstone",
   "indigo",
+];
+
+const M3_VARIANTS: readonly M3SchemeVariant[] = [
+  "tonal_spot",
+  "vibrant",
+  "expressive",
+  "fidelity",
+  "neutral",
 ];
 
 function parseHexRgb(hex: string): [number, number, number] {
@@ -52,34 +60,35 @@ function rgbEuclideanDistance(hexA: string, hexB: string): number {
 }
 
 function assertDarkSurfaceHierarchy(label: string, dark: MioPalette): void {
-  expect(
-    dark.surface.toUpperCase(),
-    `${label}: dark.surface must not collapse into dark.surfaceLow`,
-  ).not.toBe(dark.surfaceLow.toUpperCase());
+  const steps = [
+    ["bg", dark.bg],
+    ["surfaceLow", dark.surfaceLow],
+    ["surface", dark.surface],
+    ["surfaceContainer", dark.surfaceContainer],
+    ["surfaceHigh", dark.surfaceHigh],
+    ["surfaceHighest", dark.surfaceHighest],
+  ] as const;
 
-  const lumBg = relativeLuminance(dark.bg);
-  const lumSurfaceLow = relativeLuminance(dark.surfaceLow);
-  const lumSurface = relativeLuminance(dark.surface);
-  const lumSurfaceHigh = relativeLuminance(dark.surfaceHigh);
+  const uniqueHexes = new Set(steps.map(([, hex]) => hex.toUpperCase()));
+  expect(
+    uniqueHexes.size,
+    `${label}: all 6 dark surface slots must be distinct (${steps.map(([k, v]) => `${k}=${v}`).join(", ")})`,
+  ).toBe(6);
 
-  expect(
-    lumBg,
-    `${label}: luminance(bg=${dark.bg}) < luminance(surfaceLow=${dark.surfaceLow})`,
-  ).toBeLessThan(lumSurfaceLow);
-  expect(
-    lumSurfaceLow,
-    `${label}: luminance(surfaceLow=${dark.surfaceLow}) < luminance(surface=${dark.surface})`,
-  ).toBeLessThan(lumSurface);
-  expect(
-    lumSurface,
-    `${label}: luminance(surface=${dark.surface}) < luminance(surfaceHigh=${dark.surfaceHigh})`,
-  ).toBeLessThan(lumSurfaceHigh);
+  for (let i = 0; i < steps.length - 1; i++) {
+    const [curKey, curHex] = steps[i];
+    const [nextKey, nextHex] = steps[i + 1];
+    expect(
+      relativeLuminance(curHex),
+      `${label}: luminance(${curKey}=${curHex}) < luminance(${nextKey}=${nextHex})`,
+    ).toBeLessThan(relativeLuminance(nextHex));
+  }
 }
 
 describe("T05: 预设色板对比度对等与暗色表面阶梯", () => {
   describe("1. 暗色表面阶梯严禁坍塌", () => {
     it.each(PRESET_IDS)(
-      "预设 %s 的暗色 surface !== surfaceLow 且亮度严格递增 (bg < surfaceLow < surface < surfaceHigh)",
+      "预设 %s 的暗色 6 阶表面各不相同且亮度严格递增 (bg < surfaceLow < surface < surfaceContainer < surfaceHigh < surfaceHighest)",
       (presetId) => {
         const preset = THEME_PRESETS[presetId];
         expect(preset).toBeDefined();
@@ -87,9 +96,22 @@ describe("T05: 预设色板对比度对等与暗色表面阶梯", () => {
       },
     );
 
-    it('generateM3Palette("#C96442", true) 的暗色 surface !== surfaceLow 且亮度严格递增', () => {
-      const generatedDark = generateM3Palette("#C96442", true);
-      assertDarkSurfaceHierarchy('m3:"#C96442"', generatedDark);
+    it.each(M3_VARIANTS)(
+      'generateM3Palette("#C96442", true, %s) 的暗色 6 阶表面各不相同且亮度严格递增',
+      (variant) => {
+        const generatedDark = generateM3Palette("#C96442", true, variant);
+        assertDarkSurfaceHierarchy(`m3:"#C96442":${variant}`, generatedDark);
+      },
+    );
+
+    it("THEME_PRESETS.claude 与 Android ClaudePreset 关键色值保持跨端一致", () => {
+      const { light, dark } = THEME_PRESETS.claude;
+      expect(light.primary.toUpperCase()).toBe("#B85434");
+      expect(light.primaryContainer.toUpperCase()).toBe("#FADCD0");
+      expect(light.secondaryContainer.toUpperCase()).toBe("#F5DDD2");
+      expect(dark.primary.toUpperCase()).toBe("#E4906E");
+      expect(dark.primaryContainer.toUpperCase()).toBe("#7A3620");
+      expect(dark.secondaryContainer.toUpperCase()).toBe("#5A382A");
     });
   });
 

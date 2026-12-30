@@ -4,6 +4,9 @@ import type { ComponentPropsWithRef } from "react";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
+  AppIcons,
+  applyResolvedStylePackToDocument,
+  Button,
   Checkbox,
   defaultTuningValues,
   getAllStylePacks,
@@ -19,10 +22,14 @@ import {
   unregisterStylePack,
   type CheckboxProps,
   type SelectProps,
+  type ShellFrameModel,
   type SliderProps,
   type StylePack,
+  type TextAreaProps,
   type ThemePresetId,
 } from "@/designsystem";
+import { M3eDesktopShell } from "@/designsystem/packs/m3e";
+import { ComposerBar } from "@/features/chat/composer/ComposerBar";
 import { PreferenceUiStyleCard } from "@/features/settings/PreferenceUiStyleCard";
 import { useThemeStore } from "@/store/themeStore";
 
@@ -60,6 +67,16 @@ function wcagContrastRatio(hexA: string, hexB: string): number {
   const lighter = Math.max(l1, l2);
   const darker = Math.min(l1, l2);
   return (lighter + 0.05) / (darker + 0.05);
+}
+
+function resolveCssVarHex(value: string, rootStyle: CSSStyleDeclaration): string {
+  let cur = value.trim();
+  for (let depth = 0; depth < 8; depth++) {
+    const match = /^var\(\s*(--mio-[a-z0-9-]+)\s*\)$/i.exec(cur);
+    if (!match) break;
+    cur = rootStyle.getPropertyValue(match[1]).trim();
+  }
+  return cur.toUpperCase();
 }
 
 describe("Wave 2 Track 2C: M3 Expressive StylePack & 表单控件插槽收口 (T10 / T11)", () => {
@@ -151,6 +168,119 @@ describe("Wave 2 Track 2C: M3 Expressive StylePack & 表单控件插槽收口 (T
         }
       }
     });
+
+    it("全 5 预设 × 明暗双态实际注入 DOM 后，card.bg / inset.bg / bg 解析色值三者互异且 card 严格亮于 bg", () => {
+      const m3e = resolveStylePack("mio_m3e");
+      const catalog = getColorCatalogFacade();
+      const defaultTuning = defaultTuningValues(m3e.tuningSchema);
+      const rootStyle = document.documentElement.style;
+
+      for (const presetId of PRESET_IDS) {
+        for (const isDark of [false, true] as const) {
+          const modeLabel = isDark ? "dark" : "light";
+          const baseInput = catalog.resolveBaseColorInput(
+            presetId,
+            isDark,
+            null,
+            "tonal_spot",
+            "standard",
+          );
+          const { compiledSurface } = applyResolvedStylePackToDocument(m3e, baseInput, defaultTuning);
+          const bgHex = resolveCssVarHex("var(--mio-bg)", rootStyle);
+          const cardHex = resolveCssVarHex(compiledSurface.slots.card.bg, rootStyle);
+          const insetHex = resolveCssVarHex(compiledSurface.slots.inset.bg, rootStyle);
+
+          expect(cardHex, `${presetId} (${modeLabel}) card !== bg`).not.toBe(bgHex);
+          expect(cardHex, `${presetId} (${modeLabel}) card !== inset`).not.toBe(insetHex);
+          expect(insetHex, `${presetId} (${modeLabel}) inset !== bg`).not.toBe(bgHex);
+          expect(
+            wcagRelativeLuminance(cardHex),
+            `${presetId} (${modeLabel}) luminance(card=${cardHex}) > luminance(bg=${bgHex})`,
+          ).toBeGreaterThan(wcagRelativeLuminance(bgHex));
+        }
+      }
+    });
+
+    it("M3eDesktopShell 主舞台容器使用画布底色而非 mio-slot-card，防止内嵌卡片隐身", () => {
+      const m3e = resolveStylePack("mio_m3e");
+      const model: ShellFrameModel = {
+        activeNavId: "chat",
+        title: "Mio",
+        navItems: [
+          {
+            id: "chat",
+            navLabel: "对话",
+            title: "对话",
+            iconKey: "Chat",
+            icon: AppIcons.Chat,
+            labelWidthPx: 40,
+          },
+        ],
+        onSelectNav: () => {},
+        chromeMeta: m3e.chromeMeta,
+        fluid: {
+          width: 1280,
+          viewportWidth: 1280,
+          isMobile: false,
+          fluidT: 1,
+          labelT: 1,
+          labelOpacity: 1,
+          titleT: 1,
+          titleOpacity: 1,
+          curveWidth: 28,
+          leftEarWidth: 220,
+          rightEarWidth: 220,
+          framePadX: 12,
+          framePadTop: 8,
+          navHeight: 36,
+          navGap: 8,
+          buttonSize: 28,
+          iconSize: 18,
+          sidebarAllowed: true,
+        },
+        isMobile: false,
+        isTauri: false,
+        hideBottomNav: false,
+        bleedsLiveContent: false,
+        background: {
+          bgMode: "default",
+          bgSolidColor: "#FFFFFF",
+          bgGradientId: "warm",
+          bgOpacity: 1,
+          activeImageUrl: "",
+          isDark: false,
+          suspendsWallpaper: false,
+        },
+        windowControls: {
+          isTauri: false,
+          showWindowControls: false,
+          windowControlsSide: "right",
+          maximized: false,
+          icons: {
+            lock: AppIcons.Lock,
+            minimize: AppIcons.Minimize,
+            maximize: AppIcons.Maximize,
+            restore: AppIcons.Restore,
+            close: AppIcons.Close,
+          },
+          onMinimize: () => {},
+          onToggleMaximize: () => {},
+          onClose: () => {},
+          onHeaderMouseDown: () => {},
+        },
+      };
+
+      render(
+        <M3eDesktopShell {...model}>
+          <div data-testid="m3e-stage-content">Stage</div>
+        </M3eDesktopShell>,
+      );
+
+      const stage = screen.getByTestId("m3e-main-stage");
+      expect(stage).toBeInTheDocument();
+      expect(stage.className).not.toContain("mio-slot-card");
+      expect(stage.className).toContain("bg-[var(--mio-bg)]");
+    });
   });
 
   describe("T10-B: PreferenceUiStyleCard 渲染 4 套风格卡与语义卡片容器", () => {
@@ -190,10 +320,27 @@ describe("Wave 2 Track 2C: M3 Expressive StylePack & 表单控件插槽收口 (T
     it("base.css 与 controls.css 同时包含 [data-mio-motion='expressive'] 与 [data-mio-motion='stepped'] 的真实 CSS 规则", () => {
       const baseCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "base.css"), "utf8");
       const controlsCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "controls.css"), "utf8");
+      const surfacesCss = fs.readFileSync(path.join(CORE_STYLES_DIR, "surfaces.css"), "utf8");
       const combinedNoComments = `${baseCss}\n${controlsCss}`.replace(/\/\*[\s\S]*?\*\//g, "");
 
       expect(combinedNoComments).toMatch(/\[data-motion-mode=["']expressive["']\][^{]*\{/);
       expect(combinedNoComments).toMatch(/\[data-motion-mode=["']stepped["']\][^{]*\{/);
+      expect(surfacesCss).toMatch(/\[data-corner-curve=["']squircle["']\][^{]*\{/);
+    });
+
+    it("NeumorphismButton 主按钮渲染 5px LED，iconOnly 图标按钮隐藏 LED", () => {
+      render(
+        <StylePackProvider packId="mio_neumorphism">
+          <Button variant="primary">确认</Button>
+          <Button variant="primary" iconOnly aria-label="发送">
+            S
+          </Button>
+        </StylePackProvider>,
+      );
+      const primaryBtn = screen.getByRole("button", { name: "确认" });
+      const iconOnlyBtn = screen.getByRole("button", { name: "发送" });
+      expect(primaryBtn.querySelector('[data-neu-led="button"]')).not.toBeNull();
+      expect(iconOnlyBtn.querySelectorAll('[data-neu-led="button"]')).toHaveLength(0);
     });
   });
 
@@ -264,6 +411,51 @@ describe("Wave 2 Track 2C: M3 Expressive StylePack & 表单控件插槽收口 (T
     it("ComposerBar.tsx 不得存在裸 <textarea 标签，必须收口至设计系统 TextArea 插槽组件", () => {
       const composerSrc = fs.readFileSync(COMPOSER_BAR_PATH, "utf8");
       expect(composerSrc).not.toMatch(/<textarea\b/);
+    });
+
+    it("真入口渲染 ComposerBar 时委托 StylePack.controls.TextArea 并完整转发 ref", () => {
+      const fluid = resolveStylePack("mio_fluid");
+      let forwardedNode: HTMLTextAreaElement | null = null;
+
+      const customPack: StylePack = {
+        ...fluid,
+        id: CUSTOM_CONTROLS_PACK_ID,
+        label: "Composer TextArea Socket Test Pack",
+        description: "Verifies ComposerBar delegates TextArea and forwards ref",
+        controls: {
+          TextArea: ({ ref, unstyled: _unstyled, mono: _mono, ...rest }: TextAreaProps) => (
+            <textarea
+              data-testid="composer-custom-textarea"
+              ref={(node) => {
+                forwardedNode = node;
+                if (typeof ref === "function") ref(node);
+                else if (ref && "current" in ref) ref.current = node;
+              }}
+              {...rest}
+            />
+          ),
+        },
+      };
+
+      registerStylePack(customPack);
+
+      render(
+        <StylePackProvider packId={CUSTOM_CONTROLS_PACK_ID}>
+          <ComposerBar
+            models={[]}
+            selectedModelId=""
+            generating={false}
+            disabled={false}
+            onSelectModel={() => {}}
+            onSend={async () => true}
+            onStop={async () => {}}
+          />
+        </StylePackProvider>,
+      );
+
+      const customTextarea = screen.getByTestId("composer-custom-textarea");
+      expect(customTextarea).toBeInTheDocument();
+      expect(forwardedNode).toBe(customTextarea);
     });
   });
 });

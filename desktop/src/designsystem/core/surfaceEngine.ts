@@ -109,7 +109,6 @@ export function buildCompiledPackSlotCssVars(compiled: {
     vars[`--mio-slot-${key}-backdrop`] = backdrop;
     vars[`--mio-slot-${key}-border`] = spec.border;
     vars[`--mio-slot-${key}-shadow`] = spec.shadow;
-    vars[`--mio-slot-${key}-grain-image`] = grainImg;
     vars[`--mio-slot-${key}-bg-image`] = bgImage;
     vars[`--mio-slot-${key}-bg-repeat`] = bgRepeat;
     vars[`--mio-slot-${key}-bg-size`] = bgSize;

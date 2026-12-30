@@ -439,15 +439,18 @@ describe("T08 + T-G04: Desktop 28 条全仓零容忍门禁封口 + 三层色彩/
             <input type="file" />
             <input type="color" />
             <input type="hidden" />
-            <input type="checkbox" />
-            <input type="radio" />
-            <input type="range" />
             <input type={pickColor ? "color" : "file"} />
           </>
         );
       }
     `;
     expect(gateApi.scanStylePurityForFile!("features/settings/GoodInputs.tsx", rawInputGood)).toEqual([]);
+    expect(
+      gateApi.scanStylePurityForFile!(
+        "features/settings/BadControls.tsx",
+        '<><input type="checkbox" /><input type="radio" /><input type="range" /></>',
+      ).filter((h) => h.includes("[raw-text-input]")),
+    ).toHaveLength(3);
     expect(
       gateApi.scanStylePurityForFile!(
         "designsystem/components/FormControls.tsx",

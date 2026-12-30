@@ -46,9 +46,6 @@ const ALLOWED_RAW_INPUT_TYPES = new Set([
   "file",
   "color",
   "hidden",
-  "checkbox",
-  "radio",
-  "range",
 ]);
 
 const FONT_STACK_OWNER_FILES = new Set([

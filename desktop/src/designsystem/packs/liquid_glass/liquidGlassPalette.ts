@@ -132,7 +132,6 @@ export function buildLiquidGlassCssVars(
     "--mio-lg-sheet": tokens.sheet,
     "--mio-lg-sep": tokens.separator,
     "--mio-lg-code-bg": tokens.codeBg,
-    "--mio-lg-glass-bg": tokens.glassBg,
     "--mio-lg-glass-border": scaleRim(tokens.glassBorder, rimStrength),
     "--mio-lg-glass-rim-top": scaleRim(tokens.glassRimTop, rimStrength),
     "--mio-lg-glass-rim-bottom": scaleRim(tokens.glassRimBottom, rimStrength),

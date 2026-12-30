@@ -60,6 +60,7 @@ export interface ButtonProps extends ComponentPropsWithRef<"button"> {
   variant?: ButtonVariant;
   size?: ButtonSize;
   pill?: boolean;
+  iconOnly?: boolean;
   pressFeedback?: ButtonPressFeedback;
   surfaceSlot?: ButtonSurfaceSlot;
   opaque?: boolean;
@@ -71,6 +72,7 @@ export function DefaultButton({
   variant = "secondary",
   size = "md",
   pill = false,
+  iconOnly = false,
   pressFeedback = "tactile",
   surfaceSlot,
   opaque = false,
@@ -82,6 +84,7 @@ export function DefaultButton({
   return (
     <button
       type={type}
+      data-icon-only={iconOnly ? "true" : undefined}
       data-press-feedback={pressFeedback === "none" ? "none" : undefined}
       data-surface-opaque={surfaceSlot && opaque ? "true" : undefined}
       className={buildButtonClass(variant, size, pill, className, pressFeedback, surfaceSlot, opaque)}

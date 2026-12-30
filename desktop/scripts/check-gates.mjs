@@ -42,7 +42,7 @@ const DS_FORBIDDEN_RE =
 const SHARED_FORBIDDEN_RE = /from\s+["']@\/(?:shell|features)(?:\/|["'])/;
 const FEATURE_IMPORT_RE = /from\s+["']@\/features\/([^/"']+)/g;
 const HARDCODED_COLOR_RE =
-  /(?<![&A-Za-z0-9_$-])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|\b(?:rgba?|hsla?|oklch)\s*\(|\b(?:bg|text|border|ring|fill|stroke)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950))(?:\/[0-9]+)?\b/i;
+  /(?<![&A-Za-z0-9_$-])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|\b(?:rgba?|hsla?|oklch|oklab|lch|hwb)\s*\(|\b(?:bg|text|border(?:-[trblxyse])?|ring|fill|stroke|from|via|to|divide|outline|accent|caret|decoration|placeholder)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950))(?:\/[0-9]+)?\b/i;
 const DS_SUBPATH_SPEC_RE =
   /(?:from\s+|import\s+|import\s*\(\s*)["'](@\/designsystem\/[^"']+)["']/g;
 const MAIN_ALLOWED_DS_CSS_SPEC = "@/designsystem/core/styles/index.css";
@@ -830,8 +830,8 @@ export function runDesktopGates({
         rel !== "designsystem/core/gradients.ts" &&
         rel !== "designsystem/core/styleKitCssCompiler.ts" &&
         rel !== "designsystem/core/surfaceLighting.ts" &&
-        !rel.endsWith("builtInMioPack.ts") &&
-        !rel.endsWith("builtInSpritePack.ts") &&
+        rel !== "features/pets/core/builtInMioPack.ts" &&
+        rel !== "features/pets/core/builtInSpritePack.ts" &&
         HARDCODED_COLOR_RE.test(code)
       ) {
         results.hardcodedColorLeaks.push(rel);

@@ -141,7 +141,6 @@ export function resolveBrutalistColors(
       "--mio-pack-brutalist-paper": paper,
       "--mio-pack-brutalist-surface": surface,
       "--mio-pack-brutalist-border-w": `${borderWidth}px`,
-      "--mio-pack-brutalist-shadow-offset": `${shadowOffset}px`,
       "--mio-pack-brutalist-press-offset": `${pressOffset}px`,
       "--mio-pack-brutalist-shadow": hardShadow,
       "--mio-pack-brutalist-shadow-sm": smallShadow,

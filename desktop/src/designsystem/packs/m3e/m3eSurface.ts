@@ -16,16 +16,18 @@ export function resolveM3eColors(
   _tuning: StyleTuningValues,
 ): ResolvedStyleColors {
   const { palette: p, isDark, flow, ink } = baseInput;
-  const bg = isDark ? p.bg : p.surfaceLow;
-  const surface = p.surface;
-  const surfaceLow = isDark ? p.surfaceLow : p.surfaceContainer;
+  const bg = p.surfaceLow;
+  const surface = isDark ? p.surfaceContainer : p.surface;
+  const surfaceLow = isDark ? p.surface : p.surfaceContainer;
+  const surfaceContainer = isDark ? p.bg : p.surfaceHigh;
+  const surfaceElevated = isDark ? p.surfaceHigh : p.surface;
 
   return {
     bg,
     surface,
     surfaceLow,
-    surfaceContainer: p.surfaceContainer,
-    surfaceElevated: p.surfaceHigh,
+    surfaceContainer,
+    surfaceElevated,
     border: p.border,
     outline: p.outline,
     text: p.text,
@@ -56,7 +58,7 @@ export function resolveM3eColors(
 
 export function compileM3eSurface(
   _resolvedColors: ResolvedStyleColors,
-  _isDark: boolean,
+  isDark: boolean,
   _tuning: StyleTuningValues,
 ): CompiledPackSurface {
   return {
@@ -92,7 +94,7 @@ export function compileM3eSurface(
         bg: "var(--mio-surface-container)",
         opaqueBg: "var(--mio-surface-container)",
         blurPx: 0,
-        border: "transparent",
+        border: isDark ? "var(--mio-hairline)" : "transparent",
         shadow: "none",
         grainOpacity: 0,
       },

@@ -75,7 +75,7 @@ export function generateM3Palette(
     bg: c(MDC.surface()),
     surface: isDark ? c(MDC.surfaceContainer()) : c(MDC.surfaceContainerLowest()),
     surfaceLow: c(MDC.surfaceContainerLow()),
-    surfaceContainer: c(MDC.surfaceContainer()),
+    surfaceContainer: isDark ? hexFromArgb(scheme.neutralPalette.tone(15)) : c(MDC.surfaceContainer()),
     surfaceHigh: c(MDC.surfaceContainerHigh()),
     surfaceHighest: c(MDC.surfaceContainerHighest()),
     text: c(MDC.onSurface()),

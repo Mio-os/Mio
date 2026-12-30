@@ -32,8 +32,9 @@ describe("Wave 4 T15: Gate #9 全格式色彩 & CSS 扫描 + Gate #26 裸 <texta
     withTempSrc(
       {
         "features/demo/BadHex3.tsx": `export const A = () => <div data-c="#fff" data-d="#abc8" data-e="#11223344" />;`,
-        "features/demo/BadFunc.tsx": `export const B = () => <div style={{ color: "rgba(255, 255, 255, 0.5)", background: "hsl(0, 0%, 100%)", borderColor: "oklch(0.7 0.1 200)" }} />;`,
-        "features/demo/BadTailwind.tsx": `export const C = () => <div className="bg-zinc-900 text-slate-400 bg-black text-black" />;`,
+        "features/demo/BadFunc.tsx": `export const B = () => <div style={{ color: "rgba(255, 255, 255, 0.5)", background: "hsl(0, 0%, 100%)", borderColor: "oklch(0.7 0.1 200)", outlineColor: "oklab(0.5 0.1 -0.1)" }} />;`,
+        "features/demo/BadTailwind.tsx": `export const C = () => <div className="bg-zinc-900 text-slate-400 bg-black text-black from-blue-500 divide-slate-200" />;`,
+        "features/chat/builtInMioPack.ts": `export const SPOOF = "#123456";`,
         "designsystem/core/styles/swatchDeck.css": `.mio-swatch-card { border-color: rgba(255, 255, 255, 0.2); }`,
         "features/demo/bad.css": `.demo-box { color: #fff; }`,
       },
@@ -45,6 +46,7 @@ describe("Wave 4 T15: Gate #9 全格式色彩 & CSS 扫描 + Gate #26 裸 <texta
         expect(results.hardcodedColorLeaks).toContain("features/demo/BadHex3.tsx");
         expect(results.hardcodedColorLeaks).toContain("features/demo/BadFunc.tsx");
         expect(results.hardcodedColorLeaks).toContain("features/demo/BadTailwind.tsx");
+        expect(results.hardcodedColorLeaks).toContain("features/chat/builtInMioPack.ts");
         expect(results.hardcodedColorLeaks).toContain("designsystem/core/styles/swatchDeck.css");
         expect(results.hardcodedColorLeaks).toContain("features/demo/bad.css");
       },
@@ -86,14 +88,22 @@ describe("Wave 4 T15: Gate #9 全格式色彩 & CSS 扫描 + Gate #26 裸 <texta
 
     const allowedTextareaHits = scanStylePurityForFile(
       "designsystem/components/FormControls.tsx",
-      `export function TextArea() { return <textarea className="mio-field" />; }`,
+      `export function Controls() { return (<><textarea className="mio-field" /><input type="checkbox" /><input type="range" /></>); }`,
     ) as string[];
     expect(allowedTextareaHits).toEqual([]);
+
+    const badCheckboxHits = scanStylePurityForFile(
+      "features/chat/Foo.tsx",
+      `export function Foo() { return <><input type="checkbox" /><input type="range" /></>; }`,
+    ) as string[];
+    expect(badCheckboxHits.some((h) => h.includes("[raw-text-input]") && h.includes("checkbox"))).toBe(true);
+    expect(badCheckboxHits.some((h) => h.includes("[raw-text-input]") && h.includes("range"))).toBe(true);
 
     withTempSrc(
       {
         "features/chat/BadComposer.tsx": `export function BadComposer() { return <textarea rows={2} />; }`,
         "features/settings/BadSelect.tsx": `export function BadSelect() { return <select><option>A</option></select>; }`,
+        "features/chat/Foo.tsx": `export const F = () => { const id = "mio_m3e"; return <><input type="checkbox" /><input type="range" /><span>{id}</span></>; };`,
       },
       ({ srcDir, baselineFilePath }) => {
         const { results } = runDesktopGates({ srcDir, baselineFilePath }) as {
@@ -102,6 +112,8 @@ describe("Wave 4 T15: Gate #9 全格式色彩 & CSS 扫描 + Gate #26 裸 <texta
         };
         expect(results.stylePurityLeaks.some((h) => h.includes("BadComposer.tsx") && h.includes("[raw-textarea]"))).toBe(true);
         expect(results.stylePurityLeaks.some((h) => h.includes("BadSelect.tsx") && h.includes("[raw-select]"))).toBe(true);
+        expect(results.stylePurityLeaks.some((h) => h.includes("Foo.tsx") && h.includes("[raw-text-input]"))).toBe(true);
+        expect(results.styleSocketLeaks.some((h) => h.includes("Foo.tsx") && h.includes("mio_m3e"))).toBe(true);
       },
     );
   });

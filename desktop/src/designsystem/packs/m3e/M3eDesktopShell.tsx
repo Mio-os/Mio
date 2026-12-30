@@ -179,16 +179,14 @@ export function M3eDesktopShell({
         className={`relative ${Z_CLASS.content} flex min-h-0 min-w-0 flex-1 gap-mio-md overflow-hidden px-mio-base pb-mio-base`}
       >
         {sidebarSlot}
-        <Surface
-          slot="card"
-          radius="xl"
-          noBackdrop
-          className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden border-mio-hairline"
+        <div
+          data-testid="m3e-main-stage"
+          className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden rounded-mio-xl border-mio-hairline border-[var(--mio-border)] bg-[var(--mio-bg)]"
         >
           <main style={mainStageVars} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
             {stageContent}
           </main>
-        </Surface>
+        </div>
       </div>
     </div>
   );

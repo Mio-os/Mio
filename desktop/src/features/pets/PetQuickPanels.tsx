@@ -308,10 +308,11 @@ export function PetQuickInputPanel({
         <Button
           variant="primary"
           pill
+          iconOnly
           aria-label="发送快捷任务"
           disabled={sending || transcribing || !text.trim()}
           onClick={() => void submit()}
-          className="h-8 w-8 p-0 [--mio-btn-primary-dot-display:none]"
+          className="h-8 w-8 p-0"
         >
           {sending ? (
             <AppIcons.Loading className="h-3.5 w-3.5 animate-spin" />

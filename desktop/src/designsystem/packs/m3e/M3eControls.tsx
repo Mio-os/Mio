@@ -36,10 +36,15 @@ export function M3eTactileSwitch({
       aria-label={label}
       disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`mio-tactile-switch relative inline-flex shrink-0 cursor-pointer select-none items-center rounded-mio-pill border-mio-strong transition-colors duration-mio-fast disabled:cursor-default disabled:opacity-45 ${
+      style={{
+        boxShadow: checked
+          ? "inset 0 0 0 var(--mio-border-strong) var(--mio-accent)"
+          : "inset 0 0 0 var(--mio-border-strong) var(--mio-outline)",
+      }}
+      className={`mio-tactile-switch relative inline-flex shrink-0 cursor-pointer select-none items-center rounded-mio-pill transition-colors duration-mio-fast disabled:cursor-default disabled:opacity-45 ${
         checked
-          ? "border-[var(--mio-accent)] bg-[var(--mio-accent)]"
-          : "border-[var(--mio-outline)] bg-[var(--mio-surface-container)]"
+          ? "bg-[var(--mio-accent)]"
+          : "bg-[var(--mio-surface-container)]"
       }`}
     >
       <span
@@ -152,7 +157,7 @@ export function M3eChoiceChip({
       aria-pressed={selected}
       data-selected={selected ? "true" : "false"}
       onClick={onClick}
-      className={`mio-tactile inline-flex cursor-pointer items-center gap-mio-sm border-mio-hairline transition-[border-radius,background-color,color,border-color,transform] duration-mio-fast disabled:cursor-default disabled:opacity-45 ${sizeCls} ${shapeCls} ${
+      className={`mio-tactile mio-choice-chip inline-flex cursor-pointer items-center gap-mio-sm border-mio-hairline transition-[border-radius,background-color,color,border-color,transform] duration-mio-fast active:rounded-mio-sm disabled:cursor-default disabled:opacity-45 ${sizeCls} ${shapeCls} ${
         selected
           ? "border-transparent bg-[var(--mio-accent-soft)] font-semibold text-[var(--mio-accent-soft-fg)]"
           : "border-[var(--mio-hairline)] bg-[var(--mio-surface)] font-medium text-[var(--mio-text-muted)]"
