@@ -2,10 +2,14 @@ package com.mine.mio.core.designsystem.theme.style.packs.m3e
 
 import com.mine.mio.core.designsystem.theme.styleColors
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -17,15 +21,20 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.ButtonShapes
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonColors
 import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.LoadingIndicator as M3LoadingIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.MenuItemColors
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.OutlinedButton as M3OutlinedButton
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.ProgressIndicatorDefaults
-import androidx.compose.material3.Slider as M3Slider
+import androidx.compose.material3.SheetState
 import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -44,19 +53,20 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.component.CardGroupScope
 import com.mine.mio.core.designsystem.component.SplitCardGroup
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.DefaultControlRenderer
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import dev.chrisbanes.haze.HazeState
 
 private val ExpressiveLoadingThreshold = 24.dp
-private const val PlaceholderAlpha = 0.6f
-private const val ReadOnlyOutlineAlpha = 0.6f
 
 object M3eControlRenderer : DefaultControlRenderer() {
     @Composable
@@ -168,6 +178,90 @@ object M3eControlRenderer : DefaultControlRenderer() {
     }
 
     @Composable
+    override fun IconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean,
+        colors: IconButtonColors?, content: @Composable () -> Unit,
+    ) = M3eIconButtonImpl(onClick, modifier, enabled, colors, content)
+
+    @Composable
+    override fun FilledIconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, active: Boolean,
+        shape: Shape?, colors: IconButtonColors?, content: @Composable () -> Unit,
+    ) = M3eFilledIconButtonImpl(onClick, modifier, enabled, active, shape, colors, content)
+
+    @Composable
+    override fun FilledTonalIconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, shape: Shape?,
+        colors: IconButtonColors?, interactionSource: MutableInteractionSource?, content: @Composable () -> Unit,
+    ) = M3eFilledTonalIconButtonImpl(onClick, modifier, enabled, shape, colors, interactionSource, content)
+
+    @Composable
+    override fun OutlinedIconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, shape: Shape?,
+        colors: IconButtonColors?, border: BorderStroke?, interactionSource: MutableInteractionSource?, content: @Composable () -> Unit,
+    ) = M3eOutlinedIconButtonImpl(onClick, modifier, enabled, shape, colors, border, interactionSource, content)
+
+    @Composable
+    override fun ListItem(
+        headlineContent: @Composable () -> Unit, modifier: Modifier, overlineContent: (@Composable () -> Unit)?,
+        supportingContent: (@Composable () -> Unit)?, leadingContent: (@Composable () -> Unit)?,
+        trailingContent: (@Composable () -> Unit)?, colors: ListItemColors?, tonalElevation: Dp, shadowElevation: Dp,
+    ) = M3eListItemImpl(
+        headlineContent, modifier, overlineContent, supportingContent, leadingContent, trailingContent, colors, tonalElevation, shadowElevation,
+    )
+
+    @Composable
+    override fun DropdownMenu(
+        expanded: Boolean,
+        onDismissRequest: () -> Unit,
+        modifier: Modifier,
+        offset: DpOffset,
+        scrollState: ScrollState?,
+        shape: Shape?,
+        surfaceSlot: SurfaceSlot,
+        hazeState: HazeState?,
+        properties: PopupProperties?,
+        content: @Composable ColumnScope.() -> Unit,
+    ) {
+        super.DropdownMenu(
+            expanded = expanded,
+            onDismissRequest = onDismissRequest,
+            modifier = modifier,
+            offset = offset,
+            scrollState = scrollState,
+            shape = shape ?: MenuDefaults.standaloneGroupShape,
+            surfaceSlot = surfaceSlot,
+            hazeState = hazeState,
+            properties = properties,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun DropdownMenuItem(
+        text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier,
+        leadingIcon: (@Composable () -> Unit)?, trailingIcon: (@Composable () -> Unit)?,
+        enabled: Boolean, colors: MenuItemColors?, contentPadding: PaddingValues, interactionSource: MutableInteractionSource?,
+    ) = M3eDropdownMenuItemImpl(text, onClick, modifier, leadingIcon, trailingIcon, enabled, colors, contentPadding, interactionSource)
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun ModalBottomSheet(
+        onDismissRequest: () -> Unit, modifier: Modifier, sheetState: SheetState?, shape: Shape?,
+        containerColor: Color?, dragHandle: (@Composable () -> Unit)?,
+        contentWindowInsets: (@Composable () -> WindowInsets)?, properties: ModalBottomSheetProperties,
+        content: @Composable ColumnScope.() -> Unit,
+    ) = M3eModalBottomSheetImpl(
+        onDismissRequest, modifier, sheetState, shape, containerColor, dragHandle, contentWindowInsets, properties, content,
+    )
+
+    @Composable
+    override fun ValuePill(text: String, modifier: Modifier) = M3eValuePillImpl(text, modifier)
+
+    @Composable
+    override fun AccentIndicator(color: Color, modifier: Modifier) = M3eAccentIndicatorImpl(color, modifier)
+
+    @Composable
     override fun CardGroup(
         modifier: Modifier,
         title: (@Composable () -> Unit)?,
@@ -212,17 +306,7 @@ object M3eControlRenderer : DefaultControlRenderer() {
         valueRange: ClosedFloatingPointRange<Float>,
         steps: Int,
         onValueChangeFinished: (() -> Unit)?,
-    ) {
-        M3Slider(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = modifier,
-            enabled = enabled,
-            valueRange = valueRange,
-            steps = steps,
-            onValueChangeFinished = onValueChangeFinished,
-        )
-    }
+    ) = M3eExpressiveSliderImpl(value, onValueChange, modifier, enabled, valueRange, steps, onValueChangeFinished)
 
     @Composable
     override fun <T> SingleChoiceSegmented(
@@ -407,35 +491,6 @@ private fun <T> M3eButtonGroupSegmented(
             )
         }
     }
-}
-
-@Composable
-private fun m3eFieldColors(readOnly: Boolean): TextFieldColors {
-    val scheme = MaterialTheme.styleColors.colorScheme
-    val container = scheme.surfaceContainerLowest
-    val border = if (readOnly) scheme.outlineVariant.copy(alpha = ReadOnlyOutlineAlpha) else scheme.outlineVariant
-    val text = if (readOnly) scheme.outline else scheme.onSurface
-    val label = if (readOnly) scheme.outline else scheme.onSurfaceVariant
-    val placeholder = scheme.outline.copy(alpha = PlaceholderAlpha)
-    return OutlinedTextFieldDefaults.colors(
-        focusedContainerColor = container,
-        unfocusedContainerColor = container,
-        disabledContainerColor = container,
-        focusedTextColor = text,
-        unfocusedTextColor = text,
-        disabledTextColor = scheme.outline,
-        cursorColor = if (readOnly) Color.Transparent else scheme.primary,
-        focusedBorderColor = if (readOnly) border else scheme.primary,
-        unfocusedBorderColor = border,
-        disabledBorderColor = border,
-        focusedLabelColor = if (readOnly) scheme.outline else scheme.primary,
-        unfocusedLabelColor = label,
-        disabledLabelColor = scheme.outline,
-        focusedTrailingIconColor = scheme.onSurfaceVariant,
-        unfocusedTrailingIconColor = scheme.onSurfaceVariant,
-        focusedPlaceholderColor = placeholder,
-        unfocusedPlaceholderColor = placeholder,
-    )
 }
 
 @Composable

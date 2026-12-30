@@ -95,7 +95,7 @@ object M3ePageChromeRenderer : DelegatingPageChromeRenderer(ClassicPageChromeRen
         collapsible: Boolean,
         content: @Composable ColumnScope.() -> Unit,
     ) {
-        val pageBg = MaterialTheme.styleColors.colorScheme.surfaceContainerLow
+        val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
         val scrollBehavior = if (collapsible) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else null
         Scaffold(
             modifier = scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier,
@@ -137,7 +137,7 @@ object M3ePageChromeRenderer : DelegatingPageChromeRenderer(ClassicPageChromeRen
         contentSwipeEnabled: Boolean,
         content: @Composable ColumnScope.(Int) -> Unit,
     ) {
-        val pageBg = MaterialTheme.styleColors.colorScheme.surfaceContainerLow
+        val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
         val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
         val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
         val pagerState = tabs?.let { rememberPagerState(initialPage = selectedTab, pageCount = { it.size }) }
@@ -192,7 +192,7 @@ object M3ePageChromeRenderer : DelegatingPageChromeRenderer(ClassicPageChromeRen
         content: @Composable ColumnScope.(topInset: Dp, bottomInset: Dp) -> Unit,
     ) {
         val totalBottomInset = bottomOverlayInset + Dimens.pageBottomInset
-        val pageBg = MaterialTheme.styleColors.colorScheme.surfaceContainerLow
+        val pageBg = LocalSurfaceEngine.current.pageCanvasColor()
         val sidePadding = if (applyHorizontalPadding) Dimens.pageSideInset else 0.dp
         val scrollBehavior = if (collapsible) TopAppBarDefaults.exitUntilCollapsedScrollBehavior() else null
         Column(
@@ -200,7 +200,7 @@ object M3ePageChromeRenderer : DelegatingPageChromeRenderer(ClassicPageChromeRen
                 .fillMaxSize()
                 .then(scrollBehavior?.let { Modifier.nestedScroll(it.nestedScrollConnection) } ?: Modifier),
         ) {
-            M3eTopBar(title, pageBg, true, null, topBarActions, scrollBehavior)
+            M3eTopBar(title, pageBg, collapsible, null, topBarActions, scrollBehavior)
             val bodyMod = Modifier.weight(1f).fillMaxWidth().imePadding()
             if (contentScrollable) {
                 Column(

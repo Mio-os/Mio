@@ -21,10 +21,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.CheckboxColors
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.RadioButtonColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -154,6 +158,131 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
         val fg = resolveEinkContent(colors, enabled, scheme.onSurface)
         EinkFlatButton(bg, fg, border, onClick, modifier, enabled, shape ?: RectangleShape, contentPadding, content)
     }
+
+    @Composable
+    override fun TextButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, shape: Shape?,
+        colors: ButtonColors?, contentPadding: PaddingValues, content: @Composable RowScope.() -> Unit,
+    ) = EinkTextButtonImpl(onClick, modifier, enabled, shape, colors, contentPadding, content)
+
+    @Composable
+    override fun IconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean,
+        colors: IconButtonColors?, content: @Composable () -> Unit,
+    ) = EinkIconButtonImpl(onClick, modifier, enabled, colors, content)
+
+    @Composable
+    override fun FilledIconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, active: Boolean,
+        shape: Shape?, colors: IconButtonColors?, content: @Composable () -> Unit,
+    ) {
+        val scheme = MaterialTheme.styleColors.colorScheme
+        EinkBoxIconButtonImpl(
+            defaultContainer = if (active) scheme.onSurface else scheme.surface,
+            defaultContent = if (active) scheme.surface else scheme.onSurface,
+            borderOverride = null,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            colors = colors,
+            interactionSource = null,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun FilledTonalIconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, shape: Shape?,
+        colors: IconButtonColors?, interactionSource: MutableInteractionSource?, content: @Composable () -> Unit,
+    ) {
+        val scheme = MaterialTheme.styleColors.colorScheme
+        EinkBoxIconButtonImpl(
+            defaultContainer = scheme.surface,
+            defaultContent = scheme.onSurface,
+            borderOverride = null,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            colors = colors,
+            interactionSource = interactionSource,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun OutlinedIconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, shape: Shape?,
+        colors: IconButtonColors?, border: BorderStroke?, interactionSource: MutableInteractionSource?, content: @Composable () -> Unit,
+    ) {
+        val scheme = MaterialTheme.styleColors.colorScheme
+        EinkBoxIconButtonImpl(
+            defaultContainer = scheme.surface,
+            defaultContent = scheme.onSurface,
+            borderOverride = border,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            colors = colors,
+            interactionSource = interactionSource,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun Checkbox(
+        checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier,
+        enabled: Boolean, colors: CheckboxColors?,
+    ) = EinkCheckboxImpl(checked, onCheckedChange, modifier, enabled, colors)
+
+    @Composable
+    override fun RadioButton(
+        selected: Boolean, onClick: (() -> Unit)?, modifier: Modifier,
+        enabled: Boolean, colors: RadioButtonColors?,
+    ) = EinkRadioButtonImpl(selected, onClick, modifier, enabled, colors)
+
+    @Composable
+    override fun Chip(
+        selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit,
+        modifier: Modifier, enabled: Boolean, leadingIcon: (@Composable () -> Unit)?,
+    ) = EinkChipImpl(selected, onClick, label, modifier, enabled, leadingIcon)
+
+    @Composable
+    override fun Slider(
+        value: Float, onValueChange: (Float) -> Unit, modifier: Modifier, enabled: Boolean,
+        valueRange: ClosedFloatingPointRange<Float>, steps: Int, onValueChangeFinished: (() -> Unit)?,
+    ) = EinkSliderImpl(value, onValueChange, modifier, enabled, valueRange, steps, onValueChangeFinished)
+
+    @Composable
+    override fun <T> SingleChoiceSegmented(
+        options: List<T>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier,
+        selectable: (T) -> Boolean, label: @Composable (T) -> String,
+    ) = EinkSegmentedImpl(
+        options, isSelected = { it == selected }, isEnabled = selectable, onItemClick = onSelect,
+        modifier = modifier, isMultiChoice = false, label = label,
+    )
+
+    @Composable
+    override fun <T> MultiChoiceSegmented(
+        options: List<T>, selected: Set<T>, onToggle: (T, Boolean) -> Unit,
+        modifier: Modifier, label: @Composable (T) -> String,
+    ) = EinkSegmentedImpl(
+        options, isSelected = { it in selected }, isEnabled = { true },
+        onItemClick = { opt -> onToggle(opt, opt !in selected) },
+        modifier = modifier, isMultiChoice = true, label = label,
+    )
+
+    @Composable
+    override fun ListItem(
+        headlineContent: @Composable () -> Unit, modifier: Modifier, overlineContent: (@Composable () -> Unit)?,
+        supportingContent: (@Composable () -> Unit)?, leadingContent: (@Composable () -> Unit)?,
+        trailingContent: (@Composable () -> Unit)?, colors: ListItemColors?, tonalElevation: Dp, shadowElevation: Dp,
+    ) = EinkListItemImpl(headlineContent, modifier, overlineContent, supportingContent, leadingContent, trailingContent, colors)
+
+    @Composable
+    override fun ValuePill(text: String, modifier: Modifier) = EinkValuePillImpl(text, modifier)
 
     @Composable
     override fun Divider(modifier: Modifier, thickness: Dp, color: Color) {

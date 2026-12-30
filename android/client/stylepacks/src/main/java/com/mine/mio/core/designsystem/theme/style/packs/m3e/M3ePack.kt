@@ -91,6 +91,7 @@ val M3ePack: StylePack = StylePack(
     chromeBlurTarget = ChromeBlurTarget.None,
     controlRenderer = M3eControlRenderer,
     chromeRenderer = M3ePageChromeRenderer,
+    chatStageRenderer = M3eChatStageRenderer,
     resolveColors = { baseInput, _ ->
         ResolvedStyleColors(
             colorScheme = baseInput.scheme,

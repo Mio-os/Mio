@@ -21,10 +21,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.ButtonColors
+import androidx.compose.material3.CheckboxColors
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.IconButtonColors
+import androidx.compose.material3.ListItemColors
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
+import androidx.compose.material3.RadioButtonColors
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -210,6 +214,134 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
             content = content,
         )
     }
+
+    @Composable
+    override fun TextButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, shape: Shape?,
+        colors: ButtonColors?, contentPadding: PaddingValues, content: @Composable RowScope.() -> Unit,
+    ) = BrutalistTextButtonImpl(onClick, modifier, enabled, shape, colors, contentPadding, content)
+
+    @Composable
+    override fun IconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean,
+        colors: IconButtonColors?, content: @Composable () -> Unit,
+    ) = BrutalistIconButtonImpl(onClick, modifier, enabled, colors, content)
+
+    @Composable
+    override fun FilledIconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, active: Boolean,
+        shape: Shape?, colors: IconButtonColors?, content: @Composable () -> Unit,
+    ) {
+        val scheme = MaterialTheme.styleColors.colorScheme
+        BrutalistBoxIconButtonImpl(
+            slot = if (active) SurfaceSlot.ControlRaised else SurfaceSlot.ControlInset,
+            defaultContainer = if (active) scheme.primaryContainer else scheme.surfaceContainerHigh,
+            defaultContent = if (active) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+            borderOverride = null,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            colors = colors,
+            interactionSource = null,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun FilledTonalIconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, shape: Shape?,
+        colors: IconButtonColors?, interactionSource: MutableInteractionSource?, content: @Composable () -> Unit,
+    ) {
+        val scheme = MaterialTheme.styleColors.colorScheme
+        BrutalistBoxIconButtonImpl(
+            slot = SurfaceSlot.ControlRaised,
+            defaultContainer = scheme.secondaryContainer,
+            defaultContent = scheme.onSecondaryContainer,
+            borderOverride = null,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            colors = colors,
+            interactionSource = interactionSource,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun OutlinedIconButton(
+        onClick: () -> Unit, modifier: Modifier, enabled: Boolean, shape: Shape?,
+        colors: IconButtonColors?, border: BorderStroke?, interactionSource: MutableInteractionSource?, content: @Composable () -> Unit,
+    ) {
+        val scheme = MaterialTheme.styleColors.colorScheme
+        BrutalistBoxIconButtonImpl(
+            slot = SurfaceSlot.Card,
+            defaultContainer = scheme.surface,
+            defaultContent = scheme.onSurface,
+            borderOverride = border,
+            onClick = onClick,
+            modifier = modifier,
+            enabled = enabled,
+            shape = shape,
+            colors = colors,
+            interactionSource = interactionSource,
+            content = content,
+        )
+    }
+
+    @Composable
+    override fun Checkbox(
+        checked: Boolean, onCheckedChange: ((Boolean) -> Unit)?, modifier: Modifier,
+        enabled: Boolean, colors: CheckboxColors?,
+    ) = BrutalistCheckboxImpl(checked, onCheckedChange, modifier, enabled, colors)
+
+    @Composable
+    override fun RadioButton(
+        selected: Boolean, onClick: (() -> Unit)?, modifier: Modifier,
+        enabled: Boolean, colors: RadioButtonColors?,
+    ) = BrutalistRadioButtonImpl(selected, onClick, modifier, enabled, colors)
+
+    @Composable
+    override fun Chip(
+        selected: Boolean, onClick: () -> Unit, label: @Composable () -> Unit,
+        modifier: Modifier, enabled: Boolean, leadingIcon: (@Composable () -> Unit)?,
+    ) = BrutalistChipImpl(selected, onClick, label, modifier, enabled, leadingIcon)
+
+    @Composable
+    override fun Slider(
+        value: Float, onValueChange: (Float) -> Unit, modifier: Modifier, enabled: Boolean,
+        valueRange: ClosedFloatingPointRange<Float>, steps: Int, onValueChangeFinished: (() -> Unit)?,
+    ) = BrutalistSliderImpl(value, onValueChange, modifier, enabled, valueRange, steps, onValueChangeFinished)
+
+    @Composable
+    override fun <T> SingleChoiceSegmented(
+        options: List<T>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier,
+        selectable: (T) -> Boolean, label: @Composable (T) -> String,
+    ) = BrutalistSegmentedImpl(
+        options, isSelected = { it == selected }, isEnabled = selectable, onItemClick = onSelect,
+        modifier = modifier, isMultiChoice = false, label = label,
+    )
+
+    @Composable
+    override fun <T> MultiChoiceSegmented(
+        options: List<T>, selected: Set<T>, onToggle: (T, Boolean) -> Unit,
+        modifier: Modifier, label: @Composable (T) -> String,
+    ) = BrutalistSegmentedImpl(
+        options, isSelected = { it in selected }, isEnabled = { true },
+        onItemClick = { opt -> onToggle(opt, opt !in selected) },
+        modifier = modifier, isMultiChoice = true, label = label,
+    )
+
+    @Composable
+    override fun ListItem(
+        headlineContent: @Composable () -> Unit, modifier: Modifier, overlineContent: (@Composable () -> Unit)?,
+        supportingContent: (@Composable () -> Unit)?, leadingContent: (@Composable () -> Unit)?,
+        trailingContent: (@Composable () -> Unit)?, colors: ListItemColors?, tonalElevation: Dp, shadowElevation: Dp,
+    ) = BrutalistListItemImpl(headlineContent, modifier, overlineContent, supportingContent, leadingContent, trailingContent, colors)
+
+    @Composable
+    override fun ValuePill(text: String, modifier: Modifier) = BrutalistValuePillImpl(text, modifier)
 
     @Composable
     override fun Divider(modifier: Modifier, thickness: Dp, color: Color) {
