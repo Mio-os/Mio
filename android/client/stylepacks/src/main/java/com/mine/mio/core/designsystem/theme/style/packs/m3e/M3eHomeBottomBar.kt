@@ -9,6 +9,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,6 +21,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FloatingToolbarDefaults
+import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +34,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Matrix
 import androidx.compose.ui.graphics.Outline
@@ -39,6 +42,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
@@ -51,17 +55,20 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+private val HomeBarZeroDp = 0.dp
 private val HomeBarMarginH = 16.dp
 private val HomeBarBottomMargin = 14.dp
 private val HomeBarHeight = 64.dp
 private val HomeBarInnerPadding = 8.dp
-private val HomeBarShadowElevation = 8.dp
 private val HomeBarIndicatorHeight = 44.dp
 private val HomeBarIndicatorInsetH = 4.dp
 private val HomeBarTabTouchHeight = 48.dp
@@ -75,6 +82,7 @@ private const val HomeBarPressScaleTab = 0.92f
 private const val OrbRestCornerFraction = 1f / 3f
 
 internal const val M3E_HOME_INDICATOR_TAG = "mio_m3e_home_indicator"
+internal const val M3E_HOME_TOOLBAR_TAG = "mio_m3e_home_floating_toolbar"
 
 private val OrbRestPolygon: RoundedPolygon by lazy {
     RoundedPolygon.rectangle(
@@ -84,6 +92,7 @@ private val OrbRestPolygon: RoundedPolygon by lazy {
     ).normalized()
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun M3eHomeBottomBar(
     tabs: List<MioHomeNavTabItem>,
@@ -104,42 +113,55 @@ internal fun M3eHomeBottomBar(
         )
         remember(animatedSlot) { { animatedSlot.value } }
     }
+    val scheme = MaterialTheme.styleColors.colorScheme
+    val barColor = (LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null).fill as? SurfaceFill.Solid)?.color
+        ?: scheme.surfaceContainerHigh
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
             .padding(start = HomeBarMarginH, end = HomeBarMarginH, bottom = HomeBarBottomMargin),
     ) {
-        BoxWithConstraints(
+        HorizontalFloatingToolbar(
+            expanded = true,
             modifier = Modifier
                 .fillMaxWidth()
                 .height(HomeBarHeight)
-                .shadow(HomeBarShadowElevation, CircleShape)
-                .background(MaterialTheme.styleColors.colorScheme.surfaceContainerHigh, CircleShape)
-                .padding(horizontal = HomeBarInnerPadding),
-            contentAlignment = Alignment.CenterStart,
+                .testTag(M3E_HOME_TOOLBAR_TAG),
+            colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
+                toolbarContainerColor = barColor,
+                toolbarContentColor = scheme.onSurface,
+            ),
+            contentPadding = PaddingValues(horizontal = HomeBarInnerPadding, vertical = HomeBarZeroDp),
+            shape = CircleShape,
         ) {
-            val slotWidth = maxWidth / HomeBarTotalSlots
-            val indicatorWidth = (slotWidth - HomeBarIndicatorInsetH * 2).coerceAtLeast(HomeBarIndicatorHeight)
-            val indicatorInset = (slotWidth - indicatorWidth) / 2f
-            Box(
-                modifier = Modifier
-                    .offset {
-                        IntOffset((slotWidth.toPx() * slotProvider() + indicatorInset.toPx()).roundToInt(), 0)
+            BoxWithConstraints(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                val slotWidth = maxWidth / HomeBarTotalSlots
+                val indicatorWidth = (slotWidth - HomeBarIndicatorInsetH * 2).coerceAtLeast(HomeBarIndicatorHeight)
+                val indicatorInset = (slotWidth - indicatorWidth) / 2f
+                Box(
+                    modifier = Modifier
+                        .offset {
+                            IntOffset((slotWidth.toPx() * slotProvider() + indicatorInset.toPx()).roundToInt(), 0)
+                        }
+                        .semantics(mergeDescendants = true) {}
+                        .testTag(M3E_HOME_INDICATOR_TAG)
+                        .width(indicatorWidth)
+                        .height(HomeBarIndicatorHeight)
+                        .background(scheme.secondaryContainer, CircleShape),
+                )
+                val currentSlot = slotProvider()
+                Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
+                    tabs.take(2).forEachIndexed { idx, tab ->
+                        M3eHomeTabButton(tab, m3eSlotEmphasis(currentSlot, idx))
                     }
-                    .testTag(M3E_HOME_INDICATOR_TAG)
-                    .width(indicatorWidth)
-                    .height(HomeBarIndicatorHeight)
-                    .background(MaterialTheme.styleColors.colorScheme.secondaryContainer, CircleShape),
-            )
-            val currentSlot = slotProvider()
-            Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
-                tabs.take(2).forEachIndexed { idx, tab ->
-                    M3eHomeTabButton(tab, m3eSlotEmphasis(currentSlot, idx))
-                }
-                M3eHomeCenterOrb(centerAction)
-                tabs.drop(2).take(2).forEachIndexed { idx, tab ->
-                    M3eHomeTabButton(tab, m3eSlotEmphasis(currentSlot, idx + 3))
+                    M3eHomeCenterOrb(centerAction)
+                    tabs.drop(2).take(2).forEachIndexed { idx, tab ->
+                        M3eHomeTabButton(tab, m3eSlotEmphasis(currentSlot, idx + 3))
+                    }
                 }
             }
         }

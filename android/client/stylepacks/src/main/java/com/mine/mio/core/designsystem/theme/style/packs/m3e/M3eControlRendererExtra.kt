@@ -14,6 +14,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.DropdownMenuItem as M3DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledIconButton as M3FilledIconButton
 import androidx.compose.material3.FilledTonalIconButton as M3FilledTonalIconButton
 import androidx.compose.material3.IconButton as M3IconButton
@@ -48,8 +49,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.LocalNavForeground
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.abs
@@ -168,6 +171,7 @@ internal fun M3eOutlinedIconButtonImpl(
     )
 }
 
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun M3eListItemImpl(
     headlineContent: @Composable () -> Unit,
@@ -187,10 +191,31 @@ internal fun M3eListItemImpl(
         supportingContent = supportingContent,
         leadingContent = leadingContent,
         trailingContent = trailingContent,
-        colors = colors ?: ListItemDefaults.colors(containerColor = LocalSurfaceEngine.current.cardContainerColor()),
+        colors = colors ?: ListItemDefaults.segmentedColors(containerColor = LocalSurfaceEngine.current.cardContainerColor()),
         tonalElevation = tonalElevation,
         shadowElevation = shadowElevation,
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun m3eGroupedCardShape(
+    grouped: Boolean,
+    isFirst: Boolean,
+    isLast: Boolean,
+    isPressed: Boolean,
+): Shape {
+    val kit = LocalMioStyleKit.current
+    if (!grouped) return kit.tokens.shapes.control
+    val instant = LocalReducedMotion.current || kit.tokens.motion.paradigm == MotionParadigm.Instant
+    val (segIndex, segCount) = when {
+        isFirst && isLast -> 0 to 1
+        isFirst -> 0 to 3
+        isLast -> 2 to 3
+        else -> 1 to 3
+    }
+    val segShapes = ListItemDefaults.segmentedShapes(index = segIndex, count = segCount)
+    return if (isPressed && !instant) segShapes.pressedShape else segShapes.shape
 }
 
 @Composable
@@ -241,7 +266,7 @@ internal fun M3eModalBottomSheetImpl(
         containerColor = containerColor ?: LocalSurfaceEngine.current.dialogContainerColor(),
         contentColor = scheme.onSurface,
         dragHandle = dragHandle ?: { BottomSheetDefaults.DragHandle(color = scheme.onSurfaceVariant) },
-        contentWindowInsets = contentWindowInsets ?: { BottomSheetDefaults.windowInsets },
+        contentWindowInsets = contentWindowInsets ?: { BottomSheetDefaults.modalWindowInsets },
         properties = properties,
         content = content,
     )

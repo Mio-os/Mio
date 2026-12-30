@@ -42,6 +42,8 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
+import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.StandardChatStageRenderer
 import com.mine.mio.core.designsystem.theme.style.StylePacksTestBootstrapRule
 import com.mine.mio.core.designsystem.theme.styleColors
@@ -260,6 +262,7 @@ class M3eExpressiveDeepIntegrationTest {
             "ModalBottomSheet",
             "ValuePill",
             "AccentIndicator",
+            "groupedCardShape",
         )
         for (methodName in requiredOverrides) {
             assertTrue(
@@ -320,5 +323,52 @@ class M3eExpressiveDeepIntegrationTest {
         assertEquals(1, tonalClicks)
         assertEquals(1, outlinedClicks)
         assertEquals(1, listItemClicks)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun m3eHomeBottomBarUsesNativeHorizontalFloatingToolbarAndBottomBarSurfaceSlotInDarkMode() {
+        val tabs = listOf(
+            MioHomeNavTabItem("home", MioIconKey.HomeTab, "主页", "m3e_hb_0") {},
+            MioHomeNavTabItem("pets", MioIconKey.HomePets, "桌宠", "m3e_hb_1") {},
+            MioHomeNavTabItem("create", MioIconKey.HomeCreation, "创作", "m3e_hb_2") {},
+            MioHomeNavTabItem("settings", MioIconKey.HomeSettings, "设置", "m3e_hb_3") {},
+        )
+        val centerAction = MioHomeNavCenterAction(MioIconKey.ChatText, "聊天", "m3e_hb_orb") {}
+        var expectedDarkToolbarBg = Color.Unspecified
+
+        compose.setContent {
+            MioTheme(themeId = ClaudePreset.id, darkTheme = true, styleKit = M3ePack) {
+                expectedDarkToolbarBg = MaterialTheme.styleColors.colorScheme.surfaceContainerHighest
+                LocalMioStyleKit.current.chromeRenderer.HomeBottomBar(
+                    tabs = tabs,
+                    selectedTabIndex = 0,
+                    centerAction = centerAction,
+                    pagerPosition = null,
+                ) {}
+            }
+        }
+        compose.waitForIdle()
+
+        val toolbarNode = compose.onNodeWithTag("mio_m3e_home_floating_toolbar")
+        toolbarNode.assertIsDisplayed()
+        val pixels = toolbarNode.captureToImage().toPixelMap()
+        // Sample inside top-center edge above the center orb / between slots for toolbar container fill
+        var matchedHighest = 0
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) {
+                val c = pixels[x, y]
+                if (abs(c.red - expectedDarkToolbarBg.red) < 0.02f &&
+                    abs(c.green - expectedDarkToolbarBg.green) < 0.02f &&
+                    abs(c.blue - expectedDarkToolbarBg.blue) < 0.02f
+                ) {
+                    matchedHighest++
+                }
+            }
+        }
+        assertTrue(
+            "T07: Dark M3eHomeBottomBar HorizontalFloatingToolbar must paint SurfaceSlot.BottomBar (surfaceContainerHighest=$expectedDarkToolbarBg), matchedPixels=$matchedHighest",
+            matchedHighest > 200,
+        )
     }
 }

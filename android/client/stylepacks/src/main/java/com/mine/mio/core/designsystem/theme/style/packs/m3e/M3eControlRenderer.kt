@@ -428,6 +428,14 @@ object M3eControlRenderer : DefaultControlRenderer() {
     }
 
     @Composable
+    override fun groupedCardShape(
+        grouped: Boolean,
+        isFirst: Boolean,
+        isLast: Boolean,
+        isPressed: Boolean,
+    ): Shape = m3eGroupedCardShape(grouped, isFirst, isLast, isPressed)
+
+    @Composable
     override fun editorFieldColors(): TextFieldColors = m3eFieldColors(readOnly = false)
 
     @Composable
