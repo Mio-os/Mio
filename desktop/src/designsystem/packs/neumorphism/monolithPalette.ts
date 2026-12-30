@@ -131,7 +131,7 @@ export function resolveNeumorphismColors(
   baseInput: BaseColorInput,
   rawTuning: StyleTuningValues,
 ): ResolvedStyleColors {
-  const { palette: p, isDark, flow, ink } = baseInput;
+  const { palette: p, isDark, flow, ink, codeHighlight } = baseInput;
   const tuning = sanitizeTuningValues(NEUMORPHISM_TUNING_SCHEMA, rawTuning);
   const bevelStrength = readNumberTuning(tuning, "bevel_strength", 1.0);
   const neu = deriveMonolithPalette(p, isDark);
@@ -162,10 +162,12 @@ export function resolveNeumorphismColors(
     ambientImageScrim: isDark ? "rgba(0, 0, 0, 0.42)" : "rgba(24, 20, 16, 0.18)",
     switchThumb: neu.base,
     swatchRing: "color-mix(in srgb, var(--mio-text) 12%, transparent)",
+    swatchInkFg: "#FFFFFF",
     previewScrim: "color-mix(in srgb, var(--mio-text) 6%, transparent)",
     folderTrough: neu.base,
     flow: { ...flow },
     ink: resolveInkSlots(ink, isDark, p.text, p.textMuted, false),
+    codeHighlight: { ...codeHighlight },
     packVars: buildMonolithCssVars(neu, bevelStrength),
   };
 }

@@ -419,7 +419,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       expect(root.dataset.styleKit).toBe("mio_liquid_glass");
       expect(root.dataset.mode).toBe("dark");
       expect(root.dataset.suspendsWallpaper).toBe("false");
-      expect(root.dataset.bleedsLiveContent).toBe("true");
+      expect(root.dataset.chromeBlur).toBe("live_content");
       expect(root.dataset.motionMode).toBe("expressive");
       expect(root.style.getPropertyValue("--mio-lg-canvas")).toBe("#000000");
       expect(collectInlinePropNames(/^--mio-lg-/).length).toBeGreaterThan(0);
@@ -476,7 +476,7 @@ describe("Task D1: 开放式 StylePack 7+2 内核契约、光学不变量与切�
       const lgLightEntries = Object.entries(lg.lightPins ?? {});
       const lgDarkEntries = Object.entries(lg.darkPins ?? {});
 
-      expect(neuControlEntries).toHaveLength(83);
+      expect(neuControlEntries).toHaveLength(96);
       expect(neuLightEntries).toHaveLength(9);
       expect(neuDarkEntries).toHaveLength(9);
       expect(lgControlEntries).toHaveLength(37);

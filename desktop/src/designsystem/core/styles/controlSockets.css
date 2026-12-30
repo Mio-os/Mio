@@ -257,6 +257,72 @@
     }
   }
 
+  /* 全令牌定制复选框插槽（零 OS 原生复选框穿透，透明覆盖原生 <input class="mio-checkbox-input"> 兼顾直接点击与外层 <label> 无嵌套语义） */
+  .mio-checkbox {
+    --_cb-size: 16px;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--_cb-size);
+    height: var(--_cb-size);
+    flex-shrink: 0;
+  }
+  .mio-checkbox-input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: inherit;
+  }
+  .mio-checkbox-box {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    border-radius: var(--mio-radius-xs);
+    border: var(--mio-border-hairline) solid var(--mio-field-border);
+    background: var(--mio-field-bg);
+    color: var(--mio-accent-fg);
+    box-shadow: var(--mio-shadow-control);
+    transition:
+      background-color var(--mio-motion-fast) ease,
+      border-color var(--mio-motion-fast) ease,
+      box-shadow var(--mio-motion-fast) ease;
+  }
+  .mio-checkbox[data-checked="true"] .mio-checkbox-box {
+    border-color: var(--mio-accent);
+    background: var(--mio-accent);
+  }
+  .mio-checkbox[data-tone="danger"][data-checked="true"] .mio-checkbox-box {
+    border-color: var(--mio-danger);
+    background: var(--mio-danger);
+    color: var(--mio-danger-fg);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .mio-checkbox[data-tone="danger"]:not([data-disabled="true"]):hover .mio-checkbox-box {
+      border-color: var(--mio-danger);
+    }
+  }
+  :root[data-keyboard-nav="true"] .mio-checkbox:has(input:focus-visible) .mio-checkbox-box {
+    --_focus-ring-w: 1.5px;
+    outline: var(--_focus-ring-w) solid color-mix(in srgb, var(--mio-accent) 48%, transparent);
+    outline-offset: var(--mio-space-2xs);
+  }
+  :root[data-keyboard-nav="true"] .mio-checkbox[data-tone="danger"]:has(input:focus-visible) .mio-checkbox-box {
+    border-color: var(--mio-danger);
+    outline-color: color-mix(in srgb, var(--mio-danger) 48%, transparent);
+  }
+  .mio-checkbox-check {
+    --_cb-check-size: 10px;
+    width: var(--_cb-check-size);
+    height: var(--_cb-check-size);
+  }
+
   /* 按钮胶囊默认圆角与 M3 Expressive 按压圆角形变（位于 @layer components 末尾，不压制 @layer utilities 显式圆角） */
   .mio-btn-pill {
     border-radius: var(--mio-radius-pill);

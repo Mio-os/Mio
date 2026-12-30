@@ -237,7 +237,7 @@ export function resolveLiquidGlassColors(
   baseInput: BaseColorInput,
   rawTuning: StyleTuningValues,
 ): ResolvedStyleColors {
-  const { palette: p, isDark, flow, ink } = baseInput;
+  const { palette: p, isDark, flow, ink, codeHighlight } = baseInput;
   const tuning = sanitizeTuningValues(LIQUID_GLASS_TUNING_SCHEMA, rawTuning);
   const rimStrength = readNumberTuning(tuning, "rim_strength", 1.0);
   const lg = deriveLiquidGlassPalette(p, isDark);
@@ -268,10 +268,12 @@ export function resolveLiquidGlassColors(
     ambientImageScrim: isDark ? "rgba(0, 0, 0, 0.42)" : "rgba(24, 20, 16, 0.18)",
     switchThumb: "#FFFFFF",
     swatchRing: "color-mix(in srgb, var(--mio-text) 12%, transparent)",
+    swatchInkFg: "#FFFFFF",
     previewScrim: "color-mix(in srgb, var(--mio-text) 6%, transparent)",
     folderTrough: lg.canvas,
     flow: { ...flow },
     ink: resolveInkSlots(ink, isDark, p.text, p.textMuted, false),
+    codeHighlight: { ...codeHighlight },
     packVars: buildLiquidGlassCssVars(lg, isDark, rimStrength),
   };
 }

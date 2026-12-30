@@ -175,8 +175,8 @@ export interface NumberFieldProps
   className?: string;
 }
 
-/** 紧凑带单位数字框（隐藏浏览器原生粗陋箭头，右侧柔和单位后缀）。 */
-export function NumberField({
+/** `NumberField` 默认实现（隐藏浏览器原生粗陋箭头，右侧柔和单位后缀，全量消费 `--mio-field-*` 与 `--mio-radius-sm` 令牌）。 */
+export function DefaultNumberField({
   suffix,
   widthClass = "w-[96px]",
   className = "",
@@ -196,6 +196,13 @@ export function NumberField({
       )}
     </span>
   );
+}
+
+/** 紧凑带单位数字框（支持 `StylePack.controls.NumberField` 覆写）。 */
+export function NumberField(props: NumberFieldProps) {
+  const Override = useStylePackControl("NumberField");
+  if (Override) return <Override {...props} />;
+  return <DefaultNumberField {...props} />;
 }
 
 export interface SliderProps {
@@ -246,30 +253,54 @@ export interface CheckboxProps {
   checked: boolean;
   onChange: (checked: boolean) => void;
   label?: string;
+  danger?: boolean;
   disabled?: boolean;
   className?: string;
   stopPropagation?: boolean;
 }
 
-/** `Checkbox` 默认实现。 */
+/** `Checkbox` 默认实现（全令牌视觉复选框，透明覆盖原生 `<input type="checkbox">` 兼顾直接点击与外层 `<label>` 无嵌套语义）。 */
 export function DefaultCheckbox({
   checked,
   onChange,
   label,
+  danger = false,
   disabled = false,
   className = "",
   stopPropagation = false,
 }: CheckboxProps) {
   return (
-    <input
-      type="checkbox"
-      aria-label={label}
-      checked={checked}
-      disabled={disabled}
+    <span
       onClick={stopPropagation ? (e) => e.stopPropagation() : undefined}
-      onChange={(e) => onChange(e.target.checked)}
-      className={`h-3.5 w-3.5 shrink-0 cursor-pointer rounded-mio-xs accent-[var(--mio-accent)] disabled:cursor-default disabled:opacity-45 ${className}`.trim()}
-    />
+      data-checked={checked ? "true" : "false"}
+      data-disabled={disabled ? "true" : "false"}
+      data-tone={danger ? "danger" : undefined}
+      className={`mio-checkbox ${disabled ? "cursor-default opacity-45" : "cursor-pointer"} ${className}`.trim()}
+    >
+      <input
+        type="checkbox"
+        aria-label={label}
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange(e.target.checked)}
+        className="mio-checkbox-input"
+      />
+      <span aria-hidden="true" className="mio-checkbox-box">
+        {checked && (
+          <svg
+            viewBox="0 0 12 12"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="mio-checkbox-check"
+          >
+            <path d="M2.5 6.2 5 8.7 9.5 3.5" />
+          </svg>
+        )}
+      </span>
+    </span>
   );
 }
 

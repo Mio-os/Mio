@@ -116,12 +116,14 @@ export function useStylePackControl<K extends keyof StylePackControls>(
   name: K,
 ): StylePackControls[K] {
   const ctx = useContext(StylePackContext);
-  const applied = useSyncExternalStore(
+  const readControl = (pack: StylePack): unknown =>
+    pack.controls ? (pack.controls as Readonly<Record<string, unknown>>)[name] : undefined;
+  const applied = useSyncExternalStore<unknown>(
     ctx ? noopSubscribe : subscribeActiveStylePack,
-    () => getActiveAppliedStylePack().controls?.[name],
-    () => getActiveAppliedStylePack().controls?.[name],
+    () => readControl(getActiveAppliedStylePack()),
+    () => readControl(getActiveAppliedStylePack()),
   );
-  return ctx ? ctx.pack.controls?.[name] : applied;
+  return (ctx ? readControl(ctx.pack) : applied) as StylePackControls[K];
 }
 
 export function useStylePackChatStage<K extends keyof StylePackChatStage>(

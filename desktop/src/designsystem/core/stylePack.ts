@@ -6,6 +6,7 @@ import type { ChoiceChipProps } from "../components/ChoiceChip";
 import type { EntityCardProps } from "../components/EntityCard";
 import type {
   CheckboxProps,
+  NumberFieldProps,
   SliderProps,
   TextAreaProps,
   TextInputProps,
@@ -13,6 +14,7 @@ import type {
 import type { IconButtonProps } from "../components/IconButton";
 import type { ListRowProps } from "../components/ListRow";
 import type { ModalDialogProps } from "../components/ModalDialog";
+import type { OptionRowProps } from "../components/OptionRow";
 import type { SegmentedPillProps } from "../components/SegmentedPill";
 import type { SelectProps } from "../components/Select";
 import type { SettingsSubTabsProps } from "../components/SettingsSubTabs";
@@ -31,6 +33,7 @@ import {
   type InkFill,
   type InkPackDefinition,
   type InkSlot,
+  type ResolvedCodeHighlightColors,
 } from "./colorCatalog";
 import type { LockscreenModel, ShellFrameModel, WindowControlsModel } from "./shellContracts";
 import type { StyleTuningSchema, StyleTuningValues } from "./styleTuning";
@@ -224,10 +227,12 @@ export interface ResolvedStyleColors {
   readonly ambientImageScrim: string;
   readonly switchThumb: string;
   readonly swatchRing: string;
+  readonly swatchInkFg: string;
   readonly previewScrim: string;
   readonly folderTrough: string;
   readonly flow: BaseFlowColors;
   readonly ink: Readonly<Record<InkSlot, InkFill>>;
+  readonly codeHighlight: ResolvedCodeHighlightColors;
   readonly packVars: CssPinMap;
 }
 
@@ -296,10 +301,12 @@ export interface StylePackControls {
   readonly CardGroup?: ComponentType<CardGroupProps>;
   readonly EntityCard?: ComponentType<EntityCardProps>;
   readonly ListRow?: ComponentType<ListRowProps>;
+  readonly OptionRow?: ComponentType<OptionRowProps>;
   readonly ModalDialog?: ComponentType<ModalDialogProps>;
   readonly SettingsSubTabs?: <T extends string>(props: SettingsSubTabsProps<T>) => ReactNode;
   readonly TextInput?: ComponentType<TextInputProps>;
   readonly TextArea?: ComponentType<TextAreaProps>;
+  readonly NumberField?: ComponentType<NumberFieldProps>;
   readonly Select?: ComponentType<SelectProps>;
   readonly Checkbox?: ComponentType<CheckboxProps>;
   readonly Slider?: ComponentType<SliderProps>;

@@ -259,11 +259,11 @@ svg.mio-monochrome-icon {
 
 @keyframes mio-prose-anchor-flash {
   0% {
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--mio-accent) 72%, transparent);
+    box-shadow: 0 0 0 var(--mio-border-strong) color-mix(in srgb, var(--mio-accent) 72%, transparent);
     background-color: color-mix(in srgb, var(--mio-accent) 12%, transparent);
   }
   100% {
-    box-shadow: 0 0 0 0px transparent;
+    box-shadow: 0 0 0 0 transparent;
   }
 }
 

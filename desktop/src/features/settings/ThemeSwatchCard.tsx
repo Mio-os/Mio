@@ -1,8 +1,8 @@
 import type { CSSProperties } from "react";
 import {
   AppIcons,
-  Button,
   IconButton,
+  NativeButton,
   SWATCH_FAN_OFFSETS_PX,
   type ThemeSwatchDeck,
 } from "@/designsystem";
@@ -97,8 +97,7 @@ export function ThemeSwatchCard({
   }
 
   const buttonNode = (
-    <Button
-      variant="ghost"
+    <NativeButton
       onClick={onSelect}
       aria-pressed={active}
       aria-label={accessibleName}
@@ -108,7 +107,7 @@ export function ThemeSwatchCard({
       style={cardStyle}
     >
       {content}
-    </Button>
+    </NativeButton>
   );
 
   if (!onEdit && !onDelete) return buttonNode;

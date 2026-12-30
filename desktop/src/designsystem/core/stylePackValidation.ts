@@ -1,4 +1,8 @@
-import { INK_SLOTS, type BaseFlowColors } from "./colorCatalog";
+import {
+  CODE_HIGHLIGHT_KEYS,
+  INK_SLOTS,
+  type BaseFlowColors,
+} from "./colorCatalog";
 import { COLOR_POLICIES, type ResolvedStyleColors, type StylePack } from "./stylePack";
 import { SURFACE_SLOTS } from "./surfaceEngine";
 
@@ -38,44 +42,24 @@ const VALID_GROUP_CARD_VARIANTS = new Set(["split", "single_etched", "single_hai
 const VALID_CANVAS_MODES = new Set(["ambient", "grain", "solid", "monolith"]);
 
 const REQUIRED_SCALAR_COLOR_KEY_MAP: Readonly<
-  Record<Exclude<keyof ResolvedStyleColors, "flow" | "ink" | "packVars">, true>
+  Record<Exclude<keyof ResolvedStyleColors, "flow" | "ink" | "codeHighlight" | "packVars">, true>
 > = Object.freeze({
-  bg: true,
-  surface: true,
-  surfaceLow: true,
-  surfaceContainer: true,
-  surfaceElevated: true,
-  border: true,
-  outline: true,
-  text: true,
-  textMuted: true,
-  accent: true,
-  accentFg: true,
-  accentSoft: true,
-  accentSoftFg: true,
-  userBubble: true,
-  userBubbleFg: true,
-  assistantBubble: true,
-  danger: true,
-  dangerFg: true,
-  dangerSoft: true,
-  success: true,
-  scrim: true,
-  ambientGradientScrim: true,
-  ambientImageScrim: true,
-  switchThumb: true,
-  swatchRing: true,
-  previewScrim: true,
-  folderTrough: true,
+  bg: true, surface: true, surfaceLow: true, surfaceContainer: true, surfaceElevated: true,
+  border: true, outline: true, text: true, textMuted: true,
+  accent: true, accentFg: true, accentSoft: true, accentSoftFg: true,
+  userBubble: true, userBubbleFg: true, assistantBubble: true,
+  danger: true, dangerFg: true, dangerSoft: true, success: true,
+  scrim: true, ambientGradientScrim: true, ambientImageScrim: true,
+  switchThumb: true, swatchRing: true, swatchInkFg: true, previewScrim: true, folderTrough: true,
 });
 
 export const REQUIRED_SCALAR_COLOR_KEYS: readonly Exclude<
   keyof ResolvedStyleColors,
-  "flow" | "ink" | "packVars"
+  "flow" | "ink" | "codeHighlight" | "packVars"
 >[] = Object.freeze(
   Object.keys(REQUIRED_SCALAR_COLOR_KEY_MAP) as Exclude<
     keyof ResolvedStyleColors,
-    "flow" | "ink" | "packVars"
+    "flow" | "ink" | "codeHighlight" | "packVars"
   >[],
 );
 
@@ -97,21 +81,12 @@ const SPACING_KEYS = ["2xs", "xs", "sm", "md", "compact", "base", "lg", "xl", "2
 const ICON_KEYS = ["xs", "sm", "md", "lg", "xl"] as const;
 const CONTROL_KEYS = ["xs", "sm", "md", "lg"] as const;
 const OVERLAY_KEYS = [
-  "dialogIdealSm",
-  "dialogIdealMd",
-  "dialogIdealLg",
-  "dialogIdealMaxH",
-  "popoverIdealSm",
-  "popoverIdealMd",
-  "popoverIdealLg",
-  "popoverIdealMaxH",
+  "dialogIdealSm", "dialogIdealMd", "dialogIdealLg", "dialogIdealMaxH",
+  "popoverIdealSm", "popoverIdealMd", "popoverIdealLg", "popoverIdealMaxH",
 ] as const;
 const SUSPENSION_KEYS = [
-  "suspendWallpaper",
-  "suspendInkPack",
-  "suspendAvatarSurge",
-  "suspendMessageBubble",
-  "suspendColorTransition",
+  "suspendWallpaper", "suspendInkPack", "suspendAvatarSurge",
+  "suspendMessageBubble", "suspendColorTransition",
 ] as const;
 
 const SAFE_STYLE_KIT_ID_RE = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/;
@@ -488,6 +463,18 @@ export function validateResolvedStyleColors(
       } else {
         issues.push({ path: `${slotPath}.kind`, code: "INVALID_ENUM", message: 'must be "solid" or "gradient"' });
       }
+    }
+  }
+
+  if (!isPlainObject(colors.codeHighlight)) {
+    issues.push({
+      path: `${pathPrefix}.codeHighlight`,
+      code: "MISSING_FIELD",
+      message: "codeHighlight color table required",
+    });
+  } else {
+    for (const key of CODE_HIGHLIGHT_KEYS) {
+      pushSafeCss(issues, colors.codeHighlight[key], `${pathPrefix}.codeHighlight.${key}`);
     }
   }
 

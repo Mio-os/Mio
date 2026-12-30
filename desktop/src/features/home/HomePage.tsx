@@ -1,6 +1,14 @@
 import { useEffect, useState } from "react";
 import type { AssistantUsageSummary, ModelUsageSummary, UsageMetrics, UsageStats } from "@/api/configTypes";
-import { AppIcons, ChoiceChip, SegmentedPill, ShimmerBox, Surface, type SegmentedOption } from "@/designsystem";
+import {
+  AppIcons,
+  ChoiceChip,
+  InteractiveSurfaceCard,
+  SegmentedPill,
+  ShimmerBox,
+  Surface,
+  type SegmentedOption,
+} from "@/designsystem";
 import { PageStageShell } from "@/shared";
 import { useChatStore } from "@/store/chatStore";
 import { useNavStore } from "@/store/navStore";
@@ -137,6 +145,43 @@ export function HomePage({ visible = true }: HomePageProps) {
   const canOpenNodes = nodeStatus !== "connected";
   const showSkeleton = usageLoading && usage === null;
 
+  const nodeCardContent = (
+    <>
+      <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]">
+        <AppIcons.Server className="h-6 w-6" />
+        <span
+          className={`absolute bottom-0 right-0 h-3 w-3 rounded-mio-pill border-mio-strong border-[var(--mio-surface)] ${
+            nodeStatus === "connected"
+              ? "bg-[var(--mio-success)]"
+              : nodeStatus === "error"
+                ? "bg-[var(--mio-danger)]"
+                : "bg-[var(--mio-outline)]"
+          }`}
+        />
+      </div>
+
+      <div className="min-w-0 flex-1">
+        <div className="text-mio-xs text-[var(--mio-text-muted)]">
+          {serverInfo ? `${serverInfo.platform} · ${serverInfo.runtimeMode}` : "未连接节点"}
+        </div>
+        <div className="mio-ink-heading truncate text-mio-lg font-semibold tracking-tight">
+          {serverInfo?.name || "点击配置节点"}
+        </div>
+        <div className="mt-1 flex items-center gap-2 text-mio-xs text-[var(--mio-text-muted)]">
+          {canOpenNodes ? (
+            <span className="font-medium text-[var(--mio-accent)]">前往服务器节点 →</span>
+          ) : (
+            <>
+              <span>连登 {activity.streakDays} 天</span>
+              <span>·</span>
+              <span>活跃 {combinedActiveDays} 天</span>
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+
   return (
     <PageStageShell contentClassName="gap-6">
         {/* 页内轻量顶条：右侧时间范围切换 */}
@@ -147,57 +192,21 @@ export function HomePage({ visible = true }: HomePageProps) {
 
         {/* 第一层：左侧节点状态卡 + 右侧无框大字指标、三色构成条与趋势控制胶囊 */}
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:gap-8">
-          <Surface
-            role={canOpenNodes ? "button" : undefined}
-            tabIndex={canOpenNodes ? 0 : undefined}
-            onClick={canOpenNodes ? () => openSettingsSection("nodes") : undefined}
-            onKeyDown={
-              canOpenNodes
-                ? (e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      openSettingsSection("nodes");
-                    }
-                  }
-                : undefined
-            }
-            slot="card" className={`flex shrink-0 items-center gap-4 rounded-mio-xl px-5 py-4 lg:w-72 ${
-              canOpenNodes ? "mio-pressable cursor-pointer" : ""
-            }`}
-          >
-            <div className="relative flex h-12 w-12 shrink-0 items-center justify-center rounded-mio-pill bg-[var(--mio-accent-soft)] text-[var(--mio-accent-soft-fg)]">
-              <AppIcons.Server className="h-6 w-6" />
-              <span
-                className={`absolute bottom-0 right-0 h-3 w-3 rounded-mio-pill border-mio-strong border-[var(--mio-surface)] ${
-                  nodeStatus === "connected"
-                    ? "bg-[var(--mio-success)]"
-                    : nodeStatus === "error"
-                      ? "bg-[var(--mio-danger)]"
-                      : "bg-[var(--mio-outline)]"
-                }`}
-              />
-            </div>
-
-            <div className="min-w-0 flex-1">
-              <div className="text-mio-xs text-[var(--mio-text-muted)]">
-                {serverInfo ? `${serverInfo.platform} · ${serverInfo.runtimeMode}` : "未连接节点"}
-              </div>
-              <div className="mio-ink-heading truncate text-mio-lg font-semibold tracking-tight">
-                {serverInfo?.name || "点击配置节点"}
-              </div>
-              <div className="mt-1 flex items-center gap-2 text-mio-xs text-[var(--mio-text-muted)]">
-                {canOpenNodes ? (
-                  <span className="font-medium text-[var(--mio-accent)]">前往服务器节点 →</span>
-                ) : (
-                  <>
-                    <span>连登 {activity.streakDays} 天</span>
-                    <span>·</span>
-                    <span>活跃 {combinedActiveDays} 天</span>
-                  </>
-                )}
-              </div>
-            </div>
-          </Surface>
+          {canOpenNodes ? (
+            <InteractiveSurfaceCard
+              slot="card"
+              radius="xl"
+              pressFeedback="pressable"
+              onClick={() => openSettingsSection("nodes")}
+              className="flex w-full shrink-0 items-center gap-4 px-5 py-4 text-left lg:w-72"
+            >
+              {nodeCardContent}
+            </InteractiveSurfaceCard>
+          ) : (
+            <Surface slot="card" className="flex shrink-0 items-center gap-4 rounded-mio-xl px-5 py-4 lg:w-72">
+              {nodeCardContent}
+            </Surface>
+          )}
 
           <div className="flex min-w-0 flex-1 flex-col gap-3.5">
             {showSkeleton ? (

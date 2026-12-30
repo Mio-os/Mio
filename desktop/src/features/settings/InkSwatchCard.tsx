@@ -1,5 +1,5 @@
 import type { CSSProperties } from "react";
-import { Button, type InkPackDefinition } from "@/designsystem";
+import { NativeButton, type InkPackDefinition } from "@/designsystem";
 
 interface InkSwatchCardProps {
   pack: InkPackDefinition;
@@ -27,8 +27,7 @@ export function InkSwatchCard({ pack, active, onSelect }: InkSwatchCardProps) {
   ) as CSSProperties;
 
   return (
-    <Button
-      variant="ghost"
+    <NativeButton
       onClick={onSelect}
       aria-pressed={active}
       aria-label={accessibleName}
@@ -83,6 +82,6 @@ export function InkSwatchCard({ pack, active, onSelect }: InkSwatchCardProps) {
           <span className="mio-swatch-star-line mio-swatch-star-line--right" />
         </div>
       </div>
-    </Button>
+    </NativeButton>
   );
 }

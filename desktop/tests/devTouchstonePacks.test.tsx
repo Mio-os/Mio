@@ -282,7 +282,8 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
       expect(latestEffective!.showMessageBubble).toBe(false);
       expect(latestEffective!.colorTransitionMs).toBe(0);
       expect(document.documentElement.dataset.motionMode).toBe("instant");
-      expect(document.documentElement.dataset.inkPack).toBe("standard");
+      expect(document.documentElement.dataset.inkHeadingMode).toBe("solid");
+      expect(document.documentElement.style.getPropertyValue("--mio-ink-heading-bg")).toBe("none");
       expect(document.documentElement.style.getPropertyValue("--mio-color-transition-duration")).toBe(
         "0ms",
       );
@@ -317,8 +318,9 @@ describe("Task D7 (T09 / T15): dev_brutalist + dev_eink 试金石端到端 OCP �
         const std = einkPack.resolveColors(baseInput, { contrast_boost: false });
         const hi = einkPack.resolveColors(baseInput, { contrast_boost: true });
         expect(hi.border).not.toBe(std.border);
-        expect(hi.packVars["--mio-pack-eink-contrast"]).toBe("high");
-        expect(std.packVars["--mio-pack-eink-contrast"]).toBe("standard");
+        expect(hi.bg).not.toBe(std.bg);
+        expect(hi.packVars["--mio-pack-eink-border"]).toBe(hi.border);
+        expect(std.packVars["--mio-pack-eink-border"]).toBe(std.border);
       }
 
       // 底层存档与 localStorage 严格未被修改

@@ -120,6 +120,23 @@
   border-radius: 0;
   box-shadow: none;
   background: transparent !important;
+  color: var(--mio-code-fg);
+}
+
+.mio-markdown [data-streamdown="code-block"] code {
+  color: var(--mio-code-fg);
+}
+
+.mio-markdown [data-streamdown="code-block"] code span[style*="--shiki-light-font-style"] {
+  font-style: var(--shiki-light-font-style);
+}
+
+.mio-markdown [data-streamdown="code-block"] code span[style*="--shiki-light-font-weight"] {
+  font-weight: var(--shiki-light-font-weight);
+}
+
+.mio-markdown [data-streamdown="code-block"] code span[style*="--shiki-light-text-decoration"] {
+  text-decoration: var(--shiki-light-text-decoration);
 }
 
 .mio-markdown .katex-display {

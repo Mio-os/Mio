@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties } from "react";
 import { Surface } from "../../components/Surface";
+import { getNeutralPreviewShadowPins } from "../../core/styleKitCssCompiler";
 import type { StylePackPreviewProps } from "../../core/stylePack";
 import { sanitizeTuningValues } from "../../core/styleTuning";
 import { buildCompiledPackSlotCssVars } from "../../core/surfaceEngine";
@@ -20,6 +21,7 @@ export function FluidPreviewCard({ baseInput, tuning }: StylePackPreviewProps) {
     const compiled = compileFluidSurface(resolved, baseInput.isDark, clean);
     const slotVars = buildCompiledPackSlotCssVars(compiled);
     return {
+      ...getNeutralPreviewShadowPins(baseInput.isDark),
       ...slotVars,
       "--mio-bg": resolved.bg,
       "--mio-surface": resolved.surface,

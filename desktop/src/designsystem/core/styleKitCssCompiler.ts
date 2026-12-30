@@ -46,8 +46,9 @@ const CONTROL_KEYS: readonly (keyof StyleKitControls)[] = ["xs", "sm", "md", "lg
 const NEUTRAL_COMMON_CONTROL_PINS: CssPinMap = Object.freeze({
   "--mio-group-etch-dark": "var(--mio-hairline)",
   "--mio-group-etch-light": "color-mix(in srgb, var(--mio-surface) 65%, transparent)",
-  "--mio-shell-header-border": "transparent",
+  "--mio-shell-header-border": "var(--mio-border-hairline) solid transparent",
   "--mio-shell-header-border-image": "none",
+  "--mio-shell-wordmark-shadow": "none",
   "--mio-nav-parent-active-bg": "var(--mio-accent)",
   "--mio-nav-parent-active-fg": "var(--mio-accent-fg)",
   "--mio-nav-parent-active-border": "transparent",
@@ -57,10 +58,6 @@ const NEUTRAL_COMMON_CONTROL_PINS: CssPinMap = Object.freeze({
   "--mio-action-orb-bg-image": "none",
   "--mio-action-orb-border": "transparent",
   "--mio-action-orb-shadow": "none",
-  "--mio-surface-opaque-float-shadow": "var(--mio-highlight-top), var(--mio-shadow-float)",
-  "--mio-surface-opaque-pill-shadow": "var(--mio-highlight-top), var(--mio-shadow-pill)",
-  "--mio-shadow-control": "var(--mio-highlight-top), 0 1px 3px rgba(0, 0, 0, 0.14)",
-  "--mio-shadow-icon": "var(--mio-highlight-top), 0 1px 4px rgba(0, 0, 0, 0.08)",
   "--mio-shadow-switch-track":
     "inset 0 1px 2px rgba(0, 0, 0, 0.22), inset 0 0 0 1px var(--mio-hairline)",
   "--mio-shadow-switch-track-checked": "inset 0 1px 1.5px rgba(0, 0, 0, 0.18)",
@@ -177,14 +174,23 @@ const NEUTRAL_LIGHT_MODE_PINS: CssPinMap = Object.freeze({
   "--mio-shadow-card": "0 1px 2px rgba(20, 18, 15, 0.045), 0 6px 20px -6px rgba(20, 18, 15, 0.06)",
   "--mio-shadow-float": "0 2px 6px rgba(20, 18, 15, 0.06), 0 16px 40px -12px rgba(20, 18, 15, 0.14)",
   "--mio-shadow-pill": "0 2px 10px -2px rgba(20, 18, 15, 0.08)",
+  "--mio-shadow-control": "inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 3px rgba(0, 0, 0, 0.14)",
+  "--mio-shadow-icon": "inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 4px rgba(0, 0, 0, 0.08)",
+  "--mio-surface-opaque-float-shadow":
+    "inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 2px 6px rgba(20, 18, 15, 0.06), 0 16px 40px -12px rgba(20, 18, 15, 0.14)",
+  "--mio-surface-opaque-pill-shadow":
+    "inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 2px 10px -2px rgba(20, 18, 15, 0.08)",
   "--mio-shadow-nav-parent":
     "inset 0 1px 0 rgba(255, 255, 255, 0.24), 0 4px 14px -4px color-mix(in srgb, var(--mio-accent) 48%, rgba(20, 18, 15, 0.22))",
   "--mio-shadow-nav-child":
-    "var(--mio-highlight-top), 0 1px 3px rgba(20, 18, 15, 0.06), 0 4px 12px -4px rgba(20, 18, 15, 0.09)",
+    "inset 0 1px 0 rgba(255, 255, 255, 0.72), 0 1px 3px rgba(20, 18, 15, 0.06), 0 4px 12px -4px rgba(20, 18, 15, 0.09)",
   "--mio-canvas-bg":
     "radial-gradient(760px 440px at 80% 42%, color-mix(in srgb, var(--mio-accent) 6%, transparent), transparent 66%), radial-gradient(720px 440px at 18% 108%, color-mix(in srgb, var(--mio-accent-soft) 28%, transparent), transparent 66%), var(--mio-bg)",
   "--mio-surface-opaque-bg": "var(--mio-surface)",
   "--mio-surface-opaque-border": "var(--mio-border)",
+  "--mio-lock-capsule-bg":
+    "linear-gradient(180deg, color-mix(in srgb, var(--mio-surface) 48%, transparent) 0%, color-mix(in srgb, var(--mio-surface) 28%, transparent) 50%, color-mix(in srgb, var(--mio-surface) 44%, transparent) 100%)",
+  "--mio-lock-capsule-border": "color-mix(in srgb, var(--mio-surface) 58%, var(--mio-border) 42%)",
   "--mio-lock-capsule-shadow":
     "inset 0 1px 1px color-mix(in srgb, var(--mio-surface) 74%, transparent), inset 0 -1px 1px color-mix(in srgb, var(--mio-text) 5%, transparent), 0 24px 60px -18px color-mix(in srgb, var(--mio-text) 18%, transparent), 0 6px 20px -8px color-mix(in srgb, var(--mio-text) 8%, transparent)",
   "--mio-lock-modal-shadow":
@@ -208,6 +214,12 @@ const NEUTRAL_DARK_MODE_PINS: CssPinMap = Object.freeze({
   "--mio-shadow-card": "0 1px 2px rgba(0, 0, 0, 0.26), 0 8px 24px -10px rgba(0, 0, 0, 0.42)",
   "--mio-shadow-float": "0 4px 12px rgba(0, 0, 0, 0.36), 0 20px 48px -12px rgba(0, 0, 0, 0.65)",
   "--mio-shadow-pill": "0 2px 10px -2px rgba(0, 0, 0, 0.28)",
+  "--mio-shadow-control": "inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 3px rgba(0, 0, 0, 0.14)",
+  "--mio-shadow-icon": "inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 1px 4px rgba(0, 0, 0, 0.08)",
+  "--mio-surface-opaque-float-shadow":
+    "inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 4px 12px rgba(0, 0, 0, 0.36), 0 20px 48px -12px rgba(0, 0, 0, 0.65)",
+  "--mio-surface-opaque-pill-shadow":
+    "inset 0 1px 0 rgba(255, 255, 255, 0.065), 0 2px 10px -2px rgba(0, 0, 0, 0.28)",
   "--mio-shadow-nav-parent":
     "inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 6px 18px -6px rgba(0, 0, 0, 0.52)",
   "--mio-shadow-nav-child":
@@ -216,11 +228,25 @@ const NEUTRAL_DARK_MODE_PINS: CssPinMap = Object.freeze({
     "radial-gradient(760px 440px at 80% 42%, color-mix(in srgb, var(--mio-accent) 7%, transparent), transparent 66%), radial-gradient(680px 420px at 16% 108%, color-mix(in srgb, var(--mio-accent-soft) 14%, transparent), transparent 64%), var(--mio-bg)",
   "--mio-surface-opaque-bg": "var(--mio-surface-elevated)",
   "--mio-surface-opaque-border": "color-mix(in srgb, var(--mio-outline) 38%, var(--mio-border))",
+  "--mio-lock-capsule-bg":
+    "linear-gradient(180deg, color-mix(in srgb, var(--mio-surface) 52%, transparent) 0%, color-mix(in srgb, var(--mio-surface) 30%, transparent) 52%, color-mix(in srgb, var(--mio-surface) 48%, transparent) 100%)",
+  "--mio-lock-capsule-border": "color-mix(in srgb, var(--mio-border) 64%, transparent)",
   "--mio-lock-capsule-shadow":
     "inset 0 1px 0.5px color-mix(in srgb, var(--mio-text) 14%, transparent), 0 28px 68px -18px rgba(0, 0, 0, 0.52), 0 8px 24px -8px rgba(0, 0, 0, 0.32)",
   "--mio-lock-modal-shadow":
     "inset 0 1px 0 color-mix(in srgb, var(--mio-text) 12%, transparent), 0 28px 68px -16px rgba(0, 0, 0, 0.62)",
 });
+
+/** 供非锁定风格包缩略预览卡局部隔离阴影变量，杜绝 `:root` 切至极端试金石包时发生阴影污染。 */
+export function getNeutralPreviewShadowPins(isDark: boolean): CssPinMap {
+  const pins = isDark ? NEUTRAL_DARK_MODE_PINS : NEUTRAL_LIGHT_MODE_PINS;
+  return {
+    "--mio-highlight-top": pins["--mio-highlight-top"],
+    "--mio-shadow-card": pins["--mio-shadow-card"],
+    "--mio-shadow-float": pins["--mio-shadow-float"],
+    "--mio-shadow-pill": pins["--mio-shadow-pill"],
+  };
+}
 
 function escapeCssDoubleQuotedAttr(raw: string): string {
   let out = "";

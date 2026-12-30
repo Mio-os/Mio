@@ -158,7 +158,7 @@ describe("Track B2 前置验收题（T-D05 / T-D06 / T-D08 / T-D09）：全槽 C
             );
             const { resolvedColors } = applyResolvedStylePackToDocument(pack, baseInput, null);
 
-            expect(root.dataset.inkPack).toBe(inkId);
+            expect(root.dataset.inkHeadingMode).toBe(inkId === "standard" ? "solid" : "gradient");
 
             // 全部 33 语义/流色与 4 组墨水 CSS 变量必须全部显式非空写入
             for (const cssVar of ALL_33_PLUS_INK_CSS_VARS) {
@@ -255,8 +255,8 @@ describe("Track B2 前置验收题（T-D05 / T-D06 / T-D08 / T-D09）：全槽 C
       // 1) dev_brutalist：两组对立输入产出的 ResolvedStyleColors 与 :root 内联变量逐键完全恒等
       const bruA = applyResolvedStylePackToDocument(brutalist, a, null);
       const bruDomA = snapshotCssVars(root, ALL_33_PLUS_INK_CSS_VARS);
-      expect(root.dataset.inkPack).toBe("standard");
-      expect(root.dataset.suspendsInkPack).toBe("true");
+      expect(root.dataset.inkHeadingMode).toBe("solid");
+      expect(root.style.getPropertyValue("--mio-ink-heading-bg")).toBe("none");
 
       const bruB = applyResolvedStylePackToDocument(brutalist, b, null);
       const bruDomB = snapshotCssVars(root, ALL_33_PLUS_INK_CSS_VARS);
@@ -281,7 +281,8 @@ describe("Track B2 前置验收题（T-D05 / T-D06 / T-D08 / T-D09）：全槽 C
         const tuning = { contrast_boost: contrastBoost };
         const einkA = applyResolvedStylePackToDocument(eink, a, tuning);
         const einkDomA = snapshotCssVars(root, ALL_33_PLUS_INK_CSS_VARS);
-        expect(root.dataset.inkPack).toBe("standard");
+        expect(root.dataset.inkHeadingMode).toBe("solid");
+        expect(root.style.getPropertyValue("--mio-ink-heading-bg")).toBe("none");
 
         const einkB = applyResolvedStylePackToDocument(eink, b, tuning);
         const einkDomB = snapshotCssVars(root, ALL_33_PLUS_INK_CSS_VARS);
@@ -321,7 +322,8 @@ describe("Track B2 前置验收题（T-D05 / T-D06 / T-D08 / T-D09）：全槽 C
     expect(useThemeStore.getState().inkPackId).toBe("jade_ink");
     expect(localStorage.getItem(KEY_COLOR_PRESET)).toBe("indigo");
     expect(localStorage.getItem(KEY_INK_PACK)).toBe("jade_ink");
-    expect(root.dataset.inkPack).toBe("standard");
+    expect(root.dataset.inkHeadingMode).toBe("solid");
+    expect(root.style.getPropertyValue("--mio-ink-heading-bg")).toBe("none");
 
     // M1 回归：colorPolicy === "locked" 即使包声明 suspendInkPack: false，themeStore.suspensions.suspendInkPack 仍必须归一化为 true
     const fluid = resolveStylePack("mio_fluid");
@@ -341,13 +343,13 @@ describe("Track B2 前置验收题（T-D05 / T-D06 / T-D08 / T-D09）：全槽 C
       useThemeStore.getState().setStyleKitId(lockedWithoutFlag.id);
     });
     expect(useThemeStore.getState().suspensions.suspendInkPack).toBe(true);
-    expect(root.dataset.suspendsInkPack).toBe("true");
-    expect(root.dataset.inkPack).toBe("standard");
+    expect(root.dataset.inkHeadingMode).toBe("solid");
+    expect(root.style.getPropertyValue("--mio-ink-heading-bg")).toBe("none");
 
     act(() => {
       useThemeStore.getState().setStyleKitId("mio_fluid");
     });
-    expect(root.dataset.inkPack).toBe("jade_ink");
+    expect(root.dataset.inkHeadingMode).toBe("gradient");
     expect(root.style.getPropertyValue("--mio-ink-heading-bg")).toContain("linear-gradient(");
   });
 

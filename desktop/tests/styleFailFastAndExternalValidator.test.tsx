@@ -57,6 +57,7 @@ function makeValidExternalV1Payload() {
     ambientImageScrim: isDark ? "rgba(0, 0, 0, 0.42)" : "rgba(24, 20, 16, 0.18)",
     switchThumb: "#FFFFFF",
     swatchRing: "rgba(0, 0, 0, 0.12)",
+    swatchInkFg: "#FFFFFF",
     previewScrim: "rgba(0, 0, 0, 0.06)",
     folderTrough: isDark ? "#0D0D0D" : "#E8E8E8",
     flow: {
@@ -71,6 +72,20 @@ function makeValidExternalV1Payload() {
       metric: { kind: "solid", color: isDark ? "#F5F5F5" : "#111111" },
       assistant: { kind: "solid", color: isDark ? "#F5F5F5" : "#111111" },
       thinking: { kind: "solid", color: isDark ? "#A8A8A8" : "#555555" },
+    },
+    codeHighlight: {
+      fg: isDark ? "#F5F5F5" : "#111111",
+      comment: isDark ? "#A8A8A8" : "#555555",
+      keyword: isDark ? "#C4B5FD" : "#6D28D9",
+      string: isDark ? "#86EFAC" : "#15803D",
+      number: isDark ? "#FCD34D" : "#B45309",
+      function: isDark ? "#93C5FD" : "#1D4ED8",
+      type: isDark ? "#5EEAD4" : "#0F766E",
+      operator: isDark ? "#CBD5E1" : "#475569",
+      punctuation: isDark ? "#A8A8A8" : "#555555",
+      property: isDark ? "#A5B4FC" : "#4338CA",
+      tag: isDark ? "#FDA4AF" : "#BE123C",
+      link: isDark ? "#7DD3FC" : "#0369A1",
     },
     packVars: {
       "--mio-pack-ext-border": isDark ? "#3A3A3A" : "#D4D4D4",

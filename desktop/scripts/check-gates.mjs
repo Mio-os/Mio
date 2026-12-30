@@ -43,6 +43,49 @@ const SHARED_FORBIDDEN_RE = /from\s+["']@\/(?:shell|features)(?:\/|["'])/;
 const FEATURE_IMPORT_RE = /from\s+["']@\/features\/([^/"']+)/g;
 const HARDCODED_COLOR_RE =
   /(?<![&A-Za-z0-9_$-])#(?:[0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\b|\b(?:rgba?|hsla?|oklch|oklab|lch|hwb)\s*\(|\b(?:bg|text|border(?:-[trblxyse])?|ring|fill|stroke|from|via|to|divide|outline|accent|caret|decoration|placeholder)-(?:white|black|(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-(?:50|[1-9]00|950))(?:\/[0-9]+)?\b/i;
+const NAMED_COLOR_WORDS =
+  "white|black|red|green|blue|yellow|cyan|magenta|gray|grey|orange|purple|pink|silver|maroon|navy|teal|olive|lime|aqua|fuchsia";
+const HARDCODED_NAMED_COLOR_TSX_RE = new RegExp(
+  `\\b(?:fill|stroke|stopColor|floodColor|lightingColor)\\s*=\\s*(?:\\{\\s*)?["'\`](?:${NAMED_COLOR_WORDS})["'\`]|\\b(?:color|backgroundColor|background|borderColor|outlineColor|fill|stroke)\\s*:\\s*["'\`](?:${NAMED_COLOR_WORDS})["'\`]`,
+  "i",
+);
+const CSS_COLOR_BEARING_PROP_RE =
+  /^(?:color|background(?:-color|-image)?|border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?(?:-color)?|outline(?:-color)?|box-shadow|text-shadow|text-decoration(?:-color)?|caret-color|accent-color|column-rule(?:-color)?|fill|stroke|stop-color|flood-color|lighting-color)$/i;
+const HARDCODED_NAMED_COLOR_CSS_RE = new RegExp(
+  `(?<![\\w-])(?:${NAMED_COLOR_WORDS})(?![\\w-])`,
+  "i",
+);
+const OPTICAL_COLOR_LINE_RE = /(?:\boptical-color:\s*\S)/i;
+const OPTICAL_COLOR_OWNER_ALLOWLIST = new Set(["features/settings/SecurityTotpCard.tsx"]);
+
+function hasHardcodedNamedColorInCss(cleanCss) {
+  let found = false;
+  iterCssRuleDeclarations(
+    cleanCss,
+    (prop, val) => {
+      if (found) return;
+      if (
+        (CSS_COLOR_BEARING_PROP_RE.test(prop) || prop.startsWith("--")) &&
+        HARDCODED_NAMED_COLOR_CSS_RE.test(val)
+      ) {
+        found = true;
+      }
+    },
+    { includeKeyframes: true },
+  );
+  return found;
+}
+
+function stripOpticalColorAnnotatedLines(rel, rawText, strippedCode) {
+  if (!OPTICAL_COLOR_OWNER_ALLOWLIST.has(normalizeRelPath(rel))) {
+    return strippedCode;
+  }
+  const rawLines = rawText.split(/\r?\n/);
+  const codeLines = strippedCode.split(/\r?\n/);
+  return codeLines
+    .map((ln, idx) => (OPTICAL_COLOR_LINE_RE.test(rawLines[idx] ?? "") ? "" : ln))
+    .join("\n");
+}
 const DS_SUBPATH_SPEC_RE =
   /(?:from\s+|import\s+|import\s*\(\s*)["'](@\/designsystem\/[^"']+)["']/g;
 const MAIN_ALLOWED_DS_CSS_SPEC = "@/designsystem/core/styles/index.css";
@@ -724,8 +767,13 @@ export function runDesktopGates({
       if (entry.name.endsWith(".css")) {
         const cssRaw = fs.readFileSync(full, "utf8");
         const cssLines = cssRaw.split(/\r?\n/);
-        // 9. 非 packs/ CSS 禁止散落硬编码色值
-        if (!isPackOrKitCss(rel) && HARDCODED_COLOR_RE.test(stripCssBlockComments(cssRaw))) {
+        // 9. 非 packs/ CSS 禁止散落硬编码色值（含命名色 white/black/... 与简写/渐变色）
+        const cleanCssForColor = stripCssBlockComments(cssRaw);
+        if (
+          !isPackOrKitCss(rel) &&
+          (HARDCODED_COLOR_RE.test(cleanCssForColor) ||
+            hasHardcodedNamedColorInCss(cleanCssForColor))
+        ) {
           results.hardcodedColorLeaks.push(rel);
         }
         // 15. CSS 单文件 ≤ 600 行硬门
@@ -823,7 +871,7 @@ export function runDesktopGates({
           results.settingsModalLeaks.push(rel);
         }
       }
-      // 9. 禁止散落硬编码黑白、色板类、函数色与十六进制色值（仅允许 designsystem/color/、designsystem/packs/、编译器/光学原语与壁纸/桌宠预设表）
+      // 9. 禁止散落硬编码黑白、色板类、函数色、十六进制与裸命名色（仅允许 designsystem/color/、designsystem/packs/、编译器/光学原语、壁纸/桌宠预设表与行级 optical-color 光学标注）
       if (
         !rel.startsWith("designsystem/color/") &&
         !rel.startsWith("designsystem/packs/") &&
@@ -831,7 +879,8 @@ export function runDesktopGates({
         rel !== "designsystem/core/styleKitCssCompiler.ts" &&
         rel !== "designsystem/core/surfaceLighting.ts" &&
         rel !== "features/pets/core/builtInMioPack.ts" &&
-        HARDCODED_COLOR_RE.test(code)
+        (HARDCODED_COLOR_RE.test(code) ||
+          HARDCODED_NAMED_COLOR_TSX_RE.test(stripOpticalColorAnnotatedLines(rel, text, code)))
       ) {
         results.hardcodedColorLeaks.push(rel);
       }

@@ -125,7 +125,8 @@ describe("4 通道光学底座与光影派生（StylePack 单源管线）", () =
     expect(noBevelCompiled.slots.card.blurPx).toBe(0);
     expect(noBevelCompiled.slots.card.bgImage).toBeUndefined();
     const noBevelVars = buildCompiledPackSlotCssVars(noBevelCompiled);
-    expect(noBevelVars["--mio-slot-bg-clip"]).toBe("border-box");
+    expect(noBevelVars["--mio-slot-card-bg-clip"]).toBe("border-box");
+    expect(noBevelVars["--mio-slot-bg-clip"]).toBeUndefined();
 
     const lgDef = defaultTuningValues(liquidGlassPack.tuningSchema);
     const lgColors = liquidGlassPack.resolveColors(claudeDarkInput, lgDef);
@@ -166,7 +167,8 @@ describe("4 通道光学底座与光影派生（StylePack 单源管线）", () =
     expect(root.style.getPropertyValue("--mio-bg")).toBe(neuBase);
     expect(root.style.getPropertyValue("--mio-surface")).toBe(neuBase);
     expect(root.style.getPropertyValue("--mio-surface-container")).toBe(neuBase);
-    expect(root.style.getPropertyValue("--mio-slot-bg-clip")).toBe("padding-box, border-box");
+    expect(root.style.getPropertyValue("--mio-slot-panel-bg-clip")).toBe("padding-box, border-box");
+    expect(root.style.getPropertyValue("--mio-slot-bg-clip")).toBe("");
     expect(root.style.getPropertyValue("--mio-user-bubble-fg")).toBe(claudeLight.text);
 
     applyPackWithSeed("indigo", true, "mio_liquid_glass");
@@ -177,7 +179,8 @@ describe("4 通道光学底座与光影派生（StylePack 单源管线）", () =
     expect(root.dataset.cornerCurve).toBe("squircle");
     expect(root.style.getPropertyValue("--mio-lg-canvas")).toBe("#000000");
     expect(root.style.getPropertyValue("--mio-bg")).toBe("#000000");
-    expect(root.style.getPropertyValue("--mio-slot-bg-clip")).toBe("border-box");
+    expect(root.style.getPropertyValue("--mio-slot-panel-bg-clip")).toBe("border-box");
+    expect(root.style.getPropertyValue("--mio-slot-bg-clip")).toBe("");
     expect(root.style.getPropertyValue("--mio-user-bubble-fg")).toBe(indigoDark.onPrimary);
   });
 

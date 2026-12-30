@@ -47,9 +47,18 @@ const CSS_SLOT_KEYS: Record<SurfaceSlot, string> = {
   codeBlock: "code-block",
 };
 
+const OPAQUE_BG_SLOTS: ReadonlySet<SurfaceSlot> = new Set([
+  "panel",
+  "card",
+  "float",
+  "assistantBubble",
+  "userBubble",
+  "pill",
+]);
+
 /**
  * 将 `CompiledPackSurface` 的 9 槽说明书转为 CSS 变量：
- * 按槽独立计算背景层叠，保证纸纹平铺与 135° 斜面微边正交共存。
+ * 按槽独立计算背景层叠，保证纸纹平铺与 135° 斜面微边正交共存（零 Write-Only 死变量）。
  */
 export function buildCompiledPackSlotCssVars(compiled: {
   frameBorder: string;
@@ -57,20 +66,12 @@ export function buildCompiledPackSlotCssVars(compiled: {
   userBubbleUsesAccentFill: boolean;
   slots: Record<SurfaceSlot, SurfaceSlotSpec>;
 }): Record<string, string> {
-  const hasAnyBevel = SURFACE_SLOTS.some((s) => {
-    const img = compiled.slots[s].bgImage;
-    return Boolean(img && img !== "none");
-  });
   const vars: Record<string, string> = {
     "--mio-frame-border": compiled.frameBorder,
     "--mio-fallback-grain-img":
       compiled.fallbackGrainOpacity && compiled.fallbackGrainOpacity > 0
         ? buildSlotGrainImage(compiled.fallbackGrainOpacity)
         : "none",
-    "--mio-slot-bg-repeat": hasAnyBevel ? "no-repeat" : "repeat",
-    "--mio-slot-bg-size": hasAnyBevel ? "100% 100%" : "140px 140px",
-    "--mio-slot-bg-origin": hasAnyBevel ? "border-box" : "padding-box",
-    "--mio-slot-bg-clip": hasAnyBevel ? "padding-box, border-box" : "border-box",
     ...buildUserBubbleHighlightCssVars(compiled.userBubbleUsesAccentFill),
   };
   for (const slot of SURFACE_SLOTS) {
@@ -105,7 +106,9 @@ export function buildCompiledPackSlotCssVars(compiled: {
     }
 
     vars[`--mio-slot-${key}-bg`] = spec.bg;
-    vars[`--mio-slot-${key}-opaque-bg`] = spec.opaqueBg;
+    if (OPAQUE_BG_SLOTS.has(slot)) {
+      vars[`--mio-slot-${key}-opaque-bg`] = spec.opaqueBg;
+    }
     vars[`--mio-slot-${key}-backdrop`] = backdrop;
     vars[`--mio-slot-${key}-border`] = spec.border;
     vars[`--mio-slot-${key}-shadow`] = spec.shadow;

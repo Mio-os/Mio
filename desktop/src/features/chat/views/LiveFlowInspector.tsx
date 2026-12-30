@@ -60,26 +60,8 @@ function SignalCard({
   onClick?: () => void;
 }) {
   const bytesText = fmtBytes(sig.bytes);
-  return (
-    <Surface
-      onClick={onClick}
-      role={onClick ? "button" : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onKeyDown={
-        onClick
-          ? (e) => {
-              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
-                e.preventDefault();
-                onClick();
-              }
-            }
-          : undefined
-      }
-      slot="inset"
-      className={`rounded-mio-sm px-3 py-2 text-mio-xs ${
-        onClick ? "mio-pressable cursor-pointer" : ""
-      }`}
-    >
+  const body = (
+    <>
       <div className="flex items-center justify-between gap-2">
         <div className="flex min-w-0 items-center gap-1.5">
           <span
@@ -116,6 +98,26 @@ function SignalCard({
           {sig.detail}
         </div>
       )}
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <InteractiveSurfaceCard
+        slot="inset"
+        radius="sm"
+        pressFeedback="pressable"
+        onClick={onClick}
+        className="flex w-full flex-col px-3 py-2 text-left text-mio-xs"
+      >
+        {body}
+      </InteractiveSurfaceCard>
+    );
+  }
+
+  return (
+    <Surface slot="inset" className="rounded-mio-sm px-3 py-2 text-mio-xs">
+      {body}
     </Surface>
   );
 }

@@ -8,14 +8,15 @@ import type { StyleTuningValues } from "../../core/styleTuning";
 
 /**
  * Material 3 Expressive（`mio_m3e`）正交表面阶梯与色彩编译：
- * - 明暗双态严格满足 `lum(surface) > lum(bg)`（亮色采用 `surfaceLow` 暖底衬托 `#FFFFFF` 卡片；暗色采用 Tone 6 `bg` 衬托 Tone 12 `surface`）；
+ * - 明暗双态严格满足 `lum(surface) > lum(bg)`（亮色采用 `surfaceLow` 暖底衬托 `#FFFFFF` 卡片；
+ *   暗色严格单调阶梯：Tone 6 `inset` < Tone 10 `bg` < Tone 12 `panel` < Tone 15 `card` < Tone 18 `float`）；
  * - 用户气泡直接映射 `primaryContainer / onPrimaryContainer`，全 9 槽零毛玻璃模糊纯色调实底填充。
  */
 export function resolveM3eColors(
   baseInput: BaseColorInput,
   _tuning: StyleTuningValues,
 ): ResolvedStyleColors {
-  const { palette: p, isDark, flow, ink } = baseInput;
+  const { palette: p, isDark, flow, ink, codeHighlight } = baseInput;
   const bg = p.surfaceLow;
   const surface = isDark ? p.surfaceContainer : p.surface;
   const surfaceLow = isDark ? p.surface : p.surfaceContainer;
@@ -48,10 +49,12 @@ export function resolveM3eColors(
     ambientImageScrim: isDark ? "rgba(0, 0, 0, 0.42)" : "rgba(24, 20, 16, 0.16)",
     switchThumb: isDark ? p.surfaceHighest : "#FFFFFF",
     swatchRing: "color-mix(in srgb, var(--mio-text) 14%, transparent)",
+    swatchInkFg: "#FFFFFF",
     previewScrim: "color-mix(in srgb, var(--mio-text) 6%, transparent)",
     folderTrough: isDark ? p.bg : p.surfaceContainer,
     flow: { ...flow },
     ink: resolveInkSlots(ink, isDark, p.text, p.textMuted, false),
+    codeHighlight: { ...codeHighlight },
     packVars: {},
   };
 }

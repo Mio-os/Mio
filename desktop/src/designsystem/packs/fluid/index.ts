@@ -123,6 +123,9 @@ export const fluidPack: StylePack = {
     cornerCurve: "circular",
     groupCardVariant: "split",
   },
+  controlPins: Object.freeze({
+    "--mio-shell-wordmark-shadow": "drop-shadow(0 1px 4px rgba(0, 0, 0, 0.35))",
+  }),
   resolveColors: resolveFluidColors,
   compileSurfaces: compileFluidSurface,
   chrome: Object.freeze({

@@ -109,7 +109,7 @@ export function PluginStagePreviewCard({
           <Checkbox
             checked={confirmHighRisk}
             onChange={onChangeConfirmHighRisk}
-            className="accent-[var(--mio-danger)]"
+            danger
           />
           <span>我已了解上述三级高敏权限风险，确认安装此插件</span>
         </label>

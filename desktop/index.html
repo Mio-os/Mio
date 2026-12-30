@@ -2,12 +2,34 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
+    <meta name="color-scheme" content="light dark" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <title>Mio</title>
+    <script>
+      (function () {
+        try {
+          var mode = localStorage.getItem("mio.desktop.theme.mode");
+          var isDark =
+            mode === "dark" ||
+            (mode !== "light" &&
+              typeof window.matchMedia === "function" &&
+              window.matchMedia("(prefers-color-scheme: dark)").matches);
+          var root = document.documentElement;
+          root.dataset.mode = isDark ? "dark" : "light";
+          root.style.colorScheme = isDark ? "dark" : "light";
+          var bgKey = isDark ? "mio.desktop.theme.bootBg.dark.v1" : "mio.desktop.theme.bootBg.light.v1";
+          var cachedBg = localStorage.getItem(bgKey);
+          var bg = cachedBg && /^#[0-9a-fA-F]{6}$/.test(cachedBg) ? cachedBg : isDark ? "#171614" : "#FAF9F5";
+          root.style.backgroundColor = bg;
+        } catch (_err) {
+          // 存储不可用时退回系统默认首帧配色，不阻断启动
+        }
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

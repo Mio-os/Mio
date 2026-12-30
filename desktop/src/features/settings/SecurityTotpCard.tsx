@@ -47,8 +47,8 @@ function OfflineQrCodeSvg({ size, modules }: { size: number; modules: number[] }
       data-testid="totp-qr-svg"
       className="h-44 w-44 rounded-mio-md border-mio-hairline border-[var(--mio-hairline)] bg-[var(--mio-surface-container)] p-2"
     >
-      <rect x="0" y="0" width={viewSize} height={viewSize} fill="white" />
-      <path d={pathData} fill="black" />
+      <rect x="0" y="0" width={viewSize} height={viewSize} fill="white" /> {/* optical-color: QR ISO black-on-white contrast */}
+      <path d={pathData} fill="black" /> {/* optical-color: QR ISO black-on-white contrast */}
     </svg>
   );
 }

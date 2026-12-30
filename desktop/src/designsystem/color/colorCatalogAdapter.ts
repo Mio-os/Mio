@@ -1,5 +1,10 @@
 import { findInkPack, INK_PACK_LIST, type InkPackDefinition, type InkPackId } from "./inkEngine";
-import { M3_VARIANT_OPTIONS, type M3SchemeVariant } from "./m3Generator";
+import {
+  buildHarmonizedCodeHighlight,
+  M3_VARIANT_OPTIONS,
+  type M3SchemeVariant,
+  type ResolvedCodeHighlightColors,
+} from "./m3Generator";
 import {
   findThemePreset,
   PRIMARY_PRESET_ID,
@@ -32,6 +37,7 @@ export interface BaseColorInput {
   readonly palette: MioPalette;
   readonly flow: BaseFlowColors;
   readonly ink: InkPackDefinition;
+  readonly codeHighlight: ResolvedCodeHighlightColors;
   readonly isDark: boolean;
 }
 
@@ -72,6 +78,7 @@ function buildBaseColorInput(
     palette,
     flow: resolveBaseFlowColors(isDark),
     ink,
+    codeHighlight: buildHarmonizedCodeHighlight(palette, isDark),
     isDark,
   };
 }

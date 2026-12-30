@@ -139,7 +139,8 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
     expect(document.documentElement.style.getPropertyValue("--mio-pack-custom-glow")).toContain(
       "rgba(96, 165, 250",
     );
-    expect(document.documentElement.dataset.inkPack).toBe("standard");
+    expect(document.documentElement.dataset.inkHeadingMode).toBe("solid");
+    expect(document.documentElement.style.getPropertyValue("--mio-ink-heading-bg")).toBe("none");
     expect(document.documentElement.style.getPropertyValue("--mio-color-transition-duration")).toBe(
       "0ms",
     );
@@ -296,27 +297,23 @@ describe("Task D1 安全与清理防线（T02：明暗 CSS 编译、注入拦截
     expect(root.dataset.styleKit).toBe("custom_hot_unreg_pack");
     expect(root.dataset.motionMode).toBe("stepped");
     expect(root.dataset.pressFeedback).toBe("hard_offset");
-    expect(root.dataset.suspendsInkPack).toBe("true");
-    expect(root.dataset.suspendsAvatarSurge).toBe("true");
-    expect(root.dataset.suspendsMessageBubble).toBe("true");
-    expect(root.dataset.bleedsLiveContent).toBe("true");
-    expect(root.dataset.surfacePack).toBe("custom_hot_unreg_pack");
+    expect(root.dataset.suspendsWallpaper).toBe("true");
+    expect(root.dataset.chromeBlur).toBe("live_content");
+    expect(root.dataset.inkHeadingMode).toBe("solid");
+    expect(root.style.getPropertyValue("--mio-ink-heading-bg")).toBe("none");
     expect(root.style.getPropertyValue("--mio-pack-hot-rim")).toBe("rgba(255, 255, 255, 0.2)");
     expect(root.style.getPropertyValue("--mio-color-transition-duration")).toBe("0ms");
 
     // 不预先切包，直接热注销当前激活包：所有 dataset、字体、过渡时长、核心色与包私有变量必须完整回退
     unregisterStylePack("custom_hot_unreg_pack");
     expect(root.dataset.styleKit).toBe("mio_fluid");
-    expect(root.dataset.surfacePack).toBe("mio_fluid");
     expect(root.dataset.surfaceCanvas).toBe("ambient");
     expect(root.dataset.motionMode).toBe("smooth");
     expect(root.dataset.pressFeedback).toBe("scale");
     expect(root.dataset.suspendsWallpaper).toBe("false");
-    expect(root.dataset.suspendsInkPack).toBe("false");
-    expect(root.dataset.suspendsAvatarSurge).toBe("false");
-    expect(root.dataset.suspendsMessageBubble).toBe("false");
-    expect(root.dataset.bleedsLiveContent).toBe("false");
-    expect(root.dataset.inkPack).toBe("sunset_silk");
+    expect(root.dataset.chromeBlur).toBe("background_only");
+    expect(root.dataset.inkHeadingMode).toBe("gradient");
+    expect(root.style.getPropertyValue("--mio-ink-heading-bg")).toContain("linear-gradient(");
     expect(root.style.getPropertyValue("--mio-font-ui")).toBe(fluid.tokens.typography.fontFamily);
     expect(root.style.getPropertyValue("--mio-font-mono")).toBe(
       fluid.tokens.typography.monoFontFamily,

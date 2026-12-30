@@ -99,7 +99,8 @@ const BUTTON_COMPONENT_TAGS = new Set([
 const ROUNDED_FULL_BASE_RE = /^rounded(?:-[trblse]{1,2})?-full$/;
 const BARE_ROUNDED_BASE_RE = /^rounded(?:-[trblse]{1,2})?$/;
 const RAW_SHADOW_BASE_RE =
-  /^shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner)|-\[(?!var\(--mio-)[^\]]+\])?(?:\/(?:\d+|\[[^\]]+\]))?$/;
+  /^(?:shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner)|-\[(?!var\(--mio-)[^\]]+\])?|drop-shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl)|-\[(?!var\(--mio-)[^\]]+\])?)(?:\/(?:\d+|\[[^\]]+\]))?$/;
+const PSEUDO_BUTTON_TAGS = new Set(["div", "span", "li", "a", "section", "article"]);
 const RAW_BORDER_BASE_RE =
   /^border(?:-[trblxyse])?(?:-[1-9]\d*|-\[(?!0+(?:\.0+)?(?:px|rem)\])(?:\d+(?:\.\d+)?|\.\d+)(?:px|rem)\])?$/;
 const RAW_DIVIDE_BASE_RE =
@@ -134,12 +135,12 @@ const BARE_TIMING_FUNC_RE =
   /\b(?:steps\s*\(|ease(?:-in|-out|-in-out)?|linear|step-start|step-end)\b/i;
 const SAFE_MIO_VAR_NO_FALLBACK_RE = /var\(\s*--mio-[a-z0-9-]+\s*\)/gi;
 
-/** 判断相对路径是否属于生成物或测试文件（Gate #26 跳过 `__tests__`/`*.test.*`/`*.spec.*` 与 `api/generated/`）。 */
+/** 判断相对路径是否属于生成物或测试文件（Gate #26 仅跳过 `__tests__`/`*.test.*` 与 `api/generated/`，严禁盲跳 `*.spec.*`）。 */
 export function isStylePurityExcludedPath(rel) {
   const normRel = normalizeRelPath(rel);
   if (normRel.startsWith("api/generated/")) return true;
   if (/(?:^|\/)__tests__\//.test(normRel)) return true;
-  if (/(?:^|\/)[^/]+\.(?:test|spec)\.[^/]+$/.test(normRel)) return true;
+  if (/(?:^|\/)[^/]+\.test\.[^/]+$/.test(normRel)) return true;
   return false;
 }
 
@@ -411,6 +412,20 @@ export function scanStylePurityForFile(rel, content, existingSf = null) {
       if (tag === "button" && !RAW_BUTTON_ALLOWED_FILES.has(normRel)) {
         hits.push(`${normRel}:${lineOf(node.getStart(sf))} [raw-button] (<button>)`);
       }
+      if (PSEUDO_BUTTON_TAGS.has(tag) && !RAW_BUTTON_ALLOWED_FILES.has(normRel)) {
+        for (const prop of node.attributes.properties) {
+          if (ts.isJsxAttribute(prop) && prop.name.getText(sf) === "role" && prop.initializer) {
+            const init = ts.isJsxExpression(prop.initializer)
+              ? prop.initializer.expression
+              : prop.initializer;
+            if (init && hasButtonAsTagValue(init)) {
+              hits.push(
+                `${normRel}:${lineOf(prop.getStart(sf))} [pseudo-button] (<${tag} role="button"> — use Button / NativeButton)`,
+              );
+            }
+          }
+        }
+      }
       if (tag === "textarea" && !RAW_TEXTAREA_ALLOWED_FILES.has(normRel)) {
         hits.push(`${normRel}:${lineOf(node.getStart(sf))} [raw-textarea] (<textarea>)`);
       }
@@ -440,12 +455,17 @@ export function scanStylePurityForFile(rel, content, existingSf = null) {
       }
       if (tag === "Surface") {
         for (const prop of node.attributes.properties) {
-          if (ts.isJsxAttribute(prop) && prop.name.getText(sf) === "as" && prop.initializer) {
+          if (ts.isJsxAttribute(prop) && prop.initializer) {
+            const attrName = prop.name.getText(sf);
             const init = ts.isJsxExpression(prop.initializer)
               ? prop.initializer.expression
               : prop.initializer;
-            if (init && hasButtonAsTagValue(init)) {
+            if (attrName === "as" && init && hasButtonAsTagValue(init)) {
               hits.push(`${normRel}:${lineOf(prop.getStart(sf))} [surface-as-button] (<Surface as="button">)`);
+            } else if (attrName === "role" && init && hasButtonAsTagValue(init)) {
+              hits.push(
+                `${normRel}:${lineOf(prop.getStart(sf))} [pseudo-button] (<Surface role="button"> — use InteractiveSurfaceCard / NativeButton)`,
+              );
             }
           }
         }

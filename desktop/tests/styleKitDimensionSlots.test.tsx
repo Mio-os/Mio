@@ -521,7 +521,7 @@ describe("StylePack 尺寸槽位契约一致性（L1 风格槽位 + L2 系统底
     }
 
     expect(lockCss).toContain("z-index: var(--mio-z-content);");
-    expect(lockCss).toContain("z-index: var(--mio-z-frame);");
+    expect(lockCss).toContain("z-index: var(--mio-z-modal);");
 
     // 语义引脚已从 tokens.css 内聚至 styleKitCssCompiler.ts 与 ResolvedStyleColors.flow，按包作用域编译与派发
     const fluidCompiledCss = buildStyleKitCssRule(resolveStylePack("mio_fluid"));

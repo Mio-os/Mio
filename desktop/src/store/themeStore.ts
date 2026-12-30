@@ -32,6 +32,8 @@ import { safeStorageGet, safeStorageRemove, safeStorageSet } from "./safeStorage
  */
 
 const KEY_MODE = "mio.desktop.theme.mode";
+const KEY_BOOT_BG_LIGHT = "mio.desktop.theme.bootBg.light.v1";
+const KEY_BOOT_BG_DARK = "mio.desktop.theme.bootBg.dark.v1";
 const KEY_STYLE_KIT = "mio.desktop.theme.styleKit.v3";
 const KEY_TUNING_BY_STYLE = "mio.desktop.theme.tuningByStyle.v4";
 const LEGACY_KEY_SURFACE_BY_STYLE = "mio.desktop.theme.surfaceByStyle.v3";
@@ -280,7 +282,11 @@ function syncDom(state: ReturnType<typeof buildDerived>) {
     activeCustom ? activeCustom.variant : "tonal_spot",
     state.inkPackId,
   );
-  applyResolvedStylePackToDocument(pack, baseInput, state.activeTuning);
+  const { resolvedColors } = applyResolvedStylePackToDocument(pack, baseInput, state.activeTuning);
+  const bgHex = resolvedColors.bg.trim();
+  if (VALID_HEX_RE.test(bgHex)) {
+    safeStorageSet(state.resolvedMode === "dark" ? KEY_BOOT_BG_DARK : KEY_BOOT_BG_LIGHT, bgHex);
+  }
 }
 
 function loadInitial() {

@@ -68,14 +68,14 @@ describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePac
 
     expect(root.dataset.styleKit).toBe("mio_fluid");
     expect(root.dataset.shellVariant).toBeUndefined();
-    expect(root.dataset.surfacePack).toBe("mio_fluid");
+    expect(root.dataset.surfacePack).toBeUndefined();
     expect(root.dataset.surfaceCanvas).toBe("ambient");
     expect(root.style.getPropertyValue("--mio-radius-lg")).toBe("");
     expect(root.style.getPropertyValue("--mio-slot-card-backdrop")).toContain("blur(20px)");
     expect(root.style.getPropertyValue("--mio-slot-inset-backdrop")).toBe("none");
 
     applyResolvedStylePackToDocument(fluid, darkInput, { baseKind: "clean" });
-    expect(root.dataset.surfacePack).toBe("mio_fluid");
+    expect(root.dataset.styleKit).toBe("mio_fluid");
     expect(root.dataset.surfaceCanvas).toBe("ambient");
 
     const neuColors = neu.resolveColors(darkInput, {});

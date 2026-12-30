@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { useStylePackControl } from "../core/stylePackContext";
 import { AppIcons } from "../icons/AppIcons";
 
 export interface OptionRowProps {
@@ -39,11 +40,11 @@ export interface OptionRowProps {
 }
 
 /**
- * 全站唯一浮层 / 菜单 / 选择列表选项行原语（1:1 对齐安卓 `EntityOptionRow.kt`）：
+ * `OptionRow` 默认实现（1:1 对齐安卓 `EntityOptionRow.kt`）：
  * - 选中态严格收口为「高亮主色文字 + 行尾对勾」，不套外层高亮底色盒；
  * - 悬停态统一由 `controls.css` 的 `.mio-option-row` 提供轻柔中性反馈。
  */
-export function OptionRow({
+export function DefaultOptionRow({
   leading,
   title,
   subtitle,
@@ -130,6 +131,13 @@ export function OptionRow({
       )}
     </button>
   );
+}
+
+/** 全站唯一浮层 / 菜单 / 选择列表选项行原语（支持 `StylePack.controls.OptionRow` 覆写）。 */
+export function OptionRow(props: OptionRowProps) {
+  const Override = useStylePackControl("OptionRow");
+  if (Override) return <Override {...props} />;
+  return <DefaultOptionRow {...props} />;
 }
 
 export interface OptionSectionHeaderProps {

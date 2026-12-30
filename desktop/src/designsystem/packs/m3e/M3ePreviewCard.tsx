@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties } from "react";
 import { Surface } from "../../components/Surface";
+import { getNeutralPreviewShadowPins } from "../../core/styleKitCssCompiler";
 import type { StylePackPreviewProps } from "../../core/stylePack";
 import { buildCompiledPackSlotCssVars } from "../../core/surfaceEngine";
 import { compileM3eSurface, resolveM3eColors } from "./m3eSurface";
@@ -14,6 +15,7 @@ export function M3ePreviewCard({ baseInput, tuning }: StylePackPreviewProps) {
     const compiled = compileM3eSurface(resolved, baseInput.isDark, tuning ?? {});
     const slotVars = buildCompiledPackSlotCssVars(compiled);
     return {
+      ...getNeutralPreviewShadowPins(baseInput.isDark),
       ...resolved.packVars,
       ...slotVars,
       "--mio-bg": resolved.bg,

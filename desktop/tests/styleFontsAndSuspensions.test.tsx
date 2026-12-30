@@ -281,12 +281,17 @@ describe("Task D2 (Part 2): 1 包 1 字体、非破坏性暂挂、窄订阅隔�
       expect(probe.getAttribute("data-transition")).toBe("0");
 
       const root = document.documentElement;
-      expect(root.dataset.inkPack).toBe("standard");
+      expect(root.dataset.inkHeadingMode).toBe("solid");
+      expect(root.style.getPropertyValue("--mio-ink-heading-bg")).toBe("none");
       expect(root.dataset.richBg).toBe("false");
       expect(root.dataset.suspendsWallpaper).toBe("true");
-      expect(root.dataset.suspendsInkPack).toBe("true");
-      expect(root.dataset.suspendsAvatarSurge).toBe("true");
-      expect(root.dataset.suspendsMessageBubble).toBe("true");
+      expect(useThemeStore.getState().suspensions).toEqual({
+        suspendWallpaper: true,
+        suspendInkPack: true,
+        suspendAvatarSurge: true,
+        suspendMessageBubble: true,
+        suspendColorTransition: true,
+      });
       expect(root.style.getPropertyValue("--mio-color-transition-duration")).toBe("0ms");
       expect(view.container.querySelector(".mio-avatar-surge")).toBeNull();
       expect(view.container.querySelector(".mio-slot-assistant-bubble")).toBeNull();
@@ -343,7 +348,8 @@ describe("Task D2 (Part 2): 1 包 1 字体、非破坏性暂挂、窄订阅隔�
       expect(probe.getAttribute("data-surge")).toBe("true");
       expect(probe.getAttribute("data-bubble")).toBe("true");
       expect(probe.getAttribute("data-transition")).toBe("220");
-      expect(root.dataset.inkPack).toBe("jade_ink");
+      expect(root.dataset.inkHeadingMode).toBe("gradient");
+      expect(root.style.getPropertyValue("--mio-ink-heading-bg")).toContain("linear-gradient(");
       expect(root.dataset.richBg).toBe("true");
       expect(root.style.getPropertyValue("--mio-color-transition-duration")).toBe("220ms");
       expect(view.container.querySelector(".mio-avatar-surge")).not.toBeNull();

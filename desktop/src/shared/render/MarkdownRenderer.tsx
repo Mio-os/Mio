@@ -1,13 +1,95 @@
 import { memo, useMemo } from "react";
 import { Streamdown } from "streamdown";
-import { code } from "@streamdown/code";
+import { createCodePlugin, type ThemeInput } from "@streamdown/code";
 import { createMathPlugin } from "@streamdown/math";
 import { usePreferencesStore } from "@/store/preferencesStore";
 import "./markdown.css";
 
+/**
+ * 100% 绑定 StylePack `--mio-code-*` CSS 变量的 Shiki 主题注册表（零静态 github-light/dark 十六进制色）：
+ * 切主题、切明暗或切至 `dev_eink` 纯灰阶包时即时通过 CSS 变量重绘，零 Shiki 重初始化开销。
+ */
+export const MIO_SHIKI_THEME: ThemeInput = {
+  name: "mio-stylepack",
+  type: "dark",
+  fg: "var(--mio-code-fg)",
+  bg: "transparent",
+  tokenColors: [
+    {
+      scope: ["comment", "punctuation.definition.comment", "string.comment"],
+      settings: { foreground: "var(--mio-code-comment)", fontStyle: "italic" },
+    },
+    {
+      scope: [
+        "keyword",
+        "storage",
+        "storage.type",
+        "storage.modifier",
+        "constant.language.boolean",
+        "constant.language.null",
+        "constant.language.undefined",
+      ],
+      settings: { foreground: "var(--mio-code-keyword)", fontStyle: "bold" },
+    },
+    {
+      scope: ["string", "string.quoted", "string.template", "punctuation.definition.string"],
+      settings: { foreground: "var(--mio-code-string)" },
+    },
+    {
+      scope: ["constant.numeric", "constant.character", "constant.other"],
+      settings: { foreground: "var(--mio-code-number)" },
+    },
+    {
+      scope: ["entity.name.function", "support.function", "meta.function-call"],
+      settings: { foreground: "var(--mio-code-function)" },
+    },
+    {
+      scope: [
+        "entity.name.type",
+        "entity.name.class",
+        "entity.name.interface",
+        "entity.other.inherited-class",
+        "support.type",
+        "support.class",
+      ],
+      settings: { foreground: "var(--mio-code-type)" },
+    },
+    {
+      scope: ["keyword.operator", "storage.type.function.arrow"],
+      settings: { foreground: "var(--mio-code-operator)" },
+    },
+    {
+      scope: ["punctuation", "meta.brace", "meta.delimiter"],
+      settings: { foreground: "var(--mio-code-punctuation)" },
+    },
+    {
+      scope: [
+        "variable.other.property",
+        "variable.other.object.property",
+        "support.type.property-name",
+        "entity.other.attribute-name",
+        "meta.object-literal.key",
+      ],
+      settings: { foreground: "var(--mio-code-property)" },
+    },
+    {
+      scope: ["entity.name.tag", "support.class.component", "meta.tag"],
+      settings: { foreground: "var(--mio-code-tag)" },
+    },
+    {
+      scope: ["markup.underline.link", "string.other.link"],
+      settings: { foreground: "var(--mio-code-link)", fontStyle: "underline" },
+    },
+  ],
+};
+
+export const mioCodePlugin = createCodePlugin({
+  themes: [MIO_SHIKI_THEME, MIO_SHIKI_THEME],
+});
+
 const mathPlugin = createMathPlugin({ singleDollarTextMath: true });
-const pluginsFull = { code, math: mathPlugin };
-const pluginsCodeOnly = { code };
+const pluginsFull = { code: mioCodePlugin, math: mathPlugin };
+const pluginsCodeOnly = { code: mioCodePlugin };
 
 // 任何行内/块级 Markdown、LaTeX、HTML 触发字符（命中即走完整 Streamdown）
 const PLAIN_PROSE_INLINE_TRIGGERS_RE = /[`*_#[\]|>$~\\<]/;

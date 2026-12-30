@@ -87,10 +87,41 @@ export interface BaseFlowColors {
   readonly pinActiveShadow: string;
 }
 
+export interface ResolvedCodeHighlightColors {
+  readonly fg: string;
+  readonly comment: string;
+  readonly keyword: string;
+  readonly string: string;
+  readonly number: string;
+  readonly function: string;
+  readonly type: string;
+  readonly operator: string;
+  readonly punctuation: string;
+  readonly property: string;
+  readonly tag: string;
+  readonly link: string;
+}
+
+export const CODE_HIGHLIGHT_KEYS: readonly (keyof ResolvedCodeHighlightColors)[] = Object.freeze([
+  "fg",
+  "comment",
+  "keyword",
+  "string",
+  "number",
+  "function",
+  "type",
+  "operator",
+  "punctuation",
+  "property",
+  "tag",
+  "link",
+]);
+
 export interface BaseColorInput {
   readonly palette: MioPalette;
   readonly flow: BaseFlowColors;
   readonly ink: InkPackDefinition;
+  readonly codeHighlight: ResolvedCodeHighlightColors;
   readonly isDark: boolean;
 }
 

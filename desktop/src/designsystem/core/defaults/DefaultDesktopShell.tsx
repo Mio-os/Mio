@@ -102,7 +102,8 @@ export function DefaultDesktopShell({
           onMouseDown={windowControls.onHeaderMouseDown}
           style={{
             minHeight: `${chromeMeta.topBarHeightPx}px`,
-            borderBottomColor: "var(--mio-shell-header-border)",
+            borderBottom: "var(--mio-shell-header-border)",
+            borderImage: "var(--mio-shell-header-border-image)",
           }}
           className={`relative ${Z_CLASS.header} flex shrink-0 items-center justify-between gap-mio-md border-x-0 border-t-0 px-mio-base py-mio-xs`}
         >

@@ -8,6 +8,7 @@ import { readCachedLockWallpaper } from "@/store/wallpaperStorage";
 export interface LockscreenBackdropState {
   readonly activeImageUrl: string;
   readonly hasWallpaper: boolean;
+  readonly suspendsWallpaper: boolean;
   readonly effectiveOpacity: number;
   readonly effectiveMode: "default" | "solid" | "gradient" | "image";
   readonly customFillStyle?: { background: string };
@@ -67,6 +68,7 @@ export function useLockscreenBackdropState(
   return {
     activeImageUrl,
     hasWallpaper: Boolean(activeImageUrl),
+    suspendsWallpaper,
     effectiveOpacity,
     effectiveMode,
     customFillStyle,
@@ -99,7 +101,7 @@ export function LockScreenBackdropView({ state }: { state: LockscreenBackdropSta
         onError={state.markServerLockFailed}
         style={{ opacity: state.effectiveOpacity }}
         className="h-full w-full select-none object-cover"
-        fallback={ambientOrbs}
+        fallback={state.suspendsWallpaper ? null : ambientOrbs}
       />
     </div>
   );

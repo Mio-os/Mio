@@ -1,5 +1,6 @@
 import {
   argbFromHex,
+  Blend,
   Hct,
   hexFromArgb,
   MaterialDynamicColors,
@@ -11,6 +12,21 @@ import {
   type DynamicScheme,
 } from "@material/material-color-utilities";
 import type { MioPalette } from "./presets";
+
+export interface ResolvedCodeHighlightColors {
+  readonly fg: string;
+  readonly comment: string;
+  readonly keyword: string;
+  readonly string: string;
+  readonly number: string;
+  readonly function: string;
+  readonly type: string;
+  readonly operator: string;
+  readonly punctuation: string;
+  readonly property: string;
+  readonly tag: string;
+  readonly link: string;
+}
 
 export type M3SchemeVariant = "tonal_spot" | "vibrant" | "expressive" | "fidelity" | "neutral";
 
@@ -91,8 +107,40 @@ export function generateM3Palette(
     danger: c(MDC.error()),
     onDanger: c(MDC.onError()),
     dangerContainer: c(MDC.errorContainer()),
-    success: isDark ? "#7FD1AE" : "#2E7D5B",
+    success: harmonizeToneHex(0xff2e7d5b, argbFromHex(safeHex), isDark ? 78 : 42),
   };
+}
+
+function harmonizeToneHex(sourceArgb: number, seedArgb: number, targetTone: number): string {
+  const blended = Hct.fromInt(Blend.harmonize(sourceArgb, seedArgb));
+  blended.tone = targetTone;
+  return hexFromArgb(blended.toInt()).toUpperCase();
+}
+
+/**
+ * 基于 MCU `Blend.harmonize` 与 HCT 对比度阶梯，为任意色板生成和谐且满足可读性的 12 槽代码块语法高亮色板。
+ */
+export function buildHarmonizedCodeHighlight(
+  palette: MioPalette,
+  isDark: boolean,
+): ResolvedCodeHighlightColors {
+  const seedArgb = argbFromHex(assertValidSeedHex(palette.primary));
+  const tone = isDark ? 78 : 40;
+  const mutedTone = isDark ? 72 : 44;
+  return Object.freeze({
+    fg: palette.text,
+    comment: palette.textMuted,
+    keyword: harmonizeToneHex(0xff7c3aed, seedArgb, tone),
+    string: harmonizeToneHex(0xff15803d, seedArgb, tone),
+    number: harmonizeToneHex(0xffb45309, seedArgb, tone),
+    function: harmonizeToneHex(0xff1d4ed8, seedArgb, tone),
+    type: harmonizeToneHex(0xff0f766e, seedArgb, tone),
+    operator: harmonizeToneHex(0xff475569, seedArgb, mutedTone),
+    punctuation: palette.textMuted,
+    property: harmonizeToneHex(0xff4338ca, seedArgb, tone),
+    tag: harmonizeToneHex(0xffbe123c, seedArgb, tone),
+    link: harmonizeToneHex(0xff0369a1, seedArgb, tone),
+  });
 }
 
 export function previewM3Swatches(

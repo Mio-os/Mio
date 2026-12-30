@@ -248,10 +248,9 @@ export function FluidDesktopShell({
                     marginLeft: `${fluid.titleT * 10}px`,
                     opacity: fluid.titleOpacity,
                     transform: `translateX(${(1 - fluid.titleT) * -4}px)`,
+                    filter: hasActiveWallpaper ? "var(--mio-shell-wordmark-shadow)" : undefined,
                   }}
-                  className={`overflow-hidden whitespace-nowrap text-mio-lg font-semibold tracking-tight text-[var(--mio-text)] ${
-                    hasActiveWallpaper ? "drop-shadow-[0_1px_4px_rgba(0,0,0,0.35)]" : ""
-                  }`}
+                  className="overflow-hidden whitespace-nowrap text-mio-lg font-semibold tracking-tight text-[var(--mio-text)]"
                 >
                   {title}
                 </span>

@@ -227,7 +227,7 @@ export function isStylePinTableCss(rel) {
 export const KIT_PURE_ROOT_SELECTOR_RE =
   /^:root(?:\[data-style-kit=["'][^"']+["']\](?:\[data-mode=["'](?:light|dark)["']\])?|\[data-mode=["'](?:light|dark)["']\]\[data-style-kit=["'][^"']+["']\])?$/;
 
-const PACK_PRIVATE_TOKEN_RE = /--mio-(?:neu|lg)-[a-z0-9-]+|\bmio-(?:neu|lg)-[a-z0-9-]+/g;
+const PACK_PRIVATE_TOKEN_RE = /--mio-(?:neu|lg|m3e|fluid)-[a-z0-9-]+|\bmio-(?:neu|lg|m3e|fluid)-[a-z0-9-]+/g;
 const STYLE_ID_LITERAL_RE = /["'`](?:mio_neumorphism|mio_liquid_glass|mio_fluid|mio_m3e)["'`]/g;
 const LEGACY_CAP_CHECK_RE =
   /\bbaseKind\s*(?:===|!==|==|!=)\s*["'`](?:solid|grain|glass|monolith|liquid_glass)["'`]|["'`](?:solid|grain|glass|monolith|liquid_glass)["'`]\s*(?:===|!==|==|!=)\s*(?:[\w$.]+\.)?baseKind\b|\b(?:ControlSkin|SurfaceBaseKind|CanvasThemeMode)\b/g;

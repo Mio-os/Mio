@@ -118,6 +118,68 @@ describe("Wave 4 T15: Gate #9 全格式色彩 & CSS 扫描 + Gate #26 裸 <texta
     );
   });
 
+  it("Gate #9/#24/#26 防绕过增强：拦截命名色 white/black（含 JSX 表达式与 CSS 简写）、optical-color 非白名单伪造、*.spec.ts 逃逸、drop-shadow、pseudo-button（含 <Surface role=button>）与 --mio-m3e/fluid 私有令牌", () => {
+    withTempSrc(
+      {
+        "features/demo/BadNamedSvg.tsx": `export const S = () => <svg><rect fill="white" /><path stroke="black" /></svg>;`,
+        "features/demo/BadNamedJsxExpr.tsx": `export const J = () => <svg><rect fill={"white"} /><path stroke={'black'} /></svg>;`,
+        "features/demo/BadNamedInline.tsx": `export const I = () => <div style={{ color: "white", backgroundColor: "black" }} />;`,
+        "features/demo/BadNamedCss.css": `.box { color: white; background-color: black; }`,
+        "features/demo/BadCssShorthand.css": `.box { border: var(--mio-border-hairline) solid white; }`,
+        "features/demo/BadCssGrad.css": `.grad { background: linear-gradient(white, black); }`,
+        "features/demo/MaskImageOk.css": `.fade { mask-image: linear-gradient(to bottom, transparent 0px, black var(--_fade-h)); -webkit-mask-image: linear-gradient(to bottom, transparent 0px, black var(--_fade-h)); }`,
+        "features/settings/SecurityTotpCard.tsx": `export const Qr = () => <svg><rect fill="white" /> {/* optical-color: QR ISO black-on-white contrast */}</svg>;`,
+        "features/demo/SpoofOptical.tsx": `export const Spoof = () => <svg><rect fill="white" /> {/* optical-color: fake */}</svg>;`,
+        "features/demo/surface.spec.ts": `export const BAD = "#ff0000";`,
+        "features/demo/BadDropShadow.tsx": `export const D = () => <div className="drop-shadow-[0_1px_4px_rgba(0,0,0,0.35)]" />;`,
+        "features/demo/BadPseudoBtn.tsx": `export const P = () => <div role="button" tabIndex={0}>Click</div>;`,
+        "features/demo/BadSurfaceRoleBtn.tsx": `export const SR = ({ ok }: { ok: boolean }) => <Surface role={ok ? "button" : undefined} />;`,
+        "features/demo/BadPackPriv.tsx": `export const M = () => <div className="text-[var(--mio-m3e-chip-bg)] bg-[var(--mio-fluid-pill)]" />;`,
+      },
+      ({ srcDir, baselineFilePath }) => {
+        const { results } = runDesktopGates({ srcDir, baselineFilePath }) as {
+          ok: boolean;
+          results: Record<string, string[]>;
+        };
+        expect(results.hardcodedColorLeaks).toContain("features/demo/BadNamedSvg.tsx");
+        expect(results.hardcodedColorLeaks).toContain("features/demo/BadNamedJsxExpr.tsx");
+        expect(results.hardcodedColorLeaks).toContain("features/demo/BadNamedInline.tsx");
+        expect(results.hardcodedColorLeaks).toContain("features/demo/BadNamedCss.css");
+        expect(results.hardcodedColorLeaks).toContain("features/demo/BadCssShorthand.css");
+        expect(results.hardcodedColorLeaks).toContain("features/demo/BadCssGrad.css");
+        expect(results.hardcodedColorLeaks).toContain("features/demo/SpoofOptical.tsx");
+        expect(results.hardcodedColorLeaks).toContain("features/demo/surface.spec.ts");
+        expect(results.hardcodedColorLeaks).not.toContain("features/settings/SecurityTotpCard.tsx");
+        expect(results.hardcodedColorLeaks).not.toContain("features/demo/MaskImageOk.css");
+        expect(
+          results.stylePurityLeaks.some(
+            (h) => h.includes("BadDropShadow.tsx") && h.includes("[raw-shadow]"),
+          ),
+        ).toBe(true);
+        expect(
+          results.stylePurityLeaks.some(
+            (h) => h.includes("BadPseudoBtn.tsx") && h.includes("[pseudo-button]"),
+          ),
+        ).toBe(true);
+        expect(
+          results.stylePurityLeaks.some(
+            (h) => h.includes("BadSurfaceRoleBtn.tsx") && h.includes("[pseudo-button]"),
+          ),
+        ).toBe(true);
+        expect(
+          results.styleSocketLeaks.some(
+            (h) => h.includes("BadPackPriv.tsx") && h.includes("--mio-m3e-chip-bg"),
+          ),
+        ).toBe(true);
+        expect(
+          results.styleSocketLeaks.some(
+            (h) => h.includes("BadPackPriv.tsx") && h.includes("--mio-fluid-pill"),
+          ),
+        ).toBe(true);
+      },
+    );
+  });
+
   it("全仓真入口回归：当前 desktop/src 运行 runDesktopGates() 严格通过", () => {
     const { ok, results } = runDesktopGates() as {
       ok: boolean;

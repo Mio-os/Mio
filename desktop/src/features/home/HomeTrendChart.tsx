@@ -1,4 +1,4 @@
-import { AppIcons, EmptyState, Surface } from "@/designsystem";
+import { AppIcons, EmptyState, Surface, useActiveStylePack } from "@/designsystem";
 import { useEffect, useMemo, useState } from "react";
 import type { DailyUsagePoint } from "@/api/configTypes";
 import { calcTrendWindowSummary, formatCompactCount, normalizeDailySeries } from "./homeMetrics";
@@ -74,6 +74,7 @@ export function HomeTrendChart({
   const activePoint = activeIdx !== null ? visible[activeIdx] : null;
   const activeVal = activeIdx !== null ? values[activeIdx] : 0;
 
+  const activePack = useActiveStylePack();
   const chartW = Math.max(560, visible.length * 24);
   const chartH = 176;
   const padTop = 18;
@@ -82,6 +83,8 @@ export function HomeTrendChart({
   const count = Math.max(visible.length, 1);
   const slotW = chartW / count;
   const barW = Math.max(8, Math.min(26, slotW * 0.56));
+  const barRx = Math.min(6, activePack.tokens.radii.xs, barW / 2);
+  const zeroBarRx = Math.min(1.5, activePack.tokens.radii.xs);
   const avgY = hasAny && avgVal > 0 ? padTop + plotH * (1 - Math.min(1, avgVal / maxVal)) : null;
 
   return (
@@ -200,7 +203,7 @@ export function HomeTrendChart({
                         y={y}
                         width={barW}
                         height={h}
-                        rx={Math.min(6, barW / 2)}
+                        rx={barRx}
                         fill={isSelected ? "var(--mio-accent)" : "var(--mio-accent-soft)"}
                         opacity={isSelected ? 1 : 0.92}
                       />
@@ -210,7 +213,7 @@ export function HomeTrendChart({
                           y={y}
                           width={barW}
                           height={compH}
-                          rx={Math.min(6, barW / 2)}
+                          rx={barRx}
                           fill="var(--mio-accent-soft)"
                           opacity={0.75}
                         />
@@ -222,7 +225,7 @@ export function HomeTrendChart({
                       y={padTop + plotH - 3}
                       width={barW}
                       height={3}
-                      rx={1.5}
+                      rx={zeroBarRx}
                       fill="var(--mio-border)"
                       opacity={0.55}
                     />

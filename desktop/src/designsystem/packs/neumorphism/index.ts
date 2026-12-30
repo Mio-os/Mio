@@ -119,6 +119,19 @@ const NEUMORPHISM_CONTROL_PINS: CssPinMap = {
   "--mio-slider-thumb-shadow": "var(--mio-neu-shadow-sm)",
   "--mio-badge-neutral-bg": "var(--mio-neu-base)",
   "--mio-badge-neutral-shadow": "var(--mio-neu-shadow-inset-sm)",
+  "--mio-shadow-card": "var(--mio-neu-shadow-card)",
+  "--mio-shadow-float": "var(--mio-neu-shadow-float)",
+  "--mio-shadow-pill": "var(--mio-neu-shadow-sm)",
+  "--mio-select-surface-shadow": "var(--mio-neu-shadow-float)",
+  "--mio-modal-scrim-backdrop": "none",
+  "--mio-lock-scrim-backdrop": "none",
+  "--mio-lock-orb-blur": "0px",
+  "--mio-lock-capsule-backdrop": "none",
+  "--mio-lock-modal-backdrop": "none",
+  "--mio-lock-capsule-bg": "var(--mio-neu-base)",
+  "--mio-lock-capsule-border": "transparent",
+  "--mio-lock-capsule-shadow": "var(--mio-neu-shadow-float)",
+  "--mio-lock-modal-shadow": "var(--mio-neu-shadow-float)",
 };
 
 const NEUMORPHISM_MODE_PINS: CssPinMap = {

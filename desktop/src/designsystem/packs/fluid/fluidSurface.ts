@@ -173,7 +173,7 @@ export function resolveFluidColors(
   baseInput: BaseColorInput,
   _tuning: StyleTuningValues,
 ): ResolvedStyleColors {
-  const { palette: p, isDark, flow, ink } = baseInput;
+  const { palette: p, isDark, flow, ink, codeHighlight } = baseInput;
   return {
     bg: p.bg,
     surface: p.surface,
@@ -200,12 +200,14 @@ export function resolveFluidColors(
     ambientImageScrim: isDark ? "rgba(0, 0, 0, 0.42)" : "rgba(24, 20, 16, 0.18)",
     switchThumb: "#FFFFFF",
     swatchRing: "color-mix(in srgb, var(--mio-text) 12%, transparent)",
+    swatchInkFg: "#FFFFFF",
     previewScrim: "color-mix(in srgb, var(--mio-text) 6%, transparent)",
     folderTrough: isDark
       ? "color-mix(in srgb, #000000 26%, var(--mio-bg))"
       : "color-mix(in srgb, var(--mio-text) 13%, var(--mio-surface-container))",
     flow: { ...flow },
     ink: resolveInkSlots(ink, isDark, p.text, p.textMuted, false),
+    codeHighlight: { ...codeHighlight },
     packVars: {},
   };
 }

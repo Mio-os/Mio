@@ -1,4 +1,5 @@
 import {
+  CODE_HIGHLIGHT_KEYS,
   INK_SLOTS,
   StyleSystemNotInitializedError,
   type BaseColorInput,
@@ -200,6 +201,7 @@ function writeResolvedStyleColorsToDocument(
   root.style.colorScheme = baseInput.isDark ? "dark" : "light";
 
   root.style.setProperty("--mio-bg", colors.bg.trim());
+  root.style.removeProperty("background-color");
   root.style.setProperty("--mio-surface", colors.surface.trim());
   root.style.setProperty("--mio-surface-low", colors.surfaceLow.trim());
   root.style.setProperty("--mio-surface-container", colors.surfaceContainer.trim());
@@ -224,6 +226,7 @@ function writeResolvedStyleColorsToDocument(
   root.style.setProperty("--mio-ambient-image-scrim", colors.ambientImageScrim.trim());
   root.style.setProperty("--mio-switch-thumb", colors.switchThumb.trim());
   root.style.setProperty("--mio-swatch-ring", colors.swatchRing.trim());
+  root.style.setProperty("--mio-swatch-ink-fg", colors.swatchInkFg.trim());
   root.style.setProperty("--mio-preview-scrim", colors.previewScrim.trim());
   root.style.setProperty("--mio-folder-trough", colors.folderTrough.trim());
 
@@ -233,20 +236,21 @@ function writeResolvedStyleColorsToDocument(
   root.style.setProperty("--mio-flow-subagent", colors.flow.subagent.trim());
   root.style.setProperty("--mio-flow-pin-active-shadow", colors.flow.pinActiveShadow.trim());
 
-  const effectiveInkId =
-    pack.colorPolicy === "locked" || pack.suspensions.suspendInkPack
-      ? "standard"
-      : baseInput.ink.id;
-  root.dataset.inkPack = effectiveInkId;
+  for (const key of CODE_HIGHLIGHT_KEYS) {
+    root.style.setProperty(`--mio-code-${key}`, colors.codeHighlight[key].trim());
+  }
+
+  const forceSolidInk = pack.colorPolicy === "locked" || pack.suspensions.suspendInkPack;
   for (const slot of INK_SLOTS) {
     const fill = colors.ink[slot];
     const datasetKey = `ink${slot[0].toUpperCase()}${slot.slice(1)}Mode`;
-    if (fill.kind === "gradient") {
+    if (!forceSolidInk && fill.kind === "gradient") {
       root.style.setProperty(`--mio-ink-${slot}-color`, fill.fallback.trim());
       root.style.setProperty(`--mio-ink-${slot}-bg`, fill.css.trim());
       root.dataset[datasetKey] = "gradient";
     } else {
-      root.style.setProperty(`--mio-ink-${slot}-color`, fill.color.trim());
+      const solidColor = fill.kind === "gradient" ? fill.fallback.trim() : fill.color.trim();
+      root.style.setProperty(`--mio-ink-${slot}-color`, solidColor);
       root.style.setProperty(`--mio-ink-${slot}-bg`, "none");
       root.dataset[datasetKey] = "solid";
     }
@@ -267,11 +271,6 @@ function writeResolvedStyleColorsToDocument(
   root.dataset.motionMode = pack.tokens.motion.paradigm;
   root.dataset.pressFeedback = pack.tokens.motion.pressFeedback;
   root.dataset.suspendsWallpaper = pack.suspensions.suspendWallpaper ? "true" : "false";
-  root.dataset.suspendsInkPack =
-    pack.suspensions.suspendInkPack || pack.colorPolicy === "locked" ? "true" : "false";
-  root.dataset.suspendsAvatarSurge = pack.suspensions.suspendAvatarSurge ? "true" : "false";
-  root.dataset.suspendsMessageBubble = pack.suspensions.suspendMessageBubble ? "true" : "false";
-  root.dataset.bleedsLiveContent = pack.chromeMeta.bleedsLiveContent ? "true" : "false";
 }
 
 function writeStylePackDatasetAttributes(
@@ -287,7 +286,6 @@ function writeStylePackDatasetAttributes(
     : pack.suspensions.suspendWallpaper
       ? "none"
       : "background_only";
-  root.dataset.surfacePack = pack.id;
   root.dataset.surfaceCanvas = canvasMode;
 }
 
@@ -360,15 +358,6 @@ export function resetDocumentToFallbackStylePack(
   root.dataset.motionMode = fallbackPack.tokens.motion.paradigm;
   root.dataset.pressFeedback = fallbackPack.tokens.motion.pressFeedback;
   root.dataset.suspendsWallpaper = fallbackPack.suspensions.suspendWallpaper ? "true" : "false";
-  root.dataset.suspendsInkPack =
-    fallbackPack.suspensions.suspendInkPack || fallbackPack.colorPolicy === "locked"
-      ? "true"
-      : "false";
-  root.dataset.suspendsAvatarSurge = fallbackPack.suspensions.suspendAvatarSurge ? "true" : "false";
-  root.dataset.suspendsMessageBubble = fallbackPack.suspensions.suspendMessageBubble
-    ? "true"
-    : "false";
-  root.dataset.bleedsLiveContent = fallbackPack.chromeMeta.bleedsLiveContent ? "true" : "false";
 
   syncValidatedPackVars(root, {});
   for (let i = root.style.length - 1; i >= 0; i--) {

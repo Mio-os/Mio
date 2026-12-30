@@ -5,6 +5,7 @@ import {
   Button,
   ContentReveal,
   DefaultChatTurnProcessChrome,
+  NativeButton,
   Surface,
   useStylePackChatStage,
 } from "@/designsystem";
@@ -360,20 +361,12 @@ export const TurnProcessStepRow = memo(function TurnProcessStepRow({
     <ContentReveal visible={expanded} releaseWhenClosed={part.type !== "thinking"}>
       <div className="mt-1 flex flex-col gap-1.5">
         {part.type === "thinking" && (
-          <div
-            role="button"
-            tabIndex={0}
+          <NativeButton
             onClick={handleThinkingBodyClick}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" || e.key === " ") {
-                e.preventDefault();
-                handleThinkingBodyClick();
-              }
-            }}
-            className="mio-ink-thinking cursor-pointer select-text whitespace-pre-wrap py-0.5 text-mio-sm leading-relaxed"
+            className="mio-ink-thinking block w-full cursor-pointer select-text whitespace-pre-wrap border-0 bg-transparent p-0 py-0.5 text-left text-mio-sm leading-relaxed"
           >
             {part.content || "…"}
-          </div>
+          </NativeButton>
         )}
         {part.type === "tool" && (
           <>

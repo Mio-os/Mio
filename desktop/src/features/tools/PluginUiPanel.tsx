@@ -3,7 +3,11 @@ import { useShallow } from "zustand/react/shallow";
 import { extractPluginUi } from "@/api/pluginAdapter";
 import type { InstalledPlugin } from "@/api/configTypes";
 import type { MioBackendClient } from "@/api/mioClient";
-import { AppIcons, isSafeStyleKitCssValue } from "@/designsystem";
+import {
+  AppIcons,
+  isSafeStyleKitCssValue,
+  isSyntacticallySafeStyleKitId,
+} from "@/designsystem";
 import { useNodeStore } from "@/store/nodeStore";
 import { useThemeStore } from "@/store/themeStore";
 
@@ -32,6 +36,13 @@ const THEME_VARS = [
   "--mio-font-ui",
   "--mio-font-mono",
   "--mio-chat-font-family",
+  "--mio-radius-xs",
+  "--mio-radius-sm",
+  "--mio-radius-md",
+  "--mio-radius-lg",
+  "--mio-border-hairline",
+  "--mio-space-sm",
+  "--mio-space-base",
 ];
 
 const PLUGIN_UI_BRIDGE_SHIM = `<script id="mio-plugin-bridge">(function(){
@@ -107,6 +118,34 @@ function buildThemeStyleTag(resolvedMode: "light" | "dark"): string {
     document.documentElement.dataset.mode === "dark" || resolvedMode === "dark" ? "dark" : "light";
   const aliasRule = "--mio-surface-2:var(--mio-surface-container);";
   return `<style id="mio-plugin-theme">:root{color-scheme:${scheme};${rules}${aliasRule}}body{color:var(--mio-text);background:transparent;}</style>`;
+}
+
+const VALID_PLUGIN_MOTION_MODES = new Set(["smooth", "expressive", "stepped", "instant"]);
+
+function injectThemeAttrsAndHead(html: string, snippet: string, resolvedMode: "light" | "dark"): string {
+  const rootDs = typeof document !== "undefined" ? document.documentElement.dataset : undefined;
+  const scheme = rootDs?.mode === "dark" || resolvedMode === "dark" ? "dark" : "light";
+  const rawKit = rootDs?.styleKit;
+  const safeKit = rawKit && isSyntacticallySafeStyleKitId(rawKit) ? rawKit : "";
+  const rawMotion = rootDs?.motionMode;
+  const safeMotion = rawMotion && VALID_PLUGIN_MOTION_MODES.has(rawMotion) ? rawMotion : "";
+  const dataAttrs = [
+    `data-mode="${scheme}"`,
+    safeKit ? `data-style-kit="${safeKit}"` : "",
+    safeMotion ? `data-motion-mode="${safeMotion}"` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  let out = injectIntoHead(html, snippet);
+  out = out.replace(/<html([^>]*)>/i, (_m, attrs: string) => {
+    const cleanedAttrs = attrs.replace(
+      /\s+data-(?:mode|style-kit|motion-mode)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi,
+      "",
+    );
+    return `<html${cleanedAttrs} ${dataAttrs}>`;
+  });
+  return out;
 }
 
 function injectIntoHead(html: string, snippet: string): string {
@@ -251,7 +290,11 @@ export function PluginUiPanel({ plugin }: PluginUiPanelProps) {
   const html = useMemo(() => {
     if (bundledBaseHtml === null) return null;
     void themeSnap;
-    return injectIntoHead(bundledBaseHtml, buildThemeStyleTag(themeSnap.resolvedMode));
+    return injectThemeAttrsAndHead(
+      bundledBaseHtml,
+      buildThemeStyleTag(themeSnap.resolvedMode),
+      themeSnap.resolvedMode,
+    );
   }, [bundledBaseHtml, themeSnap]);
 
   useLayoutEffect(() => {

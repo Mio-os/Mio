@@ -24,6 +24,7 @@ export {
 } from "./core/styleTuning";
 
 export {
+  CODE_HIGHLIGHT_KEYS,
   INK_SLOTS,
   SWATCH_FAN_OFFSETS_PX,
   StyleSystemNotInitializedError,
@@ -41,6 +42,7 @@ export {
   type InkFill,
   type InkPackDefinition,
   type BaseFlowColors,
+  type ResolvedCodeHighlightColors,
   type BaseColorInput,
   type ThemeSwatchLayer,
   type ThemeSwatchDeck,
@@ -103,7 +105,7 @@ export {
   type ExternalStylePackValidationResult,
 } from "./core/externalStylePackValidator";
 
-export { buildStyleKitCssRule } from "./core/styleKitCssCompiler";
+export { buildStyleKitCssRule, getNeutralPreviewShadowPins } from "./core/styleKitCssCompiler";
 
 export {
   bootstrapStyleSystem,
@@ -270,6 +272,7 @@ export {
 } from "./components/StyleTuningPanel";
 export { ListRow, type ListRowProps } from "./components/ListRow";
 export {
+  DefaultOptionRow,
   OptionRow,
   OptionSectionHeader,
   MenuDivider,
@@ -303,6 +306,9 @@ export {
   type StatusDotTone,
 } from "./components/Badge";
 export {
+  NativeButton,
+} from "./components/buttonBase";
+export {
   Button,
   ButtonLabel,
   type ButtonProps,
@@ -318,8 +324,10 @@ export {
   TextArea,
   Select,
   SettingRow,
+  DefaultNumberField,
   NumberField,
   Slider,
+  DefaultCheckbox,
   Checkbox,
   SwitchRow,
   StatusBanner,
