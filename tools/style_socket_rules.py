@@ -219,8 +219,13 @@ SURFACE_FILL_ALIAS_RE = re.compile(
     r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceFill\s+as\s+(" + _ALIAS_IDENT_PAT + r")(?![A-Za-z0-9_])",
     re.MULTILINE,
 )
-SURFACE_FILL_SOLID_STATIC_RE = re.compile(
-    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceFill\s*\.\s*(\*|Solid)(?![A-Za-z0-9_])(?:\s+as\s+(" + _ALIAS_IDENT_PAT + r"))?",
+SURFACE_FILL_VARIANT_NAMES = ("Solid", "Grain", "Gradient", "Image", "Glass")
+SURFACE_FILL_VARIANT_STATIC_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)*SurfaceFill\s*\.\s*(\*|"
+    + "|".join(SURFACE_FILL_VARIANT_NAMES)
+    + r")(?![A-Za-z0-9_])(?:\s+as\s+("
+    + _ALIAS_IDENT_PAT
+    + r"))?",
     re.MULTILINE,
 )
 
@@ -301,8 +306,16 @@ S6_IMPORT_ANIMATED_VISIBILITY_ALIAS_RE = re.compile(
     + r"(?![A-Za-z0-9_])",
     re.MULTILINE,
 )
+S6_ANIMATED_CONTENT_RE = re.compile(r"(?<![A-Za-z0-9_])AnimatedContent\s*(?:<[^>]+>\s*)?\(")
+S6_IMPORT_ANIMATED_CONTENT_ALIAS_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*AnimatedContent\s+as\s+"
+    + _ALIAS_IDENT_PAT
+    + r"(?![A-Za-z0-9_])",
+    re.MULTILINE,
+)
 S6_ENTER_ARG_RE = re.compile(r"^enter\s*=")
 S6_EXIT_ARG_RE = re.compile(r"^exit\s*=")
+S6_TRANSITION_SPEC_ARG_RE = re.compile(r"^transitionSpec\s*=")
 S6_TRANSITION_CALL_RE = re.compile(
     r"(?:(?<![A-Za-z0-9_.`])|\bandroidx\s*\.\s*compose\s*\.\s*animation\s*\.\s*)("
     r"fadeIn|fadeOut|scaleIn|scaleOut"
@@ -522,25 +535,32 @@ def _scan_s3_surface_bypasses(
                 f"[S3 surface-bypass] {rel}:{lineno} ({' '.join(m.group(0).split())} — use LocalSurfaceEngine.current.surface(SurfaceSlot.*) or theme/style/ semantic helpers)"
             )
 
-    # 2) Direct SurfaceStyle(...SurfaceFill.Solid(...)) via balanced-paren scan
+    # 2) Direct SurfaceStyle(...) and SurfaceFill.<Variant>(...) constructions
     sf_aliases = {m.group(1) for m in SURFACE_FILL_ALIAS_RE.finditer(clean_unwrapped)}
-    solid_ctors: set[str] = set()
-    for m in SURFACE_FILL_SOLID_STATIC_RE.finditer(clean_unwrapped):
+    fill_ctors: set[str] = set()
+    for m in SURFACE_FILL_VARIANT_STATIC_RE.finditer(clean_unwrapped):
         sym, alias = m.group(1), m.group(2)
         if sym == "*":
-            solid_ctors.add("Solid")
-        elif sym == "Solid":
-            solid_ctors.add(alias or "Solid")
+            fill_ctors.update(SURFACE_FILL_VARIANT_NAMES)
+        elif sym in SURFACE_FILL_VARIANT_NAMES:
+            fill_ctors.add(alias or sym)
 
+    variant_pat = "|".join(SURFACE_FILL_VARIANT_NAMES)
+    any_fill_parts = [r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))SurfaceFill\s*\.\s*(?:" + variant_pat + r")\s*\("]
     solid_fill_parts = [r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))SurfaceFill\s*\.\s*Solid\s*\("]
     if sf_aliases:
-        solid_fill_parts.append(
-            r"(?<![A-Za-z0-9_.`])(?:" + "|".join(re.escape(a) for a in sorted(sf_aliases)) + r")\s*\.\s*Solid\s*\("
+        alias_pat = "|".join(re.escape(a) for a in sorted(sf_aliases))
+        any_fill_parts.append(
+            r"(?<![A-Za-z0-9_.`])(?:" + alias_pat + r")\s*\.\s*(?:" + variant_pat + r")\s*\("
         )
-    if solid_ctors:
         solid_fill_parts.append(
-            r"(?<![A-Za-z0-9_.`])(?:" + "|".join(re.escape(c) for c in sorted(solid_ctors)) + r")\s*\("
+            r"(?<![A-Za-z0-9_.`])(?:" + alias_pat + r")\s*\.\s*Solid\s*\("
         )
+    if fill_ctors:
+        any_fill_parts.append(
+            r"(?<![A-Za-z0-9_.`])(?:" + "|".join(re.escape(c) for c in sorted(fill_ctors)) + r")\s*\("
+        )
+    any_fill_re = re.compile("|".join(any_fill_parts))
     solid_fill_re = re.compile("|".join(solid_fill_parts))
 
     ss_aliases = {m.group(1) for m in SURFACE_STYLE_ALIAS_RE.finditer(clean_unwrapped)}
@@ -561,23 +581,24 @@ def _scan_s3_surface_bypasses(
         if args_end is None:
             continue
         args_text = clean_norm[m.end() : args_end - 1]
-        if solid_fill_re.search(args_text):
-            flagged_spans.append((m.start(), args_end))
-            errors.append(
-                f"[S3 surface-bypass] {rel}:{lineno} (direct SurfaceStyle(SurfaceFill.Solid(...)) — use LocalSurfaceEngine.current.surface(SurfaceSlot.*) or theme/style/ semantic helpers)"
-            )
+        flagged_spans.append((m.start(), args_end))
+        label = "SurfaceStyle(SurfaceFill.Solid(...))" if solid_fill_re.search(args_text) else "SurfaceStyle(...)"
+        errors.append(
+            f"[S3 surface-bypass] {rel}:{lineno} (direct {label} — use LocalSurfaceEngine.current.surface(SurfaceSlot.*) or theme/style/ semantic helpers)"
+        )
 
-    # 3) Standalone SurfaceFill.Solid(...) outside already-flagged SurfaceStyle(...) spans
-    #    (catches `.copy(fill = SurfaceFill.Solid(...))` and variable extraction bypasses)
-    for m in solid_fill_re.finditer(clean_norm):
+    # 3) Standalone SurfaceFill.<Variant>(...) outside already-flagged SurfaceStyle(...) spans
+    #    (catches `.copy(fill = SurfaceFill.Solid/Gradient(...))` and variable extraction bypasses while allowing `is SurfaceFill.Solid ->` reads)
+    for m in any_fill_re.finditer(clean_norm):
         if any(s <= m.start() < e for s, e in flagged_spans):
             continue
         lineno = clean_norm.count("\n", 0, m.start()) + 1
         idx = lineno - 1
         if idx in preview_lines or idx in import_or_pkg_lines:
             continue
+        snippet = " ".join(m.group(0).rstrip("(").split())
         errors.append(
-            f"[S3 surface-bypass] {rel}:{lineno} (direct SurfaceFill.Solid(...) — use LocalSurfaceEngine.current.surface(SurfaceSlot.*) or theme/style/ semantic helpers)"
+            f"[S3 surface-bypass] {rel}:{lineno} (direct {snippet}(...) — use LocalSurfaceEngine.current.surface(SurfaceSlot.*) or theme/style/ semantic helpers)"
         )
 
     return errors
@@ -748,6 +769,11 @@ def scan_business_file(
             s6_hits["s6_animated_visibility"].append(
                 f"[S6 s6_animated_visibility] {rel}:{lineno} (alias AnimatedVisibility import — import directly so enter=/exit= spec audit is enforced)"
             )
+        for m in S6_IMPORT_ANIMATED_CONTENT_ALIAS_RE.finditer(clean_unwrapped):
+            lineno = _import_lineno(clean_unwrapped, m)
+            s6_hits["s6_animated_visibility"].append(
+                f"[S6 s6_animated_visibility] {rel}:{lineno} (alias AnimatedContent import — import directly so transitionSpec= audit is enforced)"
+            )
 
         for m in S6_SHAPES_RE.finditer(clean_norm):
             lineno = clean_norm.count("\n", 0, m.start()) + 1
@@ -827,6 +853,21 @@ def scan_business_file(
             if bare_transitions:
                 s6_hits["s6_animated_visibility"].append(
                     f"[S6 s6_animated_visibility] {rel}:{lineno} (AnimatedVisibility bare {', '.join(bare_transitions)} without animationSpec leaks default spring into Instant/reducedMotion — pass mioTween/mioSpring or EnterTransition.None/ExitTransition.None)"
+                )
+
+        for m in S6_ANIMATED_CONTENT_RE.finditer(clean_norm):
+            lineno = clean_norm.count("\n", 0, m.start()) + 1
+            idx = lineno - 1
+            if idx in preview_lines or idx in import_or_pkg_lines:
+                continue
+            args_end = skip_balanced(clean_norm, m.end() - 1, "(", ")")
+            if args_end is None:
+                continue
+            top_args = split_top_level_args(clean_norm[m.end() : args_end - 1])
+            spec_args = [a for a in top_args if S6_TRANSITION_SPEC_ARG_RE.match(a)]
+            if not spec_args:
+                s6_hits["s6_animated_visibility"].append(
+                    f"[S6 s6_animated_visibility] {rel}:{lineno} (AnimatedContent missing explicit transitionSpec= leaks default fade/scale tween into Instant/reducedMotion)"
                 )
 
         # Also catch standalone bare transition calls (e.g. `val enter = fadeIn(initialAlpha = 0.3f)` or `AnimatedContent`) outside AnimatedVisibility(...)
@@ -1506,6 +1547,12 @@ S9_STATIC_COLOR_IMPORT_RE = re.compile(
     re.MULTILINE,
 )
 S9_TO_COLOR_INT_RE = re.compile(r"\.\s*toColorInt\s*\(")
+S9_TO_COLOR_INT_IMPORT_ALIAS_RE = re.compile(
+    r"(?:^|(?<=;))\s*import\s+androidx\s*\.\s*core\s*\.\s*graphics\s*\.\s*toColorInt\s+as\s+("
+    + _ALIAS_IDENT_PAT
+    + r")(?![A-Za-z0-9_])",
+    re.MULTILINE,
+)
 S9_EMBEDDED_CSS_HEX_RE = re.compile(
     r"\b(?:color|background(?:-color)?|border(?:-color)?|fill|stroke)\s*:\s*#[0-9A-Fa-f]{3,8}\b",
     re.IGNORECASE,
@@ -1557,7 +1604,19 @@ def scan_s9_hardcoded_colors(src: str, rel: str = "<input>.kt") -> list[str]:
             f"[S9 hardcoded-color] {rel}:{lineno} ({snippet} — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of hardcoded color literal)"
         )
 
-    for m in S9_TO_COLOR_INT_RE.finditer(clean_unwrapped):
+    to_color_int_aliases = {m.group(1) for m in S9_TO_COLOR_INT_IMPORT_ALIAS_RE.finditer(clean_unwrapped)}
+    for m in S9_TO_COLOR_INT_IMPORT_ALIAS_RE.finditer(clean_unwrapped):
+        lineno = _import_lineno(clean_unwrapped, m)
+        errors.append(
+            f"[S9 hardcoded-color] {rel}:{lineno} (alias toColorInt import — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of parsing raw color strings)"
+        )
+
+    tci_parts = [r"\.\s*toColorInt\s*\("]
+    for alias in sorted(to_color_int_aliases):
+        tci_parts.append(r"\.\s*" + re.escape(alias) + r"\s*\(")
+    tci_re = re.compile("|".join(tci_parts))
+
+    for m in tci_re.finditer(clean_unwrapped):
         if any(s <= m.start() < e for s, e in import_stmt_spans):
             continue
         lineno = clean_unwrapped.count("\n", 0, m.start()) + 1

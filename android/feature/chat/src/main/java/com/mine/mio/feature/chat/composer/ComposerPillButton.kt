@@ -30,6 +30,8 @@ import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.chat.composer.ComposerPillWaveform.drawPillWaveform
 import com.mine.mio.core.audio.VoiceInputState
 import kotlinx.coroutines.flow.StateFlow
@@ -79,7 +81,12 @@ internal fun ComposerDecorPill(
         )
     } else null
     val extColors = MaterialTheme.extendColors
-    val handleColor = extColors.onScrim
+    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
+    val handleColor = if (sharpGeometry) {
+        MaterialTheme.styleColors.colorScheme.onSurface
+    } else {
+        MaterialTheme.styleColors.colorScheme.onSurfaceVariant
+    }
     val borderStops = remember(extColors) {
         pillBorderColorStops(extColors.pillGlowBlue, extColors.pillGlowRed, extColors.pillGlowYellow, extColors.pillGlowGreen)
     }
@@ -109,7 +116,7 @@ internal fun ComposerDecorPill(
                         .graphicsLayer()
                         .drawWithCache {
                             if (waveform != null) {
-                                onDrawBehind { drawPillWaveform(waveform, handleColor) }
+                                onDrawBehind { drawPillWaveform(waveform, handleColor, sharpGeometry) }
                             } else {
                                 drawDecorPillFace(
                                     handleColor = handleColor,
@@ -118,6 +125,7 @@ internal fun ComposerDecorPill(
                                     awaitingFirstToken = awaitingFirstToken,
                                     pulseAlpha = { pulseAlphaState?.value ?: 1f },
                                     spinDeg = { spinDegState?.value ?: 0f },
+                                    sharpGeometry = sharpGeometry,
                                 )
                             }
                         },

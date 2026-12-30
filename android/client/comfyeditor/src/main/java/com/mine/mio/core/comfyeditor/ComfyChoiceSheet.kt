@@ -229,6 +229,7 @@ private fun ComfyChoicePickerSheet(
 @Composable
 private fun ChoiceOptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
     val colors = MaterialTheme.styleColors.colorScheme
+    val selectedFg = LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
     val shape = MaterialTheme.mioShapes.shapeFor(ChoiceOptionCorner)
     val style = LocalSurfaceEngine.current.surface(
         if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card,
@@ -250,7 +251,7 @@ private fun ChoiceOptionRow(text: String, selected: Boolean, onClick: () -> Unit
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyMedium,
-                color = if (selected) colors.primary else colors.onSurface,
+                color = if (selected) selectedFg else colors.onSurface,
                 fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
@@ -260,7 +261,7 @@ private fun ChoiceOptionRow(text: String, selected: Boolean, onClick: () -> Unit
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
-                    tint = colors.primary,
+                    tint = selectedFg,
                     modifier = Modifier.size(ChoiceCheckSize),
                 )
             }

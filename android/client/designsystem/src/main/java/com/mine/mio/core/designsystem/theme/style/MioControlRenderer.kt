@@ -328,6 +328,7 @@ interface MioControlRenderer {
         selected: T?,
         onSelect: (T) -> Unit,
         modifier: Modifier = Modifier,
+        fullWidth: Boolean = true,
         selectable: (T) -> Boolean = { true },
         label: @Composable (T) -> String,
     )

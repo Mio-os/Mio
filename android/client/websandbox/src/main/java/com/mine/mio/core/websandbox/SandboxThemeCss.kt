@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.toArgb
 object SandboxThemeCss {
 
     // 所有键严格限定在官方 McpUiStyleVariableKey 枚举白名单内，确保通过 @modelcontextprotocol/ext-apps 严格 Zod 校验。
-    fun variables(scheme: ColorScheme): Map<String, String> = linkedMapOf(
+    fun variables(scheme: ColorScheme, sharpGeometry: Boolean = false): Map<String, String> = linkedMapOf(
         "--color-background-primary" to scheme.background.toCssHex(),
         "--color-background-secondary" to scheme.surfaceContainer.toCssHex(),
         "--color-background-tertiary" to scheme.surfaceContainerHigh.toCssHex(),
@@ -30,22 +30,22 @@ object SandboxThemeCss {
         "--color-ring-secondary" to scheme.secondary.toCssHex(),
         "--color-ring-info" to scheme.primary.toCssHex(),
         "--color-ring-danger" to scheme.error.toCssHex(),
-        "--border-radius-xs" to "4px",
-        "--border-radius-sm" to "8px",
-        "--border-radius-md" to "12px",
-        "--border-radius-lg" to "16px",
-        "--border-radius-full" to "9999px",
+        "--border-radius-xs" to if (sharpGeometry) "0px" else "4px",
+        "--border-radius-sm" to if (sharpGeometry) "0px" else "8px",
+        "--border-radius-md" to if (sharpGeometry) "0px" else "12px",
+        "--border-radius-lg" to if (sharpGeometry) "0px" else "16px",
+        "--border-radius-full" to if (sharpGeometry) "0px" else "9999px",
     )
 
-    fun styleTag(scheme: ColorScheme, dark: Boolean): String {
-        val decls = variables(scheme).entries.joinToString(";") { (k, v) -> "$k:$v" }
+    fun styleTag(scheme: ColorScheme, dark: Boolean, sharpGeometry: Boolean = false): String {
+        val decls = variables(scheme, sharpGeometry).entries.joinToString(";") { (k, v) -> "$k:$v" }
         val colorScheme = if (dark) "dark" else "light"
         return "<style id=\"mio-theme-vars\">:root{color-scheme:$colorScheme;$decls;}</style>"
     }
 
     // 供已加载文档热切换主题时经 evaluateJavascript 注入更新。
-    fun applyScript(scheme: ColorScheme, dark: Boolean): String {
-        val entries = variables(scheme).entries.joinToString(";") { (k, v) ->
+    fun applyScript(scheme: ColorScheme, dark: Boolean, sharpGeometry: Boolean = false): String {
+        val entries = variables(scheme, sharpGeometry).entries.joinToString(";") { (k, v) ->
             "r.setProperty('$k','$v')"
         }
         val colorScheme = if (dark) "dark" else "light"

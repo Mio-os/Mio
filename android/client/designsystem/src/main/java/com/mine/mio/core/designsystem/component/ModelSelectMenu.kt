@@ -167,68 +167,71 @@ fun ModelSelectMenu(
             dismissOnBackPress = false,
         ),
     ) {
+        val shadowPad = computeDialogOuterShadowPadding(surfaceStyle.outerShadows)
         val menuShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(ModelMenuCorner)
-        if (menuItems.size > LazyListThreshold) {
-            // DropdownMenuPopup 内层 Column 挂 IntrinsicSize.Max，会对子节点询问 maxIntrinsicWidth/Height；
-            // > 20 项时列表高度必然超过 ModelMenuMaxHeight，使用固定 size(menuWidth, ModelMenuMaxHeight)
-            // 可让外层 SizeNode 直接短路固有尺寸查询，避免下探到 LazyColumn(SubcomposeLayout) 抛异常。
-            LazyColumn(
-                modifier = Modifier
-                    .size(width = menuWidth, height = ModelMenuMaxHeight)
-                    .surface(
-                        surfaceStyle,
-                        menuShape,
-                        hazeState,
-                    )
-                    .clip(menuShape),
-            ) {
-                items(
-                    items = menuItems,
-                    key = { it.key },
-                    contentType = { item ->
-                        when (item) {
-                            is ModelMenuItem.Header -> "header"
-                            is ModelMenuItem.Row -> "row"
-                        }
-                    },
-                ) { item ->
-                    ModelMenuItemContent(
-                        item = item,
-                        currentModelId = currentModelId,
-                        onSelect = onSelect,
-                        onDeselect = onDeselect,
-                    )
-                }
-            }
-        } else {
-            Column(
-                modifier = Modifier
-                    .width(menuWidth)
-                    .heightIn(max = ModelMenuMaxHeight)
-                    .surface(
-                        surfaceStyle,
-                        menuShape,
-                        hazeState,
-                    )
-                    .clip(menuShape)
-                    .verticalScroll(rememberScrollState()),
-            ) {
-                if (menuItems.isEmpty()) {
-                    EmptyStateHint(
-                        text = stringResource(R.string.common_empty),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = ModelMenuEmptyVerticalPadding),
-                        scrollable = false,
-                    )
-                } else {
-                    menuItems.forEach { item ->
+        Box(modifier = Modifier.padding(shadowPad)) {
+            if (menuItems.size > LazyListThreshold) {
+                // DropdownMenuPopup 内层 Column 挂 IntrinsicSize.Max，会对子节点询问 maxIntrinsicWidth/Height；
+                // > 20 项时列表高度必然超过 ModelMenuMaxHeight，使用固定 size(menuWidth, ModelMenuMaxHeight)
+                // 可让外层 SizeNode 直接短路固有尺寸查询，避免下探到 LazyColumn(SubcomposeLayout) 抛异常。
+                LazyColumn(
+                    modifier = Modifier
+                        .size(width = menuWidth, height = ModelMenuMaxHeight)
+                        .surface(
+                            surfaceStyle,
+                            menuShape,
+                            hazeState,
+                        )
+                        .clip(menuShape),
+                ) {
+                    items(
+                        items = menuItems,
+                        key = { it.key },
+                        contentType = { item ->
+                            when (item) {
+                                is ModelMenuItem.Header -> "header"
+                                is ModelMenuItem.Row -> "row"
+                            }
+                        },
+                    ) { item ->
                         ModelMenuItemContent(
                             item = item,
                             currentModelId = currentModelId,
                             onSelect = onSelect,
                             onDeselect = onDeselect,
                         )
+                    }
+                }
+            } else {
+                Column(
+                    modifier = Modifier
+                        .width(menuWidth)
+                        .heightIn(max = ModelMenuMaxHeight)
+                        .surface(
+                            surfaceStyle,
+                            menuShape,
+                            hazeState,
+                        )
+                        .clip(menuShape)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    if (menuItems.isEmpty()) {
+                        EmptyStateHint(
+                            text = stringResource(R.string.common_empty),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = ModelMenuEmptyVerticalPadding),
+                            scrollable = false,
+                        )
+                    } else {
+                        menuItems.forEach { item ->
+                            ModelMenuItemContent(
+                                item = item,
+                                currentModelId = currentModelId,
+                                onSelect = onSelect,
+                                onDeselect = onDeselect,
+                            )
+                        }
                     }
                 }
             }

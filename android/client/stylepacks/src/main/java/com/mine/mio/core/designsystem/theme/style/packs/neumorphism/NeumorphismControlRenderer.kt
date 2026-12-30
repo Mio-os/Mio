@@ -95,9 +95,20 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         enabled: Boolean,
         defaultEnabledColor: Color,
     ): Color {
-        val fallback = if (enabled) defaultEnabledColor else MaterialTheme.textColors.disabled
-        return (if (enabled) colors?.contentColor else colors?.disabledContentColor)
-            ?.takeOrElse { fallback } ?: fallback
+        val scheme = MaterialTheme.styleColors.colorScheme
+        if (!enabled) {
+            val fallback = MaterialTheme.textColors.disabled
+            return colors?.disabledContentColor?.takeOrElse { fallback } ?: fallback
+        }
+        if (colors != null) {
+            return resolveMonolithIconTint(
+                plateColor = scheme.surface,
+                candidateContent = colors.contentColor,
+                candidateContainer = colors.containerColor,
+                fallback = defaultEnabledColor,
+            )
+        }
+        return defaultEnabledColor
     }
 
     @Composable
@@ -224,18 +235,20 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
     ) {
         val kit = LocalMioStyleKit.current
         val scheme = MaterialTheme.styleColors.colorScheme
-        val defaultColor = if (active) scheme.primary else MaterialTheme.textColors.disabled
-        val candidateContent = if (active) colors?.contentColor else colors?.disabledContentColor
-        val candidateContainer = if (active) colors?.containerColor else colors?.disabledContainerColor
-        val resolvedColor = if (active) {
+        val candidateContent = if (enabled) colors?.contentColor else colors?.disabledContentColor
+        val candidateContainer = if (enabled) colors?.containerColor else colors?.disabledContainerColor
+        val baseFallback = if (active) scheme.primary else scheme.onSurfaceVariant
+        val resolvedColor = if (!enabled) {
+            candidateContent?.takeOrElse { MaterialTheme.textColors.disabled } ?: MaterialTheme.textColors.disabled
+        } else if (colors != null || active) {
             resolveMonolithIconTint(
                 plateColor = scheme.surface,
                 candidateContent = candidateContent,
                 candidateContainer = candidateContainer,
-                fallback = defaultColor,
+                fallback = baseFallback,
             )
         } else {
-            candidateContent?.takeOrElse { defaultColor } ?: defaultColor
+            baseFallback
         }
         TactileFilledIconButton(
             onClick = onClick,
@@ -415,10 +428,11 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
         selected: T?,
         onSelect: (T) -> Unit,
         modifier: Modifier,
+        fullWidth: Boolean,
         selectable: (T) -> Boolean,
         label: @Composable (T) -> String,
     ) {
-        SocketSegmentedTrack(modifier = modifier) {
+        SocketSegmentedTrack(modifier = modifier, fullWidth = fullWidth) {
             options.forEach { option ->
                 SocketSegmentItem(
                     text = label(option),
@@ -426,7 +440,8 @@ object NeumorphismControlRenderer : DefaultControlRenderer() {
                     enabled = selectable(option),
                     showAccentDot = true,
                     onClick = { onSelect(option) },
-                    modifier = Modifier.weight(1f),
+                    modifier = if (fullWidth) Modifier.weight(1f) else Modifier,
+                    fullWidth = fullWidth,
                 )
             }
         }

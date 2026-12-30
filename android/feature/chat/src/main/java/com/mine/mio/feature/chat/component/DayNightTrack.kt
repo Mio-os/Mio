@@ -57,8 +57,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
-import com.mine.mio.core.designsystem.theme.style.SurfaceFill
-import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataGradientTrackSurface
 import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
@@ -126,10 +125,14 @@ internal fun DayTrack(
     }
     val scheme = MaterialTheme.styleColors.colorScheme
     val trackShape = MaterialTheme.mioShapes.pill
-    val leftStyle = SurfaceStyle(
-        fill = SurfaceFill.Gradient(
-            listOf(scheme.primary.copy(alpha = TrackLeftStartAlpha), scheme.primary.copy(alpha = TrackLeftEndAlpha)),
+    val instant = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
+    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
+    val leftStyle = dataGradientTrackSurface(
+        colors = listOf(
+            scheme.primary.copy(alpha = TrackLeftStartAlpha),
+            scheme.primary.copy(alpha = TrackLeftEndAlpha),
         ),
+        solidFallback = instant || sharpGeometry,
     )
     val rightStyle = dataTrackSurface(scheme.onSurface.copy(alpha = TrackRightAlpha))
     BoxWithConstraints(modifier.height(ThumbZoneHeight)) {
@@ -194,7 +197,9 @@ private fun DayThumb(
     val scaleState: androidx.compose.runtime.State<Float>?
     val alphaState: androidx.compose.runtime.State<Float>?
     val instant = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
-    val animate = active && !instant && LocalNavForeground.current
+    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
+    val allowGlow = !instant && !sharpGeometry
+    val animate = active && allowGlow && LocalNavForeground.current
     if (animate) {
         val breath = rememberInfiniteTransition(label = "dayNightBreath")
         val breathSpec = infiniteRepeatable<Float>(
@@ -210,29 +215,31 @@ private fun DayThumb(
     val glowColor = MaterialTheme.styleColors.colorScheme.primary.copy(alpha = ThumbGlowAlpha)
     val scheme = MaterialTheme.styleColors.colorScheme
     Box(modifier.size(ThumbSize)) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .graphicsLayer {
-                    val s = scaleState?.value ?: 1f
-                    scaleX = s
-                    scaleY = s
-                    alpha = alphaState?.value ?: 0.85f
-                }
-                .drawWithCache {
-                    val radius = size.minDimension / 2f
-                    val centerOffset = Offset(size.width / 2f, size.height / 2f)
-                    val brush = Brush.radialGradient(
-                        0f to glowColor,
-                        0.7f to Color.Transparent,
-                        center = centerOffset,
-                        radius = radius.coerceAtLeast(1f),
-                    )
-                    onDrawBehind {
-                        drawCircle(brush = brush, radius = radius, center = centerOffset)
+        if (allowGlow) {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val s = scaleState?.value ?: 1f
+                        scaleX = s
+                        scaleY = s
+                        alpha = alphaState?.value ?: 0.85f
                     }
-                },
-        )
+                    .drawWithCache {
+                        val radius = size.minDimension / 2f
+                        val centerOffset = Offset(size.width / 2f, size.height / 2f)
+                        val brush = Brush.radialGradient(
+                            0f to glowColor,
+                            0.7f to Color.Transparent,
+                            center = centerOffset,
+                            radius = radius.coerceAtLeast(1f),
+                        )
+                        onDrawBehind {
+                            drawCircle(brush = brush, radius = radius, center = centerOffset)
+                        }
+                    },
+            )
+        }
         val swapFadeSpec = mioTween<Float>(IconSwapMillis)
         val swapPopSpec = mioTween<Float>(IconSwapMillis, easing = IconPopEasing)
         val iconPack = LocalMioIconPack.current

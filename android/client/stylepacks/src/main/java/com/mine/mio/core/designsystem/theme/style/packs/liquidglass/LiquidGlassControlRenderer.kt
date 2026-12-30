@@ -417,10 +417,11 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
         selected: T?,
         onSelect: (T) -> Unit,
         modifier: Modifier,
+        fullWidth: Boolean,
         selectable: (T) -> Boolean,
         label: @Composable (T) -> String,
     ) {
-        SocketSegmentedTrack(modifier = modifier) {
+        SocketSegmentedTrack(modifier = modifier, fullWidth = fullWidth) {
             options.forEach { option ->
                 SocketSegmentItem(
                     text = label(option),
@@ -428,7 +429,8 @@ object LiquidGlassControlRenderer : DefaultControlRenderer() {
                     enabled = selectable(option),
                     showAccentDot = false,
                     onClick = { onSelect(option) },
-                    modifier = Modifier.weight(1f),
+                    modifier = if (fullWidth) Modifier.weight(1f) else Modifier,
+                    fullWidth = fullWidth,
                 )
             }
         }

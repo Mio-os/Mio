@@ -144,6 +144,7 @@ private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
     val colors = MaterialTheme.styleColors.colorScheme
     val canvasBg = LocalSurfaceEngine.current.insetContainerColor()
     val outputColor = MaterialTheme.extendColors.green6
+    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
     val latestLayout = rememberUpdatedState(layout)
     val bounds = computeWorldBounds(state, layout)
 
@@ -175,10 +176,10 @@ private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
     ) {
         drawRoundRect(
             color = canvasBg,
-            cornerRadius = CornerRadius(MinimapCanvasCorner.toPx()),
+            cornerRadius = if (sharpGeometry) CornerRadius.Zero else CornerRadius(MinimapCanvasCorner.toPx()),
         )
         val projection = projectBounds(bounds, size) ?: return@Canvas
-        val nodeCorner = CornerRadius(MinimapNodeCorner.toPx())
+        val nodeCorner = if (sharpGeometry) CornerRadius.Zero else CornerRadius(MinimapNodeCorner.toPx())
         for (card in layout.cards.values) {
             val pos = state.position(card.id)
             val left = projection.offsetX + (pos.x - bounds.left) * projection.scale
@@ -203,7 +204,7 @@ private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
                 color = colors.onSurface.copy(alpha = 0.85f),
                 topLeft = Offset(vx, vy),
                 size = Size(vw.coerceAtLeast(8f), vh.coerceAtLeast(8f)),
-                cornerRadius = CornerRadius(MinimapViewportCorner.toPx()),
+                cornerRadius = if (sharpGeometry) CornerRadius.Zero else CornerRadius(MinimapViewportCorner.toPx()),
                 style = Stroke(width = MinimapViewportStroke.toPx()),
             )
         }

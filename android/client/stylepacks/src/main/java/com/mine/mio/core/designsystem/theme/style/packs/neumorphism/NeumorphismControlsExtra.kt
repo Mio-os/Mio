@@ -148,6 +148,7 @@ internal fun TactileSocketButton(
     } else {
         contentPadding
     }
+    val providerFg = compensateLayerAlpha(contentColor, enabled)
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else DisabledControlAlpha)
@@ -175,10 +176,10 @@ internal fun TactileSocketButton(
                     modifier = Modifier
                         .size(ControlLedDotSize)
                         .clip(CircleShape)
-                        .background(contentColor),
+                        .background(providerFg),
                 )
             }
-            CompositionLocalProvider(LocalContentColor provides contentColor) {
+            CompositionLocalProvider(LocalContentColor provides providerFg) {
                 ProvideTextStyle(MaterialTheme.typography.labelLarge) { content() }
             }
         }
@@ -203,9 +204,10 @@ internal fun TactileTextButton(
     } else {
         Modifier
     }
+    val layerAlpha = if (enabled || contentColor.alpha < 1f) 1f else DisabledControlAlpha
     Box(
         modifier = modifier
-            .alpha(if (enabled) 1f else DisabledControlAlpha)
+            .alpha(layerAlpha)
             .defaultMinSize(minHeight = TactileButtonMinHeight)
             .then(pressedMod),
         contentAlignment = Alignment.Center,
@@ -249,9 +251,10 @@ internal fun TactileIconButton(
     } else {
         Modifier
     }
+    val layerAlpha = if (enabled || contentColor.alpha < 1f) 1f else DisabledControlAlpha
     Box(
         modifier = modifier
-            .alpha(if (enabled) 1f else DisabledControlAlpha)
+            .alpha(layerAlpha)
             .defaultMinSize(minWidth = Dimens.touchTargetMin, minHeight = Dimens.touchTargetMin)
             .then(pressedMod),
         contentAlignment = Alignment.Center,
@@ -290,6 +293,7 @@ internal fun TactileFilledIconButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val slot = if (active && !(pressed && enabled)) SurfaceSlot.ControlRaised else SurfaceSlot.ControlInset
     val fg = contentColor ?: if (active) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.textColors.disabled
+    val providerFg = compensateLayerAlpha(fg, enabled)
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else DisabledControlAlpha)
@@ -310,10 +314,17 @@ internal fun TactileFilledIconButton(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            CompositionLocalProvider(LocalContentColor provides fg) { content() }
+            CompositionLocalProvider(LocalContentColor provides providerFg) { content() }
         }
     }
 }
+
+private fun compensateLayerAlpha(color: Color, enabled: Boolean): Color =
+    if (!enabled && color.alpha > 0f && color.alpha < 1f) {
+        color.copy(alpha = (color.alpha / DisabledControlAlpha).coerceAtMost(1f))
+    } else {
+        color
+    }
 
 @Composable
 internal fun TactileCheckbox(

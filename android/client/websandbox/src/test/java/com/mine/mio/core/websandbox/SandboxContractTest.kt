@@ -220,5 +220,22 @@ class SandboxContractTest {
         assertNotEquals(lightVars["--color-background-primary"], darkVars["--color-background-primary"])
         assertTrue(SandboxThemeCss.styleTag(darkColorScheme(), dark = true).contains("color-scheme:dark"))
         assertTrue(SandboxThemeCss.applyScript(lightColorScheme(), dark = false).contains("setProperty('--color-background-primary'"))
+
+        val sharpVars = SandboxThemeCss.variables(lightColorScheme(), sharpGeometry = true)
+        listOf(
+            "--border-radius-xs",
+            "--border-radius-sm",
+            "--border-radius-md",
+            "--border-radius-lg",
+            "--border-radius-full",
+        ).forEach { key ->
+            assertEquals("0px", sharpVars[key], "sharpGeometry=true must emit 0px for $key")
+        }
+        val sharpTag = SandboxThemeCss.styleTag(lightColorScheme(), dark = false, sharpGeometry = true)
+        assertTrue(sharpTag.contains("--border-radius-full:0px"))
+        assertFalse(sharpTag.contains("9999px"))
+        val sharpScript = SandboxThemeCss.applyScript(darkColorScheme(), dark = true, sharpGeometry = true)
+        assertTrue(sharpScript.contains("setProperty('--border-radius-md','0px')"))
+        assertFalse(sharpScript.contains("12px"))
     }
 }

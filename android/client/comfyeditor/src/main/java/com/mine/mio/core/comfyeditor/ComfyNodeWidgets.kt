@@ -206,7 +206,7 @@ private fun MultilineWidgetBox(widget: CardWidget) {
 @Composable
 private fun NodeWidgetsPreview() {
     MioTheme(darkTheme = true) {
-        Column(Modifier.surface(pageCanvasSurface(MaterialTheme.colorScheme.surfaceContainerHigh), RectangleShape).padding(12.dp)) {
+        Column(Modifier.surface(pageCanvasSurface(MaterialTheme.styleColors.colorScheme.surfaceContainerHigh), RectangleShape).padding(12.dp)) {
             NodeWidgetsColumn(
                 widgets = listOf(
                     CardWidget("steps", "步数", "20", WidgetKind.CAPSULE, null, false, 0f, 26f),

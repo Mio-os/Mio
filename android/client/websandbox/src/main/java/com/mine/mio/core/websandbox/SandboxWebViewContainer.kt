@@ -31,6 +31,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.styleColors
@@ -49,6 +50,7 @@ fun SandboxWebViewContainer(
     val appContext = LocalContext.current.applicationContext
     val colorScheme = MaterialTheme.styleColors.colorScheme
     val dark = LocalDarkMode.current
+    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
     var reloadNonce by remember(key) { mutableIntStateOf(0) }
     var crashed by remember(key) { mutableStateOf(false) }
 
@@ -78,8 +80,8 @@ fun SandboxWebViewContainer(
     }
 
     if (syncThemeCss) {
-        LaunchedEffect(webView, colorScheme, dark) {
-            webView.evaluateJavascript(SandboxThemeCss.applyScript(colorScheme, dark), null)
+        LaunchedEffect(webView, colorScheme, dark, sharpGeometry) {
+            webView.evaluateJavascript(SandboxThemeCss.applyScript(colorScheme, dark, sharpGeometry), null)
         }
     }
 

@@ -3,8 +3,10 @@ package com.mine.mio.core.designsystem.component
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -15,7 +17,14 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.ColorSpec
+import com.mine.mio.core.designsystem.theme.style.CompiledSurfacePack
 import com.mine.mio.core.designsystem.theme.style.DesignSystemFakeBootstrapRule
+import com.mine.mio.core.designsystem.theme.style.DesignSystemTestFixtures
+import com.mine.mio.core.designsystem.theme.style.FillSpec
+import com.mine.mio.core.designsystem.theme.style.ShadowLayerSpec
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
 import com.mine.mio.core.model.ModelInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -25,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 // 模型锚定菜单冒烟（Robolectric / JVM）：菜单展开后能完成布局、模型名上屏，并覆盖阈值切换与大列表滚动/解绑。
 // 钉的回归点：M3 DropdownMenuPopup 内层挂 Modifier.width(IntrinsicSize.Max)，会向子节点索取固有尺寸；
@@ -337,5 +347,80 @@ class ModelSelectMenuLayoutTest {
         assertEquals("长按当前选中模型应触发解绑（21 项 LazyColumn 边界）", 1, deselected)
         verticalScroller.performScrollToNode(hasText("Lazy #20"))
         compose.onNodeWithText("Lazy #20").assertExists()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [36], qualifiers = "w412dp-h800dp-xhdpi")
+    fun `外阴影风格下 ModelSelectMenu 自动预留外阴影安全边距不裁切`() {
+        val shadowPack = DesignSystemTestFixtures.fakeClassicPack.copy(
+            id = "test_model_menu_outer_shadow",
+            surfaceCompiler = { _, _, _, _ ->
+                val pack = DesignSystemTestFixtures.fakeFlatSurfacePack { slot ->
+                    if (slot == SurfaceSlot.Composer) {
+                        SurfaceSpec(
+                            fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)),
+                            outerShadows = listOf(
+                                ShadowLayerSpec(
+                                    radiusDp = 0f,
+                                    offsetXDp = 6f,
+                                    offsetYDp = 6f,
+                                    spreadDp = 0f,
+                                    color = ColorSpec.Absolute(0xFF000000),
+                                ),
+                            ),
+                        )
+                    } else {
+                        SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFF)))
+                    }
+                }
+                CompiledSurfacePack(
+                    glassAllowedSlots = pack,
+                    opaqueFallbackSlots = pack,
+                    semantics = DesignSystemTestFixtures.fakeSemantics(supportsGlass = false),
+                )
+            },
+        )
+
+        compose.setContent {
+            MioTheme(styleKit = shadowPack) {
+                ModelSelectMenu(
+                    models = listOf(
+                        ModelInfo(
+                            id = "m1",
+                            wireId = "gpt-4o",
+                            name = "GPT-4o",
+                            providerId = "p1",
+                            providerName = "OpenAI",
+                        ),
+                    ),
+                    currentModelId = "m1",
+                    onSelect = {},
+                    onDismissRequest = {},
+                    expanded = true,
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        val popupNode = compose.onNode(androidx.compose.ui.test.isPopup())
+        val popupSize = popupNode.fetchSemanticsNode().size
+        val itemRowWidth = compose.onNodeWithText("GPT-4o").fetchSemanticsNode().size.width
+        assertTrue(
+            "ModelSelectMenu 弹窗根节点宽度(${popupSize.width})须包含 +6dp 外阴影预留并大于内部菜单行宽度($itemRowWidth)",
+            popupSize.width >= itemRowWidth + 10,
+        )
+
+        val pixels = popupNode.captureToImage().toPixelMap()
+        val bottomEdgeShadow = pixels[pixels.width / 2, pixels.height - 2]
+        val rightEdgeShadow = pixels[pixels.width - 2, pixels.height / 2]
+        assertTrue(
+            "ModelSelectMenu 须为 outerShadows 预留 shadowPad，下边缘外阴影像素不可被裁切 (got $bottomEdgeShadow)",
+            bottomEdgeShadow.alpha > 0.9f && bottomEdgeShadow.red < 0.1f && bottomEdgeShadow.green < 0.1f && bottomEdgeShadow.blue < 0.1f,
+        )
+        assertTrue(
+            "ModelSelectMenu 须为 outerShadows 预留 shadowPad，右边缘外阴影像素不可被裁切 (got $rightEdgeShadow)",
+            rightEdgeShadow.alpha > 0.9f && rightEdgeShadow.red < 0.1f && rightEdgeShadow.green < 0.1f && rightEdgeShadow.blue < 0.1f,
+        )
     }
 }

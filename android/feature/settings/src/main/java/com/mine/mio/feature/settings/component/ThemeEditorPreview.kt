@@ -25,6 +25,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.settings.R
 
 private val SampleBorder = 1.dp
@@ -84,5 +85,5 @@ private fun SampleText(label: Int, color: Color, contentColor: Color, modifier: 
 @Preview(showBackground = true)
 @Composable
 private fun ThemeEditorPreviewExample() {
-    MioTheme { ThemeEditorPreview(MaterialTheme.colorScheme) }
+    MioTheme { ThemeEditorPreview(MaterialTheme.styleColors.colorScheme) }
 }

@@ -26,6 +26,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -466,7 +468,11 @@ class MioControlRendererRegressionTest {
         var lightDeleteTint = Color.Unspecified
         var lightErrorColor = Color.Unspecified
         var lightPrimaryColor = Color.Unspecified
+        var lightOnErrorColor = Color.Unspecified
+        var lightOnSurfaceColor = Color.Unspecified
         var busyDisabledActiveDeleteTint = Color.Unspecified
+        var enabledInactiveTint = Color.Unspecified
+        var expectedOnSurfaceVariant = Color.Unspecified
         var lowContrastFallbackTint = Color.Unspecified
         var darkDeleteTint = Color.Unspecified
         var darkErrorColor = Color.Unspecified
@@ -479,6 +485,9 @@ class MioControlRendererRegressionTest {
                     val scheme = MaterialTheme.colorScheme
                     lightErrorColor = scheme.error
                     lightPrimaryColor = scheme.primary
+                    lightOnErrorColor = scheme.onError
+                    lightOnSurfaceColor = scheme.onSurface
+                    expectedOnSurfaceVariant = scheme.onSurfaceVariant
                     voiceExpectedOnSurface = scheme.onSurface
                     MioFilledIconButton(
                         onClick = {},
@@ -490,7 +499,15 @@ class MioControlRendererRegressionTest {
                     ) {
                         lightDeleteTint = androidx.compose.material3.LocalContentColor.current
                     }
-                    // active = true && enabled = false（如忙碌提交/删除态）：仍须走对比度修正，不得白字压浅母板
+                    // enabled = true && active = false：必须呈现清晰 onSurfaceVariant，绝不可误落禁用态 0.38f 残影
+                    MioFilledIconButton(
+                        onClick = {},
+                        enabled = true,
+                        active = false,
+                    ) {
+                        enabledInactiveTint = androidx.compose.material3.LocalContentColor.current
+                    }
+                    // active = true && enabled = false：走 disabledContentColor（不得白字压浅母板）
                     MioFilledIconButton(
                         onClick = {},
                         enabled = false,
@@ -543,38 +560,84 @@ class MioControlRendererRegressionTest {
         compose.waitForIdle()
 
         assertEquals("浅色纯新拟态删除按钮必须用高对比 error 红而非白底白字 onError", lightErrorColor, lightDeleteTint)
-        assertEquals("active=true && enabled=false 忙碌态删除按钮同样必须走高对比 error 红", lightErrorColor, busyDisabledActiveDeleteTint)
+        assertEquals("enabled=true && active=false 必须呈现清晰 onSurfaceVariant（非 0.38f 禁用残影）", expectedOnSurfaceVariant, enabledInactiveTint)
+        assertTrue(
+            "active=true && enabled=false 禁用态必须采用 onSurface 禁用色系且不得泄漏白字 onError (got=$busyDisabledActiveDeleteTint)",
+            busyDisabledActiveDeleteTint != lightOnErrorColor &&
+                busyDisabledActiveDeleteTint.copy(alpha = 1f) == lightOnSurfaceColor,
+        )
         assertEquals("content 与 container 均低对比时必须安全回退 primary 而非不可读白字", lightPrimaryColor, lowContrastFallbackTint)
         assertEquals("暗色纯新拟态删除按钮必须用高对比 error 亮红而非黑底暗字 onError", darkErrorColor, darkDeleteTint)
         assertEquals("对母板已有高对比的 onSurface 前景色必须保持原样", voiceExpectedOnSurface, voiceTint)
     }
 
     @Test
-    fun t04_neumorphismButtonRespectsExplicitContentColor() {
+    fun t04_neumorphismButtonRespectsExplicitAndOrthogonalDangerColorsInLightAndDark() {
         var capturedExplicitContentColor = Color.Unspecified
         var capturedDefaultContentColor = Color.Unspecified
         var expectedErrorColor = Color.Unspecified
         var expectedPrimaryColor = Color.Unspecified
+        var lightDangerResolved = Color.Unspecified
+        var lightPlateColor = Color.Unspecified
+        var lightOnErrorColor = Color.Unspecified
+        var lightErrorToken = Color.Unspecified
+        var darkDangerResolved = Color.Unspecified
+        var darkPlateColor = Color.Unspecified
+        var darkOnErrorColor = Color.Unspecified
+        var darkErrorToken = Color.Unspecified
 
         compose.setContent {
-            MioTheme(styleKit = NeumorphismPack, darkTheme = false) {
-                val scheme = MaterialTheme.colorScheme
-                expectedErrorColor = scheme.error
-                expectedPrimaryColor = scheme.primary
-                MioButton(
-                    onClick = {},
-                    colors = ButtonDefaults.buttonColors(contentColor = expectedErrorColor),
-                    modifier = Modifier.testTag("t04_neu_error_btn"),
-                ) {
-                    capturedExplicitContentColor = LocalContentColor.current
-                    Text("删除")
+            Column {
+                MioTheme(styleKit = NeumorphismPack, darkTheme = false) {
+                    val scheme = MaterialTheme.colorScheme
+                    expectedErrorColor = scheme.error
+                    expectedPrimaryColor = scheme.primary
+                    lightPlateColor = scheme.surface
+                    lightOnErrorColor = scheme.onError
+                    lightErrorToken = scheme.error
+                    MioButton(
+                        onClick = {},
+                        colors = ButtonDefaults.buttonColors(contentColor = expectedErrorColor),
+                        modifier = Modifier.testTag("t04_neu_error_btn"),
+                    ) {
+                        capturedExplicitContentColor = LocalContentColor.current
+                        Text("删除")
+                    }
+                    MioButton(
+                        onClick = {},
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = scheme.error,
+                            contentColor = scheme.onError,
+                        ),
+                        modifier = Modifier.testTag("t04_neu_light_orthogonal_danger"),
+                    ) {
+                        lightDangerResolved = LocalContentColor.current
+                        Text("确认删除")
+                    }
+                    MioButton(
+                        onClick = {},
+                        modifier = Modifier.testTag("t04_neu_default_btn"),
+                    ) {
+                        capturedDefaultContentColor = LocalContentColor.current
+                        Text("默认")
+                    }
                 }
-                MioButton(
-                    onClick = {},
-                    modifier = Modifier.testTag("t04_neu_default_btn"),
-                ) {
-                    capturedDefaultContentColor = LocalContentColor.current
-                    Text("默认")
+                MioTheme(styleKit = NeumorphismPack, darkTheme = true) {
+                    val scheme = MaterialTheme.colorScheme
+                    darkPlateColor = scheme.surface
+                    darkOnErrorColor = scheme.onError
+                    darkErrorToken = scheme.error
+                    MioButton(
+                        onClick = {},
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = scheme.error,
+                            contentColor = scheme.onError,
+                        ),
+                        modifier = Modifier.testTag("t04_neu_dark_orthogonal_danger"),
+                    ) {
+                        darkDangerResolved = LocalContentColor.current
+                        Text("暗色删除")
+                    }
                 }
             }
         }
@@ -593,6 +656,22 @@ class MioControlRendererRegressionTest {
             "Default MioButton without explicit colors must still use scheme.primary",
             expectedPrimaryColor,
             capturedDefaultContentColor,
+        )
+        assertTrue(
+            "Light 标准正交危险按钮不得将白字 onError 直接印在浅母板上，须映射为 error ($lightDangerResolved)",
+            lightDangerResolved != lightOnErrorColor && lightDangerResolved == lightErrorToken,
+        )
+        assertTrue(
+            "Light 标准正交危险按钮前景色与 surface 底板 WCAG 对比度须 >= 4.5 (actual=${wcagContrastRatio(lightDangerResolved.compositeOver(lightPlateColor), lightPlateColor)})",
+            wcagContrastRatio(lightDangerResolved.compositeOver(lightPlateColor), lightPlateColor) >= 4.5,
+        )
+        assertTrue(
+            "Dark 标准正交危险按钮不得将暗红棕 onError 印在深母板上，须映射为高亮 error ($darkDangerResolved)",
+            darkDangerResolved != darkOnErrorColor && darkDangerResolved == darkErrorToken,
+        )
+        assertTrue(
+            "Dark 标准正交危险按钮前景色与 surface 底板 WCAG 对比度须 >= 4.5 (actual=${wcagContrastRatio(darkDangerResolved.compositeOver(darkPlateColor), darkPlateColor)})",
+            wcagContrastRatio(darkDangerResolved.compositeOver(darkPlateColor), darkPlateColor) >= 4.5,
         )
     }
 
@@ -667,6 +746,12 @@ class MioControlRendererRegressionTest {
             "T04: Disabled active MioFilledIconButton must visibly dim vs enabled active button (enabled=${enabledActivePixels[sampleX, sampleY]}, disabled=${disabledActivePixels[sampleX, sampleY]})",
             activeCenterDiff > 0.15f,
         )
+    }
+
+    private fun wcagContrastRatio(a: Color, b: Color): Double {
+        val la = a.luminance().toDouble()
+        val lb = b.luminance().toDouble()
+        return (maxOf(la, lb) + 0.05) / (minOf(la, lb) + 0.05)
     }
 
     private fun isSolidBlack(c: Color): Boolean =

@@ -2055,25 +2055,41 @@ fun BadWildcardSf(c: Any) {
         self.assertEqual(len(hits_wc), 1, f"expected 1 S3 hit for SurfaceFill.* wildcard Solid, got: {hits_wc}")
         self.assertIn("[S3 surface-bypass]", hits_wc[0])
 
-        # Positive examples: SurfaceFill.Gradient (DayNightTrack), aliased Gradient, type-check `is SurfaceFill.Solid`, comments/strings/Preview
-        good_s3 = """
+        bad_grad_s3 = """
 package demo
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.SurfaceFill as F
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 
-// SurfaceStyle(fill = SurfaceFill.Solid(Color.Red)) in comment is ignored
 @Composable
-fun GoodS3(c1: Any, c2: Any, style: SurfaceStyle) {
-    val msg = "SurfaceStyle(SurfaceFill.Solid(c1))"
+fun BadGradS3(c1: Any, c2: Any) {
     val leftStyle = SurfaceStyle(
         fill = SurfaceFill.Gradient(
             listOf(c1, c2),
         ),
     )
     val aliasedGrad = SurfaceStyle(fill = F.Gradient(listOf(c1, c2)))
+}
+"""
+        hits_grad = ssg.scan_kotlin_source(bad_grad_s3, "android/feature/chat/src/main/java/BadGradS3.kt")
+        self.assertEqual(len(hits_grad), 2, f"expected 2 S3 hits for direct SurfaceStyle(Gradient), got: {hits_grad}")
+
+        # Positive examples: semantic helper dataGradientTrackSurface, type-check `is SurfaceFill.Solid`, comments/strings/Preview
+        good_s3 = """
+package demo
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill as F
+import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
+import com.mine.mio.core.designsystem.theme.style.dataGradientTrackSurface
+
+// SurfaceStyle(fill = SurfaceFill.Solid(Color.Red)) in comment is ignored
+@Composable
+fun GoodS3(c1: Any, c2: Any, style: SurfaceStyle) {
+    val msg = "SurfaceStyle(SurfaceFill.Solid(c1))"
+    val leftStyle = dataGradientTrackSurface(listOf(c1, c2))
     val isSolid = style.fill is SurfaceFill.Solid
     val solidColor = (style.fill as? SurfaceFill.Solid)?.color
+    val gradColors = (style.fill as? F.Gradient)?.colors
 }
 
 @Preview
@@ -3621,6 +3637,50 @@ class PopoverGateTests(unittest.TestCase):
 
     def test_popover_gate_passes_on_live_repo(self) -> None:
         self.assertEqual(pg.run_popover_gate(REPO_ROOT), [])
+
+    def test_s3_s6_s9_block_gradient_surface_bare_animated_content_and_aliased_to_color_int(self) -> None:
+        import style_socket_rules as ssr
+
+        bad_src = (
+            "package demo\n"
+            "import androidx.compose.animation.AnimatedContent\n"
+            "import androidx.core.graphics.toColorInt as parseHex\n"
+            "@Composable fun BadScreen(c: Any, fill: Any) {\n"
+            "    val s = SurfaceStyle(fill = SurfaceFill.Gradient(listOf()))\n"
+            "    val g = SurfaceFill.Glass(tint = c, blurRadius = 0.dp, hazeStyle = c)\n"
+            "    AnimatedContent(targetState = true) { _ -> }\n"
+            '    val raw = "#ff0000".parseHex()\n'
+            "}\n"
+        )
+        hard, s6 = ssr.scan_business_file(bad_src, "android/feature/demo/BadScreen.kt")
+        s9 = ssr.scan_s9_hardcoded_colors(bad_src, "android/feature/demo/BadScreen.kt")
+        self.assertTrue(any("direct SurfaceStyle(...)" in e for e in hard), f"expected S3 SurfaceStyle hit, got: {hard}")
+        self.assertTrue(any("direct SurfaceFill.Glass(...)" in e for e in hard), f"expected S3 SurfaceFill.Glass hit, got: {hard}")
+        self.assertTrue(
+            any("AnimatedContent missing explicit transitionSpec=" in e for e in s6["s6_animated_visibility"]),
+            f"expected S6 AnimatedContent hit, got: {s6}",
+        )
+        self.assertGreaterEqual(len(s9), 2, f"expected S9 alias import + call hits, got: {s9}")
+
+        good_src = (
+            "package demo\n"
+            "import androidx.compose.animation.AnimatedContent\n"
+            "import androidx.compose.animation.EnterTransition\n"
+            "import androidx.compose.animation.ExitTransition\n"
+            "import androidx.compose.animation.togetherWith\n"
+            "@Composable fun GoodScreen(fill: SurfaceFill) {\n"
+            "    val isSolid = fill is SurfaceFill.Solid\n"
+            "    AnimatedContent(\n"
+            "        targetState = isSolid,\n"
+            "        transitionSpec = { EnterTransition.None togetherWith ExitTransition.None },\n"
+            "    ) { _ -> }\n"
+            "}\n"
+        )
+        good_hard, good_s6 = ssr.scan_business_file(good_src, "android/feature/demo/GoodScreen.kt")
+        good_s9 = ssr.scan_s9_hardcoded_colors(good_src, "android/feature/demo/GoodScreen.kt")
+        self.assertEqual(good_hard, [])
+        self.assertTrue(all(len(v) == 0 for v in good_s6.values()), f"unexpected S6 hits: {good_s6}")
+        self.assertEqual(good_s9, [])
 
 
 class ProviderCatalogGateWiringTests(unittest.TestCase):

@@ -19,6 +19,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventTimeoutCancellationException
 import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.PressFeedback
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 
 // 人因甜区（三态共存：单击 / 双击 / 长按说话）：
@@ -27,7 +30,6 @@ import com.mine.mio.core.designsystem.theme.style.mioSpring
 internal const val DoubleTapTimeoutMillis = 270L
 internal const val LongPressTimeoutMillis = 320L
 private const val FirstPressSlopMultiplier = 1.5f
-private const val PressFeedbackScale = 0.94f
 
 private enum class FirstPressOutcome { Released, Cancelled, LongPressed }
 
@@ -47,8 +49,15 @@ fun ShortDoubleTapGestureLayer(
     val longPress = rememberUpdatedState(onLongPress)
     val longPressEnd = rememberUpdatedState(onLongPressEnd)
     var pressed by remember { mutableStateOf(false) }
+    val reducedMotion = LocalReducedMotion.current
+    val feedback = LocalMioStyleKit.current.tokens.motion.pressFeedback
+    val targetScale = if (pressed && !reducedMotion && feedback is PressFeedback.Scale) {
+        feedback.factor
+    } else {
+        1f
+    }
     val pressScale by animateFloatAsState(
-        targetValue = if (pressed) PressFeedbackScale else 1f,
+        targetValue = targetScale,
         animationSpec = mioSpring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
         label = "pillPressScale",
     )

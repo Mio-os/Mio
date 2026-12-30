@@ -41,6 +41,7 @@ import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.ceil
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -132,7 +133,7 @@ private fun AvatarSurgeShapePreview() {
             modifier = Modifier
                 .size(PreviewAvatarSize)
                 .rotatingAvatarOutline()
-                .surface(pageCanvasSurface(MaterialTheme.colorScheme.surfaceBright), RectangleShape),
+                .surface(pageCanvasSurface(MaterialTheme.styleColors.colorScheme.surfaceBright), RectangleShape),
         )
     }
 }

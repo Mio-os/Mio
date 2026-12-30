@@ -320,10 +320,10 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
     @Composable
     override fun <T> SingleChoiceSegmented(
         options: List<T>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier,
-        selectable: (T) -> Boolean, label: @Composable (T) -> String,
+        fullWidth: Boolean, selectable: (T) -> Boolean, label: @Composable (T) -> String,
     ) = BrutalistSegmentedImpl(
         options, isSelected = { it == selected }, isEnabled = selectable, onItemClick = onSelect,
-        modifier = modifier, isMultiChoice = false, label = label,
+        modifier = modifier, fullWidth = fullWidth, isMultiChoice = false, label = label,
     )
 
     @Composable
@@ -333,7 +333,7 @@ internal object DevBrutalistControlRenderer : DefaultControlRenderer() {
     ) = BrutalistSegmentedImpl(
         options, isSelected = { it in selected }, isEnabled = { true },
         onItemClick = { opt -> onToggle(opt, opt !in selected) },
-        modifier = modifier, isMultiChoice = true, label = label,
+        modifier = modifier, fullWidth = true, isMultiChoice = true, label = label,
     )
 
     @Composable

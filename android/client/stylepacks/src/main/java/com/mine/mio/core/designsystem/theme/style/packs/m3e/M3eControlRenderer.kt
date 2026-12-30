@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Button as M3Button
@@ -67,6 +68,9 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import dev.chrisbanes.haze.HazeState
 
 private val ExpressiveLoadingThreshold = 24.dp
+private val M3eCompactSegmentMinHeight = 28.dp
+private val M3eCompactSegmentPadH = 10.dp
+private val M3eCompactSegmentPadV = 4.dp
 
 object M3eControlRenderer : DefaultControlRenderer() {
     @Composable
@@ -317,12 +321,14 @@ object M3eControlRenderer : DefaultControlRenderer() {
         selected: T?,
         onSelect: (T) -> Unit,
         modifier: Modifier,
+        fullWidth: Boolean,
         selectable: (T) -> Boolean,
         label: @Composable (T) -> String,
     ) {
         M3eButtonGroupSegmented(
             options = options,
             modifier = modifier,
+            fullWidth = fullWidth,
             isChecked = { it == selected },
             isEnabled = selectable,
             onCheckedChange = { option, _ -> onSelect(option) },
@@ -341,6 +347,7 @@ object M3eControlRenderer : DefaultControlRenderer() {
         M3eButtonGroupSegmented(
             options = options,
             modifier = modifier,
+            fullWidth = true,
             isChecked = { it in selected },
             isEnabled = { true },
             onCheckedChange = onToggle,
@@ -460,33 +467,52 @@ private fun m3eButtonShapes(shape: Shape?): ButtonShapes =
 private fun <T> M3eButtonGroupSegmented(
     options: List<T>,
     modifier: Modifier,
+    fullWidth: Boolean,
     isChecked: (T) -> Boolean,
     isEnabled: (T) -> Boolean,
     onCheckedChange: (T, Boolean) -> Unit,
     label: @Composable (T) -> String,
 ) {
     val labels = options.map { label(it) }
+    val groupModifier = if (fullWidth) modifier.fillMaxWidth() else modifier
+    val compactPadding = PaddingValues(horizontal = M3eCompactSegmentPadH, vertical = M3eCompactSegmentPadV)
     ButtonGroup(
         overflowIndicator = { menuState -> ButtonGroupDefaults.OverflowIndicator(menuState = menuState) },
-        modifier = modifier.fillMaxWidth(),
+        modifier = groupModifier,
         horizontalArrangement = Arrangement.spacedBy(ButtonGroupDefaults.ConnectedSpaceBetween),
     ) {
         options.forEachIndexed { index, option ->
             val text = labels[index]
             val checked = isChecked(option)
             val enabled = isEnabled(option)
-            val itemMod = Modifier.weight(1f)
+            val itemMod = if (fullWidth) Modifier.weight(1f) else Modifier.heightIn(min = M3eCompactSegmentMinHeight)
             customItem(
                 buttonGroupContent = {
-                    ToggleButton(
-                        checked = checked,
-                        onCheckedChange = { next -> onCheckedChange(option, next) },
-                        modifier = itemMod,
-                        enabled = enabled,
-                        shapes = connectedButtonShapesFor(index, options.size),
-                        colors = m3eSegmentColors(),
-                    ) {
-                        Text(text = text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    val shapes = connectedButtonShapesFor(index, options.size)
+                    val colors = m3eSegmentColors()
+                    if (fullWidth) {
+                        ToggleButton(
+                            checked = checked,
+                            onCheckedChange = { next -> onCheckedChange(option, next) },
+                            modifier = itemMod,
+                            enabled = enabled,
+                            shapes = shapes,
+                            colors = colors,
+                        ) {
+                            Text(text = text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
+                    } else {
+                        ToggleButton(
+                            checked = checked,
+                            onCheckedChange = { next -> onCheckedChange(option, next) },
+                            modifier = itemMod,
+                            enabled = enabled,
+                            shapes = shapes,
+                            colors = colors,
+                            contentPadding = compactPadding,
+                        ) {
+                            Text(text = text, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 },
                 menuContent = { state ->

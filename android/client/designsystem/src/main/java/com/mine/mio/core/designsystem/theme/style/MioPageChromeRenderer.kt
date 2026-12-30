@@ -38,7 +38,6 @@ import com.mine.mio.core.designsystem.component.SimpleTopLevelPage
 import com.mine.mio.core.designsystem.component.floatingBarSurfaceStyle
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
-import com.mine.mio.core.designsystem.theme.styleColors
 
 @Immutable
 data class MioHomeNavTabItem(
@@ -532,7 +531,7 @@ internal fun DefaultMioScaffold(
     floatingActionButtonPosition: FabPosition, containerColor: Color, contentColor: Color,
     contentWindowInsets: WindowInsets?, content: @Composable (PaddingValues) -> Unit,
 ) {
-    val resolvedContainer = if (containerColor != Color.Unspecified) containerColor else MaterialTheme.styleColors.colorScheme.background
+    val resolvedContainer = if (containerColor != Color.Unspecified) containerColor else LocalSurfaceEngine.current.pageCanvasColor()
     val resolvedContent = if (contentColor != Color.Unspecified) contentColor else contentColorFor(resolvedContainer)
     M3Scaffold(
         modifier = modifier, topBar = topBar, bottomBar = bottomBar, snackbarHost = snackbarHost,

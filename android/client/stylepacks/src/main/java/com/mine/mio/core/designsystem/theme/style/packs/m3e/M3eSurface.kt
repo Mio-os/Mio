@@ -28,6 +28,7 @@ private fun buildM3eCompiledSurface(isDark: Boolean): CompiledSurfacePack {
     val controlRaisedSlot = if (isDark) SchemeColorSlot.SurfaceContainerHigh else SchemeColorSlot.SurfaceContainerLowest
     val controlInsetSlot = if (isDark) SchemeColorSlot.SurfaceContainerLowest else SchemeColorSlot.SurfaceContainer
     val assistantBubbleSlot = if (isDark) SchemeColorSlot.SurfaceContainerHigh else SchemeColorSlot.SurfaceContainerLowest
+    val composerSlot = if (isDark) SchemeColorSlot.SurfaceContainerHighest else SchemeColorSlot.SurfaceContainerLowest
     val contentBlockSlot = if (isDark) SchemeColorSlot.SurfaceContainerLow else SchemeColorSlot.SurfaceContainer
     val bottomBarSlot = if (isDark) SchemeColorSlot.SurfaceContainerHighest else SchemeColorSlot.SurfaceContainerHigh
 
@@ -35,7 +36,7 @@ private fun buildM3eCompiledSurface(isDark: Boolean): CompiledSurfacePack {
         mapOf(
             SurfaceSlot.AssistantBubble to tonalSlot(assistantBubbleSlot),
             SurfaceSlot.UserBubble to tonalSlot(SchemeColorSlot.PrimaryContainer),
-            SurfaceSlot.Composer to tonalSlot(SchemeColorSlot.SurfaceContainerHighest),
+            SurfaceSlot.Composer to tonalSlot(composerSlot),
             SurfaceSlot.Thinking to tonalSlot(SchemeColorSlot.SurfaceContainer),
             SurfaceSlot.Summary to tonalSlot(contentBlockSlot),
             SurfaceSlot.CodeBlock to tonalSlot(SchemeColorSlot.SurfaceContainer),

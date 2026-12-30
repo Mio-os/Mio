@@ -39,6 +39,7 @@ import com.mine.mio.core.designsystem.theme.styleColors
 
 private val SegmentTrackPad = 4.dp
 private val SegmentItemMinHeight = 34.dp
+private val SegmentCompactItemMinHeight = 28.dp
 private val SegmentItemPadH = 8.dp
 private val SegmentLedDotSize = 5.dp
 private const val SegmentDisabledAlpha = 0.45f
@@ -50,6 +51,7 @@ fun <T> SegmentedChoiceRow(
     selected: T?,
     onSelect: (T) -> Unit,
     modifier: Modifier = Modifier,
+    fullWidth: Boolean = true,
     selectable: (T) -> Boolean = { true },
     label: @Composable (T) -> String,
 ) {
@@ -58,6 +60,7 @@ fun <T> SegmentedChoiceRow(
         selected = selected,
         onSelect = onSelect,
         modifier = modifier,
+        fullWidth = fullWidth,
         selectable = selectable,
         label = label,
     )
@@ -84,13 +87,15 @@ fun <T> SegmentedMultiChoiceRow(
 @Composable
 fun SocketSegmentedTrack(
     modifier: Modifier,
+    fullWidth: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     val engine = LocalSurfaceEngine.current
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
+    val widthMod = if (fullWidth) Modifier.fillMaxWidth() else Modifier
     Row(
         modifier = modifier
-            .fillMaxWidth()
+            .then(widthMod)
             .surface(engine.surface(SurfaceSlot.ControlInset, null), pillShape)
             .padding(SegmentTrackPad),
         horizontalArrangement = Arrangement.spacedBy(SegmentTrackPad),
@@ -107,6 +112,7 @@ fun SocketSegmentItem(
     showAccentDot: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    fullWidth: Boolean = true,
 ) {
     val engine = LocalSurfaceEngine.current
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
@@ -121,16 +127,17 @@ fun SocketSegmentItem(
         active -> MaterialTheme.styleColors.colorScheme.onSurface
         else -> MaterialTheme.styleColors.colorScheme.onSurfaceVariant
     }
+    val minHeight = if (fullWidth) SegmentItemMinHeight else SegmentCompactItemMinHeight
+    val innerWidthMod = if (fullWidth) Modifier.fillMaxWidth() else Modifier
     Box(
         modifier = modifier
             .alpha(if (enabled) 1f else SegmentDisabledAlpha)
-            .defaultMinSize(minHeight = SegmentItemMinHeight)
+            .defaultMinSize(minHeight = minHeight)
             .then(activeMod),
         contentAlignment = Alignment.Center,
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
+            modifier = innerWidthMod
                 .clip(pillShape)
                 .semantics { this.selected = active }
                 .clickable(enabled = enabled, role = Role.Tab, onClick = onClick)

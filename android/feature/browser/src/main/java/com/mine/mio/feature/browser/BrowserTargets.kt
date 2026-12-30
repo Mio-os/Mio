@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -45,9 +43,9 @@ import com.mine.mio.core.designsystem.component.ScrollableSingleLineText
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioSpacing
+import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -57,8 +55,6 @@ private val TargetDividerThickness = 0.5.dp
 private val TargetTagPadV = 3.dp
 
 private val SheetTopCorner = 24.dp
-private val DragHandleWidth = 36.dp
-private val DragHandleHeight = 4.dp
 
 /** AI 页面可点元素半屏底部浮层（不顶替整屏网页，可按名称/类型/屏外筛选并直选引用回填对话）。 */
 @Composable
@@ -97,20 +93,10 @@ internal fun BrowserTargetsSheet(
         ) {
             Column(Modifier.fillMaxSize().clip(sheetShape)) {
                 Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = Dimens.spacingS, bottom = Dimens.spacingXs),
+                    modifier = Modifier.fillMaxWidth(),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .width(DragHandleWidth)
-                            .height(DragHandleHeight)
-                            .surface(
-                                dataTrackSurface(MaterialTheme.styleColors.colorScheme.outlineVariant),
-                                MaterialTheme.mioShapes.pill,
-                            ),
-                    )
+                    LocalMioStyleKit.current.controlRenderer.SheetDragHandle()
                 }
                 Row(
                     modifier = Modifier

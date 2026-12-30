@@ -30,6 +30,7 @@ import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.rememberNavGlassBackdrop
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.UsageMetrics
 import com.mine.mio.core.model.UsageStats
 import com.mine.mio.feature.home.component.HomeBottomBar
@@ -166,7 +167,7 @@ private fun HomeFamilyContentPreview() {
             onTabSelect = {},
             onPlusClick = {},
             settingsSlot = { _ ->
-                val previewBg = MaterialTheme.colorScheme.surfaceContainerLow
+                val previewBg = MaterialTheme.styleColors.colorScheme.surfaceContainerLow
                 Box(modifier = Modifier.fillMaxSize().drawBehind { drawRect(previewBg) })
             },
         )

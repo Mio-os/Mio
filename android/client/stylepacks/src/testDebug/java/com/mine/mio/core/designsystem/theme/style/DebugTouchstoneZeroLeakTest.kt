@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -21,12 +22,14 @@ import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioCheckbox
@@ -107,7 +110,12 @@ class DebugTouchstoneZeroLeakTest {
                 .filterNot { it.isSynthetic || it.name.endsWith("\$default") }
                 .map { it.name }
                 .toSet()
-            for (methodName in requiredOverrides) {
+            val perPackRequired = if (pack == DevEinkPack) {
+                requiredOverrides + listOf("LoadingIndicator", "CircularProgressIndicator")
+            } else {
+                requiredOverrides
+            }
+            for (methodName in perPackRequired) {
                 assertTrue(
                     "T09: ${pack.id} controlRenderer must override $methodName (no M3 default rounded leak; declared=$declaredMethodNames)",
                     declaredMethodNames.any { it == methodName || it.startsWith("$methodName-") },
@@ -298,6 +306,55 @@ class DebugTouchstoneZeroLeakTest {
                     }
                 }
             }
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [36], qualifiers = "w412dp-h800dp-xhdpi")
+    fun touchstoneCompactFullWidthFalseSegmentedRowMutatesStateAndFitsContent() {
+        DebugStylePackController.setEnabled(true)
+        var activePackId by mutableStateOf(DevBrutalistPack.id)
+        var selected by mutableStateOf("A")
+
+        compose.setContent {
+            ProvideMioStyleHost(
+                themeSettings = ThemeSettings(colorMode = ColorMode.Light),
+                effectSettings = EffectSettings(styleKitId = activePackId),
+                isDark = false,
+            ) {
+                Column(modifier = Modifier.width(300.dp).background(Color.Magenta).padding(8.dp)) {
+                    SegmentedChoiceRow(
+                        options = listOf("A", "B"),
+                        selected = selected,
+                        onSelect = { selected = it },
+                        modifier = Modifier.testTag("ts_compact_segmented"),
+                        fullWidth = false,
+                        label = { it },
+                    )
+                }
+            }
+        }
+
+        for (packId in listOf(DevBrutalistPack.id, DevEinkPack.id)) {
+            compose.runOnIdle {
+                activePackId = packId
+                selected = "A"
+            }
+            compose.waitForIdle()
+            val bounds = compose.onNodeWithTag("ts_compact_segmented").getUnclippedBoundsInRoot()
+            assertTrue(
+                "[$packId] fullWidth=false SegmentedChoiceRow must measure compactly (<240dp inside 300dp parent), got ${bounds.width}",
+                bounds.width < 240.dp,
+            )
+            val pixels = compose.onNodeWithTag("ts_compact_segmented").captureToImage().toPixelMap()
+            val corner = pixels[0, 0]
+            val isMagentaLeak = corner.red > 0.85f && corner.green < 0.15f && corner.blue > 0.85f
+            assertFalse("[$packId] fullWidth=false SegmentedChoiceRow must keep 0dp sharp corners, got $corner", isMagentaLeak)
+
+            compose.onNodeWithText("B").performClick()
+            compose.waitForIdle()
+            assertEquals("[$packId] fullWidth=false click must update selection", "B", selected)
         }
     }
 }

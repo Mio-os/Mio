@@ -77,8 +77,10 @@ private val EinkSliderMinHeight = 36.dp
 private val EinkSliderTrackHeight = 6.dp
 private val EinkSliderThumbSize = 18.dp
 private val EinkSegmentMinHeight = 36.dp
+private val EinkCompactSegmentMinHeight = 28.dp
 private val EinkSegmentPadH = 10.dp
 private val EinkSegmentPadV = 6.dp
+private val EinkCompactSegmentPadV = 4.dp
 private val EinkListMinHeight = 52.dp
 private val EinkListPadH = 16.dp
 private val EinkListPadV = 10.dp
@@ -405,15 +407,18 @@ internal fun <T> EinkSegmentedImpl(
     isEnabled: (T) -> Boolean,
     onItemClick: (T) -> Unit,
     modifier: Modifier,
+    fullWidth: Boolean,
     isMultiChoice: Boolean,
     label: @Composable (T) -> String,
 ) {
     val scheme = MaterialTheme.styleColors.colorScheme
     val ink = scheme.onSurface
     val paper = scheme.surface
+    val rowMod = if (fullWidth) modifier.fillMaxWidth() else modifier
+    val minHeight = if (fullWidth) EinkSegmentMinHeight else EinkCompactSegmentMinHeight
+    val padV = if (fullWidth) EinkSegmentPadV else EinkCompactSegmentPadV
     Row(
-        modifier = modifier
-            .fillMaxWidth()
+        modifier = rowMod
             .height(IntrinsicSize.Min)
             .border(EinkLineThickness, ink, RectangleShape),
         verticalAlignment = Alignment.CenterVertically,
@@ -431,15 +436,15 @@ internal fun <T> EinkSegmentedImpl(
             } else {
                 Modifier.selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = { onItemClick(option) })
             }
+            val itemWidthMod = if (fullWidth) Modifier.weight(1f) else Modifier
             Box(
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemWidthMod
                     .fillMaxHeight()
                     .alpha(if (enabled) 1f else DisabledControlAlpha)
-                    .defaultMinSize(minHeight = EinkSegmentMinHeight)
+                    .defaultMinSize(minHeight = minHeight)
                     .background(bg, RectangleShape)
                     .then(semanticsMod)
-                    .padding(horizontal = EinkSegmentPadH, vertical = EinkSegmentPadV),
+                    .padding(horizontal = EinkSegmentPadH, vertical = padV),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

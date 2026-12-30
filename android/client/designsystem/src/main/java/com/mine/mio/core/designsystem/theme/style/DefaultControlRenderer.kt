@@ -393,11 +393,12 @@ open class DefaultControlRenderer : MioControlRenderer {
         selected: T?,
         onSelect: (T) -> Unit,
         modifier: Modifier,
+        fullWidth: Boolean,
         selectable: (T) -> Boolean,
         label: @Composable (T) -> String,
     ) {
         val sharp = LocalMioStyleKit.current.shapes.groupOuterCorner == 0.dp
-        SingleChoiceSegmentedButtonRow(modifier = modifier.fillMaxWidth()) {
+        SingleChoiceSegmentedButtonRow(modifier = if (fullWidth) modifier.fillMaxWidth() else modifier) {
             options.forEachIndexed { index, option ->
                 SegmentedButton(
                     shape = if (sharp) RectangleShape else SegmentedButtonDefaults.itemShape(index = index, count = options.size),

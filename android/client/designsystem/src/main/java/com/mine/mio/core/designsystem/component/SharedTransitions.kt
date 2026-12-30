@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ProvidableCompositionLocal
 import androidx.compose.runtime.State
@@ -32,6 +33,7 @@ import androidx.compose.ui.util.lerp
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.springSpec
 
@@ -56,7 +58,7 @@ fun Modifier.sharedElementTransition(
     val visibility = LocalNavAnimatedVisibilityScope.current
     if (shared == null || visibility == null) return this
     val kit = LocalMioStyleKit.current
-    val motion = kit.tokens.motion
+    val motion = MaterialTheme.mioMotion
     val reducedMotion = LocalReducedMotion.current
     val cornerSpec = remember(motion, reducedMotion) {
         motion.springSpec<Float>(
@@ -65,15 +67,7 @@ fun Modifier.sharedElementTransition(
             reducedMotion = reducedMotion,
         )
     }
-    val boundsTransform = remember(motion, reducedMotion) {
-        BoundsTransform { _, _ ->
-            motion.springSpec(
-                stiffness = Spring.StiffnessMediumLow,
-                visibilityThreshold = Rect.VisibilityThreshold,
-                reducedMotion = reducedMotion,
-            )
-        }
-    }
+    val boundsTransform = rememberSharedBoundsTransform()
     val overlayClip = if (restShape != null || otherShape != null) {
         val zeroCorner = remember(kit.shapes.cornerCurve) { kit.shapes.shapeFor(0.dp) }
         val rest = restShape ?: zeroCorner
@@ -101,6 +95,7 @@ fun Modifier.sharedElementTransition(
             this@sharedElementTransition.sharedElement(
                 sharedContentState = state,
                 animatedVisibilityScope = visibility,
+                boundsTransform = boundsTransform,
             )
         }
     }
@@ -141,16 +136,33 @@ private class InterpolatedCornerOverlayClip(
     }
 }
 
+@Composable
+private fun rememberSharedBoundsTransform(): BoundsTransform {
+    val motion = MaterialTheme.mioMotion
+    val reducedMotion = LocalReducedMotion.current
+    return remember(motion, reducedMotion) {
+        BoundsTransform { _, _ ->
+            motion.springSpec(
+                stiffness = Spring.StiffnessMediumLow,
+                visibilityThreshold = Rect.VisibilityThreshold,
+                reducedMotion = reducedMotion,
+            )
+        }
+    }
+}
+
 // 边界飞行：两端内容/样式不同时只插值边界，内容交叉淡入淡出
 @Composable
 fun Modifier.sharedBoundsTransition(key: String, zIndexInOverlay: Float = 0f): Modifier {
     val shared = LocalSharedTransitionScope.current
     val visibility = LocalNavAnimatedVisibilityScope.current
     if (shared == null || visibility == null) return this
+    val boundsTransform = rememberSharedBoundsTransform()
     return with(shared) {
         this@sharedBoundsTransition.sharedBounds(
             sharedContentState = rememberSharedContentState(key = key),
             animatedVisibilityScope = visibility,
+            boundsTransform = boundsTransform,
             zIndexInOverlay = zIndexInOverlay,
         )
     }

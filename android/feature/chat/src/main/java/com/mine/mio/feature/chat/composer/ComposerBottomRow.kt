@@ -1,29 +1,24 @@
 package com.mine.mio.feature.chat.composer
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.MioFilledIconButton
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
-import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.feature.chat.R
 import kotlinx.coroutines.flow.StateFlow
 
@@ -91,7 +86,7 @@ internal fun ComposerBottomRow(
     }
 }
 
-// 发送/停止按钮：右下外壳跟随当前 StylePack pill 形状 + 箭头↔方块旋转交叉淡入淡出。
+// 发送/停止按钮：统一委托 MioFilledIconButton 风格插槽 + 箭头↔方块旋转交叉淡入淡出。
 // 单键双态：空闲有内容 = 发送；生成中有内容 = 入队；生成中无内容 = 停止（判据是「有没有内容」）。
 @Composable
 private fun ComposerSendStopButton(
@@ -105,21 +100,15 @@ private fun ComposerSendStopButton(
     val showStop = generating && !canSend
     val sendStopLabel = stringResource(if (showStop) R.string.chat_stop else R.string.chat_send)
     val sendStopAction = if (showStop) onCancelGenerate else onSendClick
-    val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
-    // 外层 Box 不裁剪保留外阴影，内层 Box 裁剪涟漪并响应 clickable（绕开 M3 Surface 48dp 最小触达膨胀）
-    Box(
-        modifier = modifier
-            .size(ComposerDimens.buttonSize)
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised), pillShape),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(pillShape)
-                .clickable(role = Role.Button, onClick = sendStopAction)
+    CompositionLocalProvider(LocalMinimumInteractiveComponentSize provides 0.dp) {
+        MioFilledIconButton(
+            onClick = sendStopAction,
+            enabled = true,
+            active = canSend || generating,
+            modifier = modifier
+                .size(ComposerDimens.buttonSize)
                 .testTag("mio_chat_send_stop")
                 .semantics { contentDescription = sendStopLabel },
-            contentAlignment = Alignment.Center,
         ) {
             SendStopIcon(generating = showStop)
         }

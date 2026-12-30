@@ -178,6 +178,18 @@ class M3eSurfaceOrthogonalityTest {
     }
 
     @Test
+    fun t03_m3eComposerIsStrictlyBrighterThanPageCanvasInLightAndDark() {
+        val snapshots = captureAllM3eSnapshots()
+        for (snap in snapshots) {
+            assertTrue(
+                "${snap.sourceLabel}: Composer (${snap.composer}, lum=${snap.composer.luminance()}) " +
+                    "must be strictly brighter than pageCanvasColor (${snap.pageCanvas}, lum=${snap.pageCanvas.luminance()})",
+                snap.composer.luminance() > snap.pageCanvas.luminance(),
+            )
+        }
+    }
+
+    @Test
     fun t03_m3eDarkComposerAndBottomBarAreAtLeastAsBrightAsCard() {
         val darkSnapshots = captureAllM3eSnapshots().filter { it.isDark }
         assertTrue("Expected dark snapshots", darkSnapshots.isNotEmpty())

@@ -41,18 +41,21 @@ private const val PreviewSecondaryCardWidth = 0.76f
 @Composable
 fun OriginalPreviewCard(
     palette: ColorScheme,
-    @Suppress("UNUSED_PARAMETER") isDark: Boolean,
+    isDark: Boolean,
 ) {
     val frameShape = RoundedCornerShape(PreviewFrameCorner)
     val cardShape = RoundedCornerShape(PreviewCardCorner)
     val borderColor = palette.outlineVariant.copy(alpha = PreviewBorderAlpha)
+    val canvasColor = if (isDark) palette.surface else palette.surfaceContainerLow
+    val topCardColor = if (isDark) palette.surfaceContainer else palette.surfaceBright
+    val pillColor = if (isDark) palette.surfaceContainerHigh else palette.surfaceContainer
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .height(PreviewHeight)
             .clip(frameShape)
-            .background(palette.surfaceContainerLow)
+            .background(canvasColor)
             .border(PreviewBorderWidth, borderColor, frameShape)
             .padding(Dimens.spacingS),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -84,7 +87,7 @@ fun OriginalPreviewCard(
                     .fillMaxWidth()
                     .height(PreviewCardHeight)
                     .clip(cardShape)
-                    .background(palette.surfaceBright),
+                    .background(topCardColor),
             )
             Box(
                 modifier = Modifier
@@ -103,7 +106,7 @@ fun OriginalPreviewCard(
                     .width(PreviewPillWidth)
                     .height(PreviewPillHeight)
                     .clip(CircleShape)
-                    .background(palette.surfaceContainer)
+                    .background(pillColor)
                     .border(PreviewBorderWidth, borderColor, CircleShape),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,

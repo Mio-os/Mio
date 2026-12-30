@@ -61,12 +61,15 @@ internal fun CacheDrawScope.decorPillRingGeometry(
 
 // 气泡层：沿胶囊四周挖 1dp 环形格线，胶囊中心透出 hazeBlur 糊层 = 毛玻璃胶囊；调用层需已开启离屏合成。
 // 必须先于上下文环执行（Clear 会擦掉同层先画的一切）。
-internal fun DrawScope.drawDecorPillHole(ring: DecorPillRingGeometry) {
+internal fun DrawScope.drawDecorPillHole(
+    ring: DecorPillRingGeometry,
+    sharpGeometry: Boolean = false,
+) {
     drawRoundRect(
         color = Color.Black, // Clear 只认区域，颜色值无意义
         topLeft = Offset(ring.left, ring.top),
         size = Size(ring.width, ring.height),
-        cornerRadius = CornerRadius(ring.height / 2f, ring.height / 2f),
+        cornerRadius = if (sharpGeometry) CornerRadius.Zero else CornerRadius(ring.height / 2f, ring.height / 2f),
         style = ring.stroke, // 只挖 1dp 环，不挖实心（保留胶囊中心的糊层）
         blendMode = BlendMode.Clear,
     )
@@ -80,15 +83,16 @@ internal fun CacheDrawScope.drawDecorPillFace(
     awaitingFirstToken: Boolean,
     pulseAlpha: () -> Float,
     spinDeg: () -> Float,
+    sharpGeometry: Boolean = false,
 ): DrawResult {
     val handle = Size(decorPillLineWidth.toPx(), decorPillLineHeight.toPx())
     val handleTop = Offset((size.width - handle.width) / 2f, size.height - decorPillLineBottomInset.toPx() - handle.height)
-    val handleRadius = CornerRadius(handle.height / 2f)
+    val handleRadius = if (sharpGeometry) CornerRadius.Zero else CornerRadius(handle.height / 2f)
     val strokeW = pillBorderStroke.toPx()
     val stroke = if (borderAnimating) Stroke(width = strokeW) else null
     val borderTop = Offset(strokeW / 2f, strokeW / 2f)
     val border = Size(size.width - strokeW, size.height - strokeW)
-    val borderRadius = CornerRadius(border.height / 2f)
+    val borderRadius = if (sharpGeometry) CornerRadius.Zero else CornerRadius(border.height / 2f)
     val center = Offset(size.width / 2f, size.height / 2f)
     val radius = sqrt(size.width * size.width + size.height * size.height) / 2f
     val borderShader = if (borderAnimating && borderStops.isNotEmpty()) {

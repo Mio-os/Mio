@@ -82,8 +82,10 @@ private val BrutalistSliderMinHeight = 36.dp
 private val BrutalistSliderTrackHeight = 10.dp
 private val BrutalistSliderThumbSize = 20.dp
 private val BrutalistSegmentMinHeight = 36.dp
+private val BrutalistCompactSegmentMinHeight = 28.dp
 private val BrutalistSegmentPadH = 10.dp
 private val BrutalistSegmentPadV = 6.dp
+private val BrutalistCompactSegmentPadV = 4.dp
 private val BrutalistListMinHeight = 52.dp
 private val BrutalistListPadH = 16.dp
 private val BrutalistListPadV = 10.dp
@@ -426,15 +428,18 @@ internal fun <T> BrutalistSegmentedImpl(
     isEnabled: (T) -> Boolean,
     onItemClick: (T) -> Unit,
     modifier: Modifier,
+    fullWidth: Boolean,
     isMultiChoice: Boolean,
     label: @Composable (T) -> String,
 ) {
     val scheme = MaterialTheme.styleColors.colorScheme
     val borderWidth = currentBrutalistBorderWidth()
     val borderColor = LocalSurfaceEngine.current.dividerColor()
+    val rowMod = if (fullWidth) modifier.fillMaxWidth() else modifier
+    val minHeight = if (fullWidth) BrutalistSegmentMinHeight else BrutalistCompactSegmentMinHeight
+    val padV = if (fullWidth) BrutalistSegmentPadV else BrutalistCompactSegmentPadV
     Row(
-        modifier = modifier
-            .fillMaxWidth()
+        modifier = rowMod
             .height(IntrinsicSize.Min)
             .border(borderWidth, borderColor, RectangleShape),
         verticalAlignment = Alignment.CenterVertically,
@@ -452,15 +457,15 @@ internal fun <T> BrutalistSegmentedImpl(
             } else {
                 Modifier.selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = { onItemClick(option) })
             }
+            val itemWidthMod = if (fullWidth) Modifier.weight(1f) else Modifier
             Box(
-                modifier = Modifier
-                    .weight(1f)
+                modifier = itemWidthMod
                     .fillMaxHeight()
                     .alpha(if (enabled) 1f else DisabledControlAlpha)
-                    .defaultMinSize(minHeight = BrutalistSegmentMinHeight)
+                    .defaultMinSize(minHeight = minHeight)
                     .background(bg, RectangleShape)
                     .then(semanticsMod)
-                    .padding(horizontal = BrutalistSegmentPadH, vertical = BrutalistSegmentPadV),
+                    .padding(horizontal = BrutalistSegmentPadH, vertical = padV),
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

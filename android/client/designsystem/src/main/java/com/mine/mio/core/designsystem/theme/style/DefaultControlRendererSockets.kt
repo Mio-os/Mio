@@ -406,37 +406,49 @@ internal fun DefaultMioExposedDropdownField(
                 colors = renderer.editorFieldColors(),
             )
         }
+        val dialogStyle = engine.surface(SurfaceSlot.DialogSurface, null)
+        val shadowPad = computeDialogOuterShadowPadding(dialogStyle.outerShadows)
         ExposedDropdownMenu(
             expanded = expanded && enabled && isForeground,
             onDismissRequest = { expanded = false },
-            shape = fieldShape,
-            containerColor = engine.dialogContainerColor(),
+            shape = RectangleShape,
+            containerColor = Color.Transparent,
+            tonalElevation = 0.dp,
+            shadowElevation = 0.dp,
         ) {
-            options.forEach { (key, text) ->
-                val selected = key == valueKey
-                renderer.DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = text,
-                            color = if (selected) MaterialTheme.styleColors.colorScheme.primary else Color.Unspecified,
+            Box(modifier = Modifier.padding(shadowPad)) {
+                Column(
+                    modifier = Modifier
+                        .surface(dialogStyle, fieldShape)
+                        .clip(fieldShape),
+                ) {
+                    options.forEach { (key, text) ->
+                        val selected = key == valueKey
+                        renderer.DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = text,
+                                    color = if (selected) MaterialTheme.styleColors.colorScheme.primary else Color.Unspecified,
+                                )
+                            },
+                            trailingIcon = if (selected) {
+                                {
+                                    Icon(
+                                        imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
+                                        contentDescription = null,
+                                        tint = MaterialTheme.styleColors.colorScheme.primary,
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            onClick = {
+                                onValueChange(key)
+                                expanded = false
+                            },
                         )
-                    },
-                    trailingIcon = if (selected) {
-                        {
-                            Icon(
-                                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
-                                contentDescription = null,
-                                tint = MaterialTheme.styleColors.colorScheme.primary,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        onValueChange(key)
-                        expanded = false
-                    },
-                )
+                    }
+                }
             }
         }
     }

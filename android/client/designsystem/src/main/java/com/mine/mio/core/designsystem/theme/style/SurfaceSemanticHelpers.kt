@@ -48,3 +48,16 @@ fun outlinedTransparentSurface(
 /** 图表 / 进度条底轨表面（零描边、零额外阴影）。 */
 fun dataTrackSurface(color: Color): SurfaceStyle =
     SurfaceStyle(fill = SurfaceFill.Solid(color))
+
+/** 图表 / 昼夜进度条渐变激活轨表面（在锐角/无动效极简模式下自动退化为终色纯底）。 */
+fun dataGradientTrackSurface(
+    colors: List<Color>,
+    solidFallback: Boolean = false,
+    angleDeg: Float = 0f,
+): SurfaceStyle = SurfaceStyle(
+    fill = if (solidFallback || colors.size < 2) {
+        SurfaceFill.Solid(colors.lastOrNull() ?: Color.Transparent)
+    } else {
+        SurfaceFill.Gradient(colors = colors, angleDeg = angleDeg)
+    },
+)

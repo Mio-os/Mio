@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -80,60 +82,67 @@ internal fun ComfyInspectorParamCard(
     val cardStyle = LocalSurfaceEngine.current.surface(
         if (highlighted) SurfaceSlot.CardSelected else SurfaceSlot.Card,
     )
+    val selectedFg = LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .surface(cardStyle, shape),
     ) {
-        Column(
-            modifier = Modifier.padding(MaterialTheme.mioSpacing.m),
-            verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
+        CompositionLocalProvider(
+            LocalContentColor provides if (highlighted) selectedFg else MaterialTheme.textColors.primary,
         ) {
-            ParamCardHeader(
-                label = label,
-                fieldName = fieldName,
-                exposedKey = exposed?.key,
-                expanded = expandExpose,
-                onToggleExpose = { expandExpose = !expandExpose },
-            )
-            ParamValueEditor(
-                doc = doc,
-                nodeId = nodeId,
-                fieldName = fieldName,
-                label = label,
-                value = value,
-                metadata = metadata,
-                choices = choices,
-                change = change,
-            )
-            val instant = LocalReducedMotion.current ||
-                LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
-            AnimatedVisibility(
-                visible = expandExpose,
-                enter = if (instant) {
-                    EnterTransition.None
-                } else {
-                    expandVertically(mioTween(ExposeExpandTransitionMillis)) + fadeIn(mioTween(ExposeExpandTransitionMillis))
-                },
-                exit = if (instant) {
-                    ExitTransition.None
-                } else {
-                    shrinkVertically(mioTween(ExposeExpandTransitionMillis)) + fadeOut(mioTween(ExposeExpandTransitionMillis))
-                },
+            Column(
+                modifier = Modifier.padding(MaterialTheme.mioSpacing.m),
+                verticalArrangement = Arrangement.spacedBy(Dimens.spacingS),
             ) {
-                ExposeParameterInlineEditor(
+                ParamCardHeader(
+                    label = label,
+                    fieldName = fieldName,
+                    exposedKey = exposed?.key,
+                    expanded = expandExpose,
+                    highlighted = highlighted,
+                    onToggleExpose = { expandExpose = !expandExpose },
+                )
+                ParamValueEditor(
                     doc = doc,
                     nodeId = nodeId,
                     fieldName = fieldName,
+                    label = label,
                     value = value,
+                    metadata = metadata,
                     choices = choices,
-                    exposed = exposed,
-                    onSave = { updated ->
-                        change(updated)
-                        expandExpose = false
-                    },
+                    highlighted = highlighted,
+                    change = change,
                 )
+                val instant = LocalReducedMotion.current ||
+                    LocalMioStyleKit.current.tokens.motion.paradigm == MotionParadigm.Instant
+                AnimatedVisibility(
+                    visible = expandExpose,
+                    enter = if (instant) {
+                        EnterTransition.None
+                    } else {
+                        expandVertically(mioTween(ExposeExpandTransitionMillis)) + fadeIn(mioTween(ExposeExpandTransitionMillis))
+                    },
+                    exit = if (instant) {
+                        ExitTransition.None
+                    } else {
+                        shrinkVertically(mioTween(ExposeExpandTransitionMillis)) + fadeOut(mioTween(ExposeExpandTransitionMillis))
+                    },
+                ) {
+                    ExposeParameterInlineEditor(
+                        doc = doc,
+                        nodeId = nodeId,
+                        fieldName = fieldName,
+                        value = value,
+                        choices = choices,
+                        exposed = exposed,
+                        onSave = { updated ->
+                            change(updated)
+                            expandExpose = false
+                        },
+                    )
+                }
             }
         }
     }
@@ -145,9 +154,10 @@ private fun ParamCardHeader(
     fieldName: String,
     exposedKey: String?,
     expanded: Boolean,
+    highlighted: Boolean,
     onToggleExpose: () -> Unit,
 ) {
-    val colors = MaterialTheme.styleColors.colorScheme
+    val selectedFg = LocalMioStyleKit.current.controlRenderer.selectedCardContentColor()
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -170,7 +180,7 @@ private fun ParamCardHeader(
                     text = fieldName,
                     style = MaterialTheme.typography.labelSmall,
                     fontFamily = MaterialTheme.mioCodeFontFamily,
-                    color = MaterialTheme.textColors.tertiary,
+                    color = if (highlighted) selectedFg.copy(alpha = 0.78f) else MaterialTheme.textColors.tertiary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -192,7 +202,7 @@ private fun ParamCardHeader(
             Text(
                 text = exposedKey?.let { "对外 · $it" } ?: "对外参数",
                 style = MaterialTheme.typography.labelSmall,
-                color = if (active) colors.onPrimaryContainer else MaterialTheme.textColors.secondary,
+                color = if (active) selectedFg else MaterialTheme.textColors.secondary,
                 maxLines = 1,
             )
         }
@@ -208,8 +218,14 @@ private fun ParamValueEditor(
     value: JsonPrimitive,
     metadata: kotlinx.serialization.json.JsonArray?,
     choices: List<String>,
+    highlighted: Boolean,
     change: (ComfyWorkflow) -> Unit,
 ) {
+    val secondaryFg = if (highlighted) {
+        LocalMioStyleKit.current.controlRenderer.selectedCardContentColor().copy(alpha = 0.78f)
+    } else {
+        MaterialTheme.textColors.secondary
+    }
     var raw by remember(value) { mutableStateOf(value.content) }
     when {
         choices.isNotEmpty() && value.isString -> ComfyChoiceField(
@@ -227,7 +243,7 @@ private fun ParamValueEditor(
             Text(
                 text = if (value.booleanOrNull == true) "已开启" else "已关闭",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.textColors.secondary,
+                color = secondaryFg,
             )
             MioSwitch(
                 checked = value.booleanOrNull == true,
@@ -274,7 +290,7 @@ private fun ParamValueEditor(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            Text("每次任务随机种子", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.textColors.secondary)
+            Text("每次任务随机种子", style = MaterialTheme.typography.bodySmall, color = secondaryFg)
             MioSwitch(
                 checked = nodeId in doc.randomSeeds,
                 onCheckedChange = { checked ->

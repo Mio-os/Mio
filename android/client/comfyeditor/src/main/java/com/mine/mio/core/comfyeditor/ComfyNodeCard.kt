@@ -212,7 +212,7 @@ private fun ComfyNodeCardPreview() {
     val layout = remember { ComfyGraphLayout(graph, JsonObject(emptyMap())) }
     val state = remember { ComfyEditorState(graph) }
     MioTheme(darkTheme = true) {
-        Box(Modifier.surface(pageCanvasSurface(MaterialTheme.colorScheme.surfaceContainerLow), RectangleShape).padding(16.dp)) {
+        Box(Modifier.surface(pageCanvasSurface(MaterialTheme.styleColors.colorScheme.surfaceContainerLow), RectangleShape).padding(16.dp)) {
             ComfyNodeCard(layout.cards.getValue("1"), layout.wired, state)
         }
     }

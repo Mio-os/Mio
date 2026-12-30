@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.component.MioWebHostScaffold
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.tool.McpAppResource
@@ -164,8 +165,11 @@ private fun McpAppSandboxSurface(
     val scope = rememberCoroutineScope()
     val colorScheme = MaterialTheme.styleColors.colorScheme
     val dark = LocalDarkMode.current
-    val cssVars = remember(colorScheme) { SandboxThemeCss.variables(colorScheme) }
-    val themeTag = remember(colorScheme, dark) { SandboxThemeCss.styleTag(colorScheme, dark) }
+    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
+    val cssVars = remember(colorScheme, sharpGeometry) { SandboxThemeCss.variables(colorScheme, sharpGeometry) }
+    val themeTag = remember(colorScheme, dark, sharpGeometry) {
+        SandboxThemeCss.styleTag(colorScheme, dark, sharpGeometry)
+    }
     val hostHtml = remember { McpAppProtocol.buildHostShellHtml() }
     val guestHtml = remember(resource.html, themeTag) { injectIntoHead(ensureViewportMeta(resource.html), themeTag) }
     val allowedHosts = remember(resource.connectDomains, resource.resourceDomains) {

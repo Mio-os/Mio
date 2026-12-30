@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
@@ -43,11 +44,15 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -505,6 +510,116 @@ class DesignSystemSocketDelegationTest {
         assertTrue(
             "以下 MioPageChromeRenderer 插槽未在运行时命中: ${expectedChromeHits - hitChromeSockets} (已命中: $hitChromeSockets)",
             hitChromeSockets.containsAll(expectedChromeHits),
+        )
+    }
+
+    @Test
+    @Config(sdk = [36], qualifiers = "w412dp-h800dp-xhdpi")
+    fun segmentedChoiceRowFullWidthFalseDelegatesAndMeasuresCompactly() {
+        val capturedFullWidth = mutableListOf<Boolean>()
+        val spyRenderer = object : DefaultControlRenderer() {
+            @Composable
+            override fun <T> SingleChoiceSegmented(
+                options: List<T>,
+                selected: T?,
+                onSelect: (T) -> Unit,
+                modifier: Modifier,
+                fullWidth: Boolean,
+                selectable: (T) -> Boolean,
+                label: @Composable (T) -> String,
+            ) {
+                capturedFullWidth += fullWidth
+                super.SingleChoiceSegmented(options, selected, onSelect, modifier, fullWidth, selectable, label)
+            }
+        }
+        val spyPack = DesignSystemTestFixtures.fakeClassicPack.copy(
+            id = "test_segmented_fullwidth_pack",
+            controlRenderer = spyRenderer,
+        )
+
+        compose.setContent {
+            MioTheme(styleKit = spyPack) {
+                Column(modifier = Modifier.width(360.dp)) {
+                    SegmentedChoiceRow(
+                        options = listOf("A", "B"),
+                        selected = "A",
+                        onSelect = {},
+                        modifier = Modifier.testTag("compact_segmented"),
+                        fullWidth = false,
+                        label = { it },
+                    )
+                    SegmentedChoiceRow(
+                        options = listOf("A", "B"),
+                        selected = "A",
+                        onSelect = {},
+                        modifier = Modifier.testTag("full_segmented"),
+                        fullWidth = true,
+                        label = { it },
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertEquals(listOf(false, true), capturedFullWidth)
+        val compactBounds = compose.onNodeWithTag("compact_segmented").getUnclippedBoundsInRoot()
+        val fullBounds = compose.onNodeWithTag("full_segmented").getUnclippedBoundsInRoot()
+        assertTrue(
+            "fullWidth=false 必须紧凑自适应宽度且显著窄于 fullWidth=true (compact=${compactBounds.width}, full=${fullBounds.width})",
+            compactBounds.width < fullBounds.width && compactBounds.width < 280.dp && fullBounds.width >= 350.dp,
+        )
+    }
+
+    @Test
+    fun mioScaffoldDefaultContainerColorMatchesPageCanvasColor() {
+        var capturedScaffoldContainer: Color? = null
+        var expectedCanvas: Color? = null
+        var backgroundToken: Color? = null
+
+        val spyChrome = object : DelegatingPageChromeRenderer(FloatingPageChromeRenderer) {
+            @Composable
+            override fun Scaffold(
+                modifier: Modifier,
+                topBar: @Composable () -> Unit,
+                bottomBar: @Composable () -> Unit,
+                snackbarHost: @Composable () -> Unit,
+                floatingActionButton: @Composable () -> Unit,
+                floatingActionButtonPosition: FabPosition,
+                containerColor: Color,
+                contentColor: Color,
+                contentWindowInsets: WindowInsets?,
+                content: @Composable (PaddingValues) -> Unit,
+            ) {
+                capturedScaffoldContainer = containerColor
+                super.Scaffold(
+                    modifier, topBar, bottomBar, snackbarHost, floatingActionButton,
+                    floatingActionButtonPosition, containerColor, contentColor, contentWindowInsets, content,
+                )
+            }
+        }
+        val testPack = DesignSystemTestFixtures.fakeClassicPack.copy(
+            id = "test_scaffold_canvas_pack",
+            chromeRenderer = spyChrome,
+        )
+
+        compose.setContent {
+            MioTheme(styleKit = testPack, darkTheme = true) {
+                expectedCanvas = LocalSurfaceEngine.current.pageCanvasColor()
+                backgroundToken = MaterialTheme.styleColors.colorScheme.background
+                MioScaffold {
+                    Box(modifier = Modifier.size(1.dp))
+                }
+            }
+        }
+        compose.waitForIdle()
+
+        assertNotNull(expectedCanvas)
+        assertNotNull(capturedScaffoldContainer)
+        assertNotEquals("Precondition: pageCanvasColor differs from colorScheme.background", backgroundToken, expectedCanvas)
+        assertEquals(
+            "MioScaffold 默认 containerColor 必须对齐 LocalSurfaceEngine.current.pageCanvasColor()",
+            expectedCanvas,
+            capturedScaffoldContainer,
         )
     }
 }

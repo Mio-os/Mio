@@ -164,11 +164,12 @@ class BrowserStyleSocketConvergenceTest {
                 selected: T?,
                 onSelect: (T) -> Unit,
                 modifier: Modifier,
+                fullWidth: Boolean,
                 selectable: (T) -> Boolean,
                 label: @Composable (T) -> String,
             ) {
                 counters.segmentedCalls++
-                super.SingleChoiceSegmented(options, selected, onSelect, modifier, selectable, label)
+                super.SingleChoiceSegmented(options, selected, onSelect, modifier, fullWidth, selectable, label)
             }
         }
         val spyPack = basePack.copy(

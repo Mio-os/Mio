@@ -36,7 +36,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.mioMotion
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
@@ -193,8 +197,11 @@ private fun LabelText(text: String) {
 @Composable
 private fun GlowTime(text: String, modifier: Modifier = Modifier) {
     val scheme = MaterialTheme.styleColors.colorScheme
+    val allowGlow = !LocalReducedMotion.current &&
+        MaterialTheme.mioMotion.paradigm != MotionParadigm.Instant &&
+        !MaterialTheme.mioShapes.isSharpGeometry
     Box(modifier) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scheme.surface.luminance() < 0.5f) {
+        if (allowGlow && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scheme.surface.luminance() < 0.5f) {
             Text(
                 text = text,
                 style = TimeTextStyle,

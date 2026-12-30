@@ -48,6 +48,8 @@ import com.mine.mio.core.designsystem.component.AppSnackbarType
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.LocalNavForeground
 import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioCircularProgressIndicator
+import com.mine.mio.core.designsystem.component.MioLoadingIndicator
 import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.MorphOverlayHost
@@ -658,5 +660,72 @@ class DebugEinkAndIsolationTouchstoneTest {
             0,
             shadowPixelCount,
         )
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(sdk = [36], qualifiers = "w412dp-h800dp-xhdpi")
+    fun t15_devEinkLoadingAndCircularProgressAreStaticZeroAnimationSharpIndicators() {
+        DebugStylePackController.setEnabled(true)
+
+        compose.mainClock.autoAdvance = false
+        try {
+            compose.setContent {
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(colorMode = ColorMode.Light, themeId = PresetThemes[0].id),
+                    effectSettings = EffectSettings(styleKitId = DevEinkPack.id),
+                    isDark = false,
+                ) {
+                    Column(
+                        modifier = Modifier.background(Color.Magenta).padding(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MioLoadingIndicator(
+                            size = 24.dp,
+                            strokeWidth = 1.dp,
+                            modifier = Modifier.testTag("eink_loading"),
+                        )
+                        MioCircularProgressIndicator(
+                            progress = { 0.5f },
+                            modifier = Modifier.size(40.dp, 20.dp).testTag("eink_progress_half"),
+                        )
+                        MioCircularProgressIndicator(
+                            modifier = Modifier.size(24.dp).testTag("eink_progress_indeterminate"),
+                        )
+                    }
+                }
+            }
+            compose.mainClock.advanceTimeByFrame()
+
+            val frame0 = compose.onNodeWithTag("eink_loading").captureToImage().toPixelMap()
+            compose.mainClock.advanceTimeBy(1_000L)
+            val frame1 = compose.onNodeWithTag("eink_loading").captureToImage().toPixelMap()
+            for (y in 0 until frame0.height) {
+                for (x in 0 until frame0.width) {
+                    assertEquals(
+                        "DevEink LoadingIndicator must be strictly static (0 infinite animation diff at ($x,$y))",
+                        frame0[x, y],
+                        frame1[x, y],
+                    )
+                }
+            }
+            val loadingCorner = frame0[0, 0]
+            assertFalse(
+                "DevEink LoadingIndicator corner (0,0) must be 0dp sharp (no Magenta leak), got $loadingCorner",
+                loadingCorner.red > 0.85f && loadingCorner.green < 0.15f && loadingCorner.blue > 0.85f,
+            )
+
+            val halfPixels = compose.onNodeWithTag("eink_progress_half").captureToImage().toPixelMap()
+            val leftSample = halfPixels[halfPixels.width / 4, halfPixels.height / 2]
+            val rightSample = halfPixels[(halfPixels.width * 3) / 4, halfPixels.height / 2]
+            assertTrue("50% progress left quarter must be filled with black ink, got $leftSample", leftSample.red < 0.05f && leftSample.green < 0.05f && leftSample.blue < 0.05f)
+            assertTrue("50% progress right quarter must stay white paper, got $rightSample", rightSample.red > 0.95f && rightSample.green > 0.95f && rightSample.blue > 0.95f)
+
+            val indPixels = compose.onNodeWithTag("eink_progress_indeterminate").captureToImage().toPixelMap()
+            val centerSample = indPixels[indPixels.width / 2, indPixels.height / 2]
+            assertTrue("Indeterminate indicator center must show static black ink block, got $centerSample", centerSample.red < 0.05f && centerSample.green < 0.05f && centerSample.blue < 0.05f)
+        } finally {
+            compose.mainClock.autoAdvance = true
+        }
     }
 }

@@ -3,7 +3,6 @@ package com.mine.mio.feature.home.component
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -31,13 +29,13 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.MioTheme
@@ -67,9 +65,6 @@ private val chartBarCorner = 5.dp
 private val chartPeakLabelMinHeight = 16.dp
 private val chartPeakLabelGap = 5.dp
 private val chartDotRadius = 3.dp
-private val chipPadH = 10.dp
-private val chipPadV = 4.dp
-private val chipTrackPad = 2.dp
 private val emptyChartPadV = 28.dp
 
 // 按天趋势柱状图卡：纯 Canvas 自绘，支持 7天/30天 × Token/消息 切换，点击或滑动柱子查看当日精确值。
@@ -197,6 +192,7 @@ internal fun HomeDailyChartCard(
             val gridColor = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.35f)
             val avgLineColor = MaterialTheme.styleColors.colorScheme.primary.copy(alpha = 0.38f)
             val guideColor = MaterialTheme.styleColors.colorScheme.primary.copy(alpha = 0.16f)
+            val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
             var peakLabelHeightPx by remember { mutableIntStateOf(0) }
 
             Box(modifier = Modifier.fillMaxWidth()) {
@@ -239,7 +235,7 @@ internal fun HomeDailyChartCard(
                         maxBarWidthPx = chartBarMaxWidth.toPx(),
                     )
                     val minBarH = chartBarMinHeight.toPx()
-                    val radius = CornerRadius(chartBarCorner.toPx(), chartBarCorner.toPx())
+                    val radius = if (sharpGeometry) CornerRadius.Zero else CornerRadius(chartBarCorner.toPx(), chartBarCorner.toPx())
                     val progress = animProgress.value
 
                     // 顶部刻度线 & 日均虚线参考线
@@ -387,49 +383,16 @@ internal fun MiniSwitchPill(
     secondSelected: Boolean,
     onFirstClick: () -> Unit,
     onSecondClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val pillShape = MaterialTheme.mioShapes.pill
-    Row(
-        modifier = Modifier
-            .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null), pillShape)
-            .clip(pillShape)
-            .padding(chipTrackPad),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        MiniSwitchOption(firstLabel, selected = !secondSelected, onClick = onFirstClick)
-        MiniSwitchOption(secondLabel, selected = secondSelected, onClick = onSecondClick)
-    }
-}
-
-@Composable
-private fun MiniSwitchOption(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val pillShape = MaterialTheme.mioShapes.pill
-    val activeMod = if (selected) {
-        Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null), pillShape)
-    } else {
-        Modifier
-    }
-    Box(
-        modifier = Modifier
-            .then(activeMod)
-            .clip(pillShape)
-            .clickable(role = Role.Tab, onClick = onClick)
-            .padding(horizontal = chipPadH, vertical = chipPadV),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary,
-            maxLines = 1,
-            softWrap = false,
-        )
-    }
+    SegmentedChoiceRow(
+        options = listOf(false, true),
+        selected = secondSelected,
+        onSelect = { isSecond -> if (isSecond) onSecondClick() else onFirstClick() },
+        modifier = modifier,
+        fullWidth = false,
+        label = { isSecond -> if (isSecond) secondLabel else firstLabel },
+    )
 }
 
 private fun shortDayLabel(day: String): String =

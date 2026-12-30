@@ -72,7 +72,7 @@ val OriginalTuningSchema: StyleTuningSchema = StyleTuningSchema(
 
 internal fun compileOriginalSurfaces(
     @Suppress("UNUSED_PARAMETER") colors: ResolvedStyleColors,
-    @Suppress("UNUSED_PARAMETER") isDark: Boolean,
+    isDark: Boolean,
     tuning: Map<String, StyleTuningValue>,
     allowGlass: Boolean,
 ): CompiledSurfacePack {
@@ -80,7 +80,13 @@ internal fun compileOriginalSurfaces(
     val blurDp = tuning.floatTuning(OriginalKeySurfaceBlur, DefaultSurfaceBlur).coerceIn(MinBlurDp, 32f)
     val borderStrength = tuning.floatTuning(OriginalKeyBorderStrength, DefaultBorderStrength).coerceIn(0f, 1.0f)
 
+    val pageCanvasSlot = if (isDark) SchemeColorSlot.Surface else SchemeColorSlot.SurfaceContainer
+    val cardSlot = if (isDark) SchemeColorSlot.SurfaceContainer else SchemeColorSlot.SurfaceBright
+    val insetSlot = if (isDark) SchemeColorSlot.SurfaceContainerLowest else SchemeColorSlot.SurfaceContainerHigh
+    val dialogSlot = SchemeColorSlot.SurfaceContainerHigh
+
     val opaquePack = buildOriginalSlotPack(
+        isDark = isDark,
         opacity = opacity,
         blurDp = blurDp,
         borderStrength = borderStrength,
@@ -88,6 +94,7 @@ internal fun compileOriginalSurfaces(
     )
     val glassPack = if (allowGlass) {
         buildOriginalSlotPack(
+            isDark = isDark,
             opacity = opacity,
             blurDp = blurDp,
             borderStrength = borderStrength,
@@ -104,10 +111,10 @@ internal fun compileOriginalSurfaces(
             supportsGlass = true,
             usesChromaticNavLens = false,
             staticBackdropBlurDp = blurDp,
-            pageCanvasColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer),
-            cardContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceBright),
-            insetContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh),
-            dialogContainerColor = ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh),
+            pageCanvasColor = ColorSpec.Scheme(pageCanvasSlot),
+            cardContainerColor = ColorSpec.Scheme(cardSlot),
+            insetContainerColor = ColorSpec.Scheme(insetSlot),
+            dialogContainerColor = ColorSpec.Scheme(dialogSlot),
             dividerColor = ColorSpec.Scheme(SchemeColorSlot.OutlineVariant),
             badgeContentColor = ColorSpec.Scheme(SchemeColorSlot.Primary),
             etchedDividerDark = ColorSpec.Scheme(SchemeColorSlot.OutlineVariant),
@@ -118,6 +125,7 @@ internal fun compileOriginalSurfaces(
 }
 
 private fun buildOriginalSlotPack(
+    isDark: Boolean,
     opacity: Float,
     blurDp: Float,
     borderStrength: Float,
@@ -125,6 +133,12 @@ private fun buildOriginalSlotPack(
 ): SurfaceSpecPack {
     val blockBlur = blurDp.coerceAtLeast(MinBlurDp)
     val compactBlur = (blockBlur * ComposerBlurRatio).roundToInt().coerceAtLeast(MinBlurDp.toInt()).toFloat()
+    val assistantBubbleSlot = if (isDark) SchemeColorSlot.SurfaceContainer else SchemeColorSlot.SurfaceContainerHigh
+    val composerSlot = if (isDark) SchemeColorSlot.SurfaceContainerHigh else SchemeColorSlot.SurfaceContainerLow
+    val bottomBarSlot = if (isDark) SchemeColorSlot.SurfaceContainerHigh else SchemeColorSlot.SurfaceContainer
+    val cardSlot = if (isDark) SchemeColorSlot.SurfaceContainer else SchemeColorSlot.SurfaceBright
+    val controlInsetSlot = if (isDark) SchemeColorSlot.SurfaceContainerLowest else SchemeColorSlot.SurfaceContainerHigh
+    val dialogInsetSlot = if (isDark) SchemeColorSlot.SurfaceContainerLowest else SchemeColorSlot.SurfaceContainer
 
     fun translucentSlot(tint: ColorSpec, slotBlur: Float = blockBlur): SurfaceSpec = if (emitGlass) {
         SurfaceSpec(
@@ -145,9 +159,9 @@ private fun buildOriginalSlotPack(
 
     return SurfaceSpecPack(
         mapOf(
-            SurfaceSlot.AssistantBubble to translucentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
+            SurfaceSlot.AssistantBubble to translucentSlot(ColorSpec.Scheme(assistantBubbleSlot)),
             SurfaceSlot.UserBubble to translucentSlot(ColorSpec.Scheme(SchemeColorSlot.PrimaryContainer)),
-            SurfaceSlot.Composer to translucentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow), compactBlur),
+            SurfaceSlot.Composer to translucentSlot(ColorSpec.Scheme(composerSlot), compactBlur),
             SurfaceSlot.Thinking to translucentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh)),
             SurfaceSlot.Summary to translucentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerLow)),
             SurfaceSlot.CodeBlock to translucentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
@@ -170,7 +184,7 @@ private fun buildOriginalSlotPack(
                 elevationDp = SurfaceElevation.Raised.dp,
             ),
             SurfaceSlot.BottomBar to SurfaceSpec(
-                fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer), alpha = 1f),
+                fill = FillSpec.Solid(ColorSpec.Scheme(bottomBarSlot), alpha = 1f),
                 effects = grainEffectList(DefaultFallbackGrainAlpha),
                 stroke = hairlineStroke(borderStrength),
                 elevationDp = SurfaceElevation.FloatingBar.dp,
@@ -189,13 +203,13 @@ private fun buildOriginalSlotPack(
                 stroke = hairlineStroke(borderStrength),
             ),
             SurfaceSlot.Pill to translucentSlot(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh), compactBlur),
-            SurfaceSlot.Card to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceBright))),
+            SurfaceSlot.Card to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(cardSlot))),
             SurfaceSlot.CardSelected to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.PrimaryContainer))),
-            SurfaceSlot.ControlRaised to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceBright))),
-            SurfaceSlot.ControlInset to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh))),
+            SurfaceSlot.ControlRaised to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(cardSlot))),
+            SurfaceSlot.ControlInset to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(controlInsetSlot))),
             SurfaceSlot.DialogSurface to SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainerHigh))),
             SurfaceSlot.DialogInset to SurfaceSpec(
-                fill = FillSpec.Solid(ColorSpec.Scheme(SchemeColorSlot.SurfaceContainer)),
+                fill = FillSpec.Solid(ColorSpec.Scheme(dialogInsetSlot)),
                 stroke = StrokeSpec(DialogInsetStrokeWidth, ColorSpec.Scheme(SchemeColorSlot.OutlineVariant), DialogInsetStrokeAlpha),
             ),
             SurfaceSlot.Badge to SurfaceSpec(

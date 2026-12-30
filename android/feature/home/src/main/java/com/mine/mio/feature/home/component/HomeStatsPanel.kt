@@ -1,6 +1,5 @@
 package com.mine.mio.feature.home.component
 
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,11 +21,11 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.mioBorders
@@ -46,8 +45,6 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 private val panelGap = 12.dp
-private val rangeTrackPad = 3.dp
-private val rangeItemPadV = 6.dp
 private val heroCorner = 22.dp
 private val splitCorner = 20.dp
 private val heroPadH = 18.dp
@@ -85,45 +82,17 @@ private fun HomeRangeSelector(
     selected: HomeRange,
     onSelect: (HomeRange) -> Unit,
 ) {
-    val engine = LocalSurfaceEngine.current
-    val pillShape = MaterialTheme.mioShapes.pill
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .surface(engine.surface(SurfaceSlot.ControlInset, null), pillShape)
-            .padding(rangeTrackPad),
-        horizontalArrangement = Arrangement.spacedBy(rangeTrackPad),
-    ) {
-        HomeRange.entries.forEach { item ->
-            val active = item == selected
-            val label = when (item) {
-                HomeRange.Today -> stringResource(R.string.home_range_today)
-                HomeRange.Days7 -> stringResource(R.string.home_range_7d)
-                HomeRange.Days30 -> stringResource(R.string.home_range_30d)
-                HomeRange.All -> stringResource(R.string.home_range_all)
-            }
-            val activeMod = if (active) {
-                Modifier.surface(engine.surface(SurfaceSlot.ControlRaised, null), pillShape)
-            } else {
-                Modifier
-            }
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .then(activeMod)
-                    .clip(pillShape)
-                    .clickable(role = Role.Tab, onClick = { onSelect(item) })
-                    .padding(vertical = rangeItemPadV),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                    color = if (active) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary,
-                    maxLines = 1,
-                )
-            }
+    SegmentedChoiceRow(
+        options = HomeRange.entries,
+        selected = selected,
+        onSelect = onSelect,
+        fullWidth = true,
+    ) { item ->
+        when (item) {
+            HomeRange.Today -> stringResource(R.string.home_range_today)
+            HomeRange.Days7 -> stringResource(R.string.home_range_7d)
+            HomeRange.Days30 -> stringResource(R.string.home_range_30d)
+            HomeRange.All -> stringResource(R.string.home_range_all)
         }
     }
 }
@@ -185,15 +154,16 @@ private fun HomeTokenHero(
                 }
             }
             if (metrics.cachedTokens > 0L) {
+                val engine = LocalSurfaceEngine.current
                 Text(
                     text = stringResource(R.string.home_stats_cache_hit, cachePct),
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.textColors.primary,
+                    color = engine.badgeContentColor(),
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier
-                        .surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Badge), MaterialTheme.mioShapes.pill)
+                        .surface(engine.surface(SurfaceSlot.Badge), MaterialTheme.mioShapes.pill)
                         .padding(horizontal = MaterialTheme.mioSpacing.compact, vertical = MaterialTheme.mioSpacing.xs),
                 )
             }

@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.comfy.text
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.styleColors
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
@@ -91,6 +92,7 @@ internal fun ComfyWires(state: ComfyEditorState, layout: ComfyGraphLayout) {
     val paint = remember { android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { textSize = 15f } }
     val wirePath by remember { lazy(LazyThreadSafetyMode.NONE) { Path() } }
     val extColors = MaterialTheme.extendColors
+    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
 
     Canvas(Modifier.fillMaxSize()) {
         val unit = density * state.zoom
@@ -99,10 +101,11 @@ internal fun ComfyWires(state: ComfyEditorState, layout: ComfyGraphLayout) {
         val majorStep = minorStep * GridMajorEvery
         if (minorStep >= MinMinorGridStep.toPx()) drawGridLines(origin, minorStep, minorGrid, 0.7f)
         if (majorStep >= MinMajorGridStep.toPx()) drawGridLines(origin, majorStep, majorGrid, 1.1f)
+        val groupRadius = if (sharpGeometry) CornerRadius.Zero else CornerRadius(10f)
         withTransform({ translate(origin.x, origin.y); scale(unit, unit, Offset.Zero) }) {
             for ((title, rect) in groups) {
-                drawRoundRect(groupColor, rect.topLeft, rect.size, CornerRadius(10f))
-                drawRoundRect(groupBorder, rect.topLeft, rect.size, CornerRadius(10f), style = Stroke(1.2f))
+                drawRoundRect(groupColor, rect.topLeft, rect.size, groupRadius)
+                drawRoundRect(groupBorder, rect.topLeft, rect.size, groupRadius, style = Stroke(1.2f))
                 paint.color = ink.toArgb()
                 drawContext.canvas.nativeCanvas.drawText(title, rect.left + 10f, rect.top + 22f, paint)
             }

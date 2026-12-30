@@ -1,6 +1,8 @@
 package com.mine.mio.feature.browser
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -8,6 +10,9 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -70,6 +75,7 @@ private const val DotsSpreadTransitionMillis = 140
 
 private val HandleTouchWidth = 68.dp
 private val MenuActionSize = 34.dp
+private const val TopHandleSwapMillis = 160
 
 internal const val TopHandleFadeStartScale = .42f
 internal const val TopHandleMenuMinScale = .48f
@@ -157,8 +163,20 @@ internal fun BrowserTopControlPill(
         },
     )
 
+    val instant = LocalReducedMotion.current || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
+    val topHandleSwapSpec = mioTween<Float>(TopHandleSwapMillis)
     Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
-        AnimatedContent(targetState = window.topMenuExpanded, label = "Browser top handle") { expanded ->
+        AnimatedContent(
+            targetState = window.topMenuExpanded,
+            transitionSpec = {
+                if (instant) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn(topHandleSwapSpec) togetherWith fadeOut(topHandleSwapSpec)
+                }
+            },
+            label = "Browser top handle",
+        ) { expanded ->
             if (!expanded) {
                 FramelessThreeDots(
                     isWorking = state.status == BrowserStatus.Working,

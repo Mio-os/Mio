@@ -36,11 +36,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.CardGroupScope
@@ -67,6 +73,8 @@ private val EinkPreviewHeaderHeight = 12.dp
 private val EinkPreviewLineHeight = 2.dp
 private val EinkPreviewRowHeight = 20.dp
 private val EinkPreviewBarHeight = 14.dp
+private val EinkProgressDefaultSize = 24.dp
+private const val EinkIndeterminateInnerRatio = 0.45f
 
 @Immutable
 internal object DevEinkControlRenderer : DefaultControlRenderer() {
@@ -261,10 +269,10 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
     @Composable
     override fun <T> SingleChoiceSegmented(
         options: List<T>, selected: T?, onSelect: (T) -> Unit, modifier: Modifier,
-        selectable: (T) -> Boolean, label: @Composable (T) -> String,
+        fullWidth: Boolean, selectable: (T) -> Boolean, label: @Composable (T) -> String,
     ) = EinkSegmentedImpl(
         options, isSelected = { it == selected }, isEnabled = selectable, onItemClick = onSelect,
-        modifier = modifier, isMultiChoice = false, label = label,
+        modifier = modifier, fullWidth = fullWidth, isMultiChoice = false, label = label,
     )
 
     @Composable
@@ -274,8 +282,57 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
     ) = EinkSegmentedImpl(
         options, isSelected = { it in selected }, isEnabled = { true },
         onItemClick = { opt -> onToggle(opt, opt !in selected) },
-        modifier = modifier, isMultiChoice = true, label = label,
+        modifier = modifier, fullWidth = true, isMultiChoice = true, label = label,
     )
+
+    @Composable
+    override fun LoadingIndicator(modifier: Modifier, size: Dp, strokeWidth: Dp, color: Color) {
+        val scheme = MaterialTheme.styleColors.colorScheme
+        val ink = if (color != Color.Unspecified) color else scheme.onSurface
+        val borderW = if (strokeWidth != Dp.Unspecified) strokeWidth else EinkLineThickness
+        EinkStaticIndeterminateIndicator(
+            modifier = modifier.size(size),
+            ink = ink,
+            paper = scheme.surface,
+            borderWidth = borderW,
+        )
+    }
+
+    @Composable
+    override fun CircularProgressIndicator(
+        progress: (() -> Float)?,
+        modifier: Modifier,
+        color: Color,
+        strokeWidth: Dp,
+        trackColor: Color,
+    ) {
+        val scheme = MaterialTheme.styleColors.colorScheme
+        val ink = if (color != Color.Unspecified) color else scheme.onSurface
+        val paper = if (trackColor != Color.Unspecified) trackColor else scheme.surface
+        val borderW = if (strokeWidth != Dp.Unspecified) strokeWidth else EinkLineThickness
+        val sizedModifier = modifier.defaultMinSize(minWidth = EinkProgressDefaultSize, minHeight = EinkProgressDefaultSize)
+        if (progress == null) {
+            EinkStaticIndeterminateIndicator(
+                modifier = sizedModifier,
+                ink = ink,
+                paper = paper,
+                borderWidth = borderW,
+            )
+            return
+        }
+        val fraction = progress().coerceIn(0f, 1f)
+        Box(
+            modifier = sizedModifier
+                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f) }
+                .background(paper, RectangleShape)
+                .drawBehind {
+                    if (fraction > 0f) {
+                        drawRect(color = ink, size = Size(size.width * fraction, size.height))
+                    }
+                }
+                .border(borderW, ink, RectangleShape),
+        )
+    }
 
     @Composable
     override fun ListItem(
@@ -343,6 +400,28 @@ internal object DevEinkControlRenderer : DefaultControlRenderer() {
     @Composable
     override fun selectedEntityCardStyle(): SurfaceStyle =
         LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
+}
+
+@Composable
+private fun EinkStaticIndeterminateIndicator(
+    modifier: Modifier,
+    ink: Color,
+    paper: Color,
+    borderWidth: Dp,
+) {
+    Box(
+        modifier = modifier
+            .background(paper, RectangleShape)
+            .drawBehind {
+                val side = minOf(size.width, size.height) * EinkIndeterminateInnerRatio
+                drawRect(
+                    color = ink,
+                    topLeft = Offset((size.width - side) / 2f, (size.height - side) / 2f),
+                    size = Size(side, side),
+                )
+            }
+            .border(borderWidth, ink, RectangleShape),
+    )
 }
 
 private fun resolveEinkContainer(colors: ButtonColors?, enabled: Boolean, fallback: Color): Color {

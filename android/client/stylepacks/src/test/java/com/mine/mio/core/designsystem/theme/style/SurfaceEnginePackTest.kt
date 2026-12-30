@@ -2,6 +2,7 @@ package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.color.PresetThemes
 import com.mine.mio.core.designsystem.theme.style.packs.liquidglass.LiquidGlassColorKeys
@@ -227,7 +228,7 @@ class SurfaceEnginePackTest {
                 SurfaceSlot.CardSelected to SchemeColorSlot.SecondaryContainer,
                 SurfaceSlot.AssistantBubble to SchemeColorSlot.SurfaceContainerLowest,
                 SurfaceSlot.UserBubble to SchemeColorSlot.PrimaryContainer,
-                SurfaceSlot.Composer to SchemeColorSlot.SurfaceContainerHighest,
+                SurfaceSlot.Composer to SchemeColorSlot.SurfaceContainerLowest,
                 SurfaceSlot.BottomBar to SchemeColorSlot.SurfaceContainerHigh,
                 SurfaceSlot.DialogSurface to SchemeColorSlot.SurfaceContainerHigh,
                 SurfaceSlot.Thinking to SchemeColorSlot.SurfaceContainer,
@@ -315,5 +316,47 @@ class SurfaceEnginePackTest {
         assertTrue(dark.shadowIslandPrimary.alpha >= 0.50f)
         assertTrue(dark.shadowIslandSecondary.alpha >= 0.30f)
         assertTrue(dark.shadowCard.alpha >= 0.25f)
+    }
+
+    @Test
+    fun `Mio原风暗色表面明度阶梯满足ControlInset低于Canvas低于Card低于DialogSurface`() {
+        fun resolveSchemeColor(spec: ColorSpec, scheme: androidx.compose.material3.ColorScheme): Color {
+            val slot = (spec as ColorSpec.Scheme).slot
+            return when (slot) {
+                SchemeColorSlot.Surface -> scheme.surface
+                SchemeColorSlot.SurfaceContainerLowest -> scheme.surfaceContainerLowest
+                SchemeColorSlot.SurfaceContainerLow -> scheme.surfaceContainerLow
+                SchemeColorSlot.SurfaceContainer -> scheme.surfaceContainer
+                SchemeColorSlot.SurfaceContainerHigh -> scheme.surfaceContainerHigh
+                SchemeColorSlot.SurfaceContainerHighest -> scheme.surfaceContainerHighest
+                SchemeColorSlot.SurfaceBright -> scheme.surfaceBright
+                else -> error("Unexpected slot in Original dark hierarchy check: $slot")
+            }
+        }
+
+        for (presetIndex in PresetThemes.indices) {
+            val darkInput = buildPresetBaseColorInput(presetIndex = presetIndex, isDark = true)
+            val resolved = StyleResolver.resolve(pack = MioOriginalPack, baseInput = darkInput, allowGlass = true)
+            val engine = SurfaceEngine(resolved)
+
+            fun solidSlotLuminance(slot: SurfaceSlot): Float {
+                val fill = engine.specForTest(slot, hasGlassBackdrop = true).fill as FillSpec.Solid
+                return resolveSchemeColor(fill.color, darkInput.scheme).luminance()
+            }
+
+            val controlInsetLum = solidSlotLuminance(SurfaceSlot.ControlInset)
+            val pageCanvasLum = resolveSchemeColor(engine.resolved.compiledSurface.semantics.pageCanvasColor, darkInput.scheme).luminance()
+            val cardLum = solidSlotLuminance(SurfaceSlot.Card)
+            val controlRaisedLum = solidSlotLuminance(SurfaceSlot.ControlRaised)
+            val dialogLum = solidSlotLuminance(SurfaceSlot.DialogSurface)
+            val bottomBarLum = solidSlotLuminance(SurfaceSlot.BottomBar)
+
+            assertEquals(cardLum, controlRaisedLum, 1e-5f, "Preset $presetIndex dark ControlRaised must match Card")
+            assertTrue(
+                controlInsetLum < pageCanvasLum && pageCanvasLum < cardLum && cardLum < dialogLum,
+                "Preset $presetIndex dark luminance ladder broken: inset=$controlInsetLum < canvas=$pageCanvasLum < card=$cardLum < dialog=$dialogLum",
+            )
+            assertTrue(bottomBarLum > pageCanvasLum, "Preset $presetIndex dark BottomBar must rise above canvas")
+        }
     }
 }

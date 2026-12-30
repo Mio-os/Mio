@@ -74,6 +74,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 
@@ -311,10 +312,16 @@ private fun M3eTabsFloatingToolbar(
             .navigationBarsPadding()
             .padding(horizontal = Dimens.pageSideInset, vertical = TabsToolbarBottomMargin),
     ) {
+        val bottomBarSurface = LocalSurfaceEngine.current.surface(
+            com.mine.mio.core.designsystem.theme.style.SurfaceSlot.BottomBar,
+            null,
+        )
+        val toolbarBg = (bottomBarSurface.fill as? SurfaceFill.Solid)?.color
+            ?: MaterialTheme.styleColors.colorScheme.surfaceContainerHigh
         HorizontalFloatingToolbar(
             expanded = true,
             colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
-                toolbarContainerColor = MaterialTheme.styleColors.colorScheme.surfaceContainerHigh,
+                toolbarContainerColor = toolbarBg,
                 toolbarContentColor = MaterialTheme.styleColors.colorScheme.onSurface,
             ),
             leadingContent = leading?.let { slot -> { slot() } },

@@ -20,11 +20,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -36,10 +35,6 @@ import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.creation.R
 
-private val modeTrackPad = 3.dp
-private val modeOptionGap = 2.dp
-private val modeOptionPadH = 12.dp
-private val modeOptionPadV = 5.dp
 private val sourceDotSize = 8.dp
 private val sourceChevronSize = 15.dp
 private val sourcePillPadH = 12.dp
@@ -94,53 +89,16 @@ internal fun MediaKindRow(
     onVideoChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val trackStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.BottomBar, null)
-    val pillShape = MaterialTheme.mioShapes.pill
-    Box(
-        modifier = modifier
-            .surface(trackStyle, pillShape)
-            .clip(pillShape),
-    ) {
-        Row(
-            modifier = Modifier.padding(modeTrackPad),
-            horizontalArrangement = Arrangement.spacedBy(modeOptionGap),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MediaKindOption(
-                label = stringResource(R.string.creation_tab_image),
-                selected = !video,
-                onClick = { onVideoChange(false) },
-            )
-            MediaKindOption(
-                label = stringResource(R.string.creation_tab_video),
-                selected = video,
-                onClick = { onVideoChange(true) },
-            )
-        }
-    }
-}
-
-@Composable
-private fun MediaKindOption(label: String, selected: Boolean, onClick: () -> Unit) {
-    val pillShape = MaterialTheme.mioShapes.pill
-    val selectedSurface = if (selected) LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null) else null
-    val fg = if (selected) MaterialTheme.styleColors.colorScheme.onSurface else MaterialTheme.textColors.secondary
-    CompositionLocalProvider(LocalContentColor provides fg) {
-        Box(
-            modifier = Modifier
-                .then(if (selectedSurface != null) Modifier.surface(selectedSurface, pillShape) else Modifier)
-                .clip(pillShape)
-                .semantics { this.selected = selected }
-                .clickable(role = Role.Tab, onClick = onClick)
-                .padding(horizontal = modeOptionPadH, vertical = modeOptionPadV),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            )
-        }
+    val imageLabel = stringResource(R.string.creation_tab_image)
+    val videoLabel = stringResource(R.string.creation_tab_video)
+    SegmentedChoiceRow(
+        options = listOf(false, true),
+        selected = video,
+        onSelect = onVideoChange,
+        modifier = modifier,
+        fullWidth = false,
+    ) { isVideo ->
+        if (isVideo) videoLabel else imageLabel
     }
 }
 

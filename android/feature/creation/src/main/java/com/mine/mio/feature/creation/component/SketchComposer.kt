@@ -205,7 +205,9 @@ private fun ComposerFooter(
             itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             SourceSelectorPill(sourceText, sourceReady, sourceMissing, onOpenSources)
-            val badgeStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Badge)
+            val engine = LocalSurfaceEngine.current
+            val badgeStyle = engine.surface(SurfaceSlot.Badge)
+            val badgeFg = engine.badgeContentColor()
             val pillShape = MaterialTheme.mioShapes.pill
             paramTags.forEach { tag ->
                 Box(
@@ -215,7 +217,7 @@ private fun ComposerFooter(
                         text = tag,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.textColors.secondary,
+                        color = badgeFg,
                         modifier = Modifier.padding(horizontal = paramChipPadH, vertical = paramChipPadV),
                     )
                 }
