@@ -2,7 +2,7 @@
 """Fast local pre-commit physical gate for Mio (runs in ~2-5s).
 
 Enforces:
-  1. Never stage secrets/cache or retired zero-baseline files (`keystore/`, `.env*`, `local.properties`, `__pycache__/`, `*.pyc`, `*.tsbuildinfo`, `desktop/scripts/style-pack-baseline.json`, `tools/style_socket_baseline.json`).
+  1. Never stage secrets/cache or retired zero-baseline files (`keystore/`, `.env*`, `local.properties`, `__pycache__/`, `*.pyc`, `*.tsbuildinfo`, `desktop/scripts/style-pack-baseline.json`, `tools/style_socket_baseline.json`, `tools/android_color_scheme_ratchet.json`).
   2. Hard line limits + 85% early yellow warnings on staged source files:
      - prod .kt/.ts/.tsx/.css <= 600 (warn > 510)
      - prod .rs <= 800 excluding #[cfg(test)] (warn > 680)

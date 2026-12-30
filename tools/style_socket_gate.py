@@ -280,12 +280,14 @@ def evaluate_style_socket_gate(
     for kt_file, rel in _iter_kt_files(root / DEBUG_PACKS_PREFIX, root):
         errors.extend(rules.scan_s4_only(kt_file.read_text(encoding="utf-8"), rel))
 
-    # 4. S5: Style core purity in `:client:designsystem` `theme/style/` and direct `theme/*.kt` (strict 0 allowlist)
+    # 4. S5 & S9: Style core purity & hardcoded color zero-tolerance inside `:client:designsystem` `theme/` & `theme/style/`
     theme_root_dir = root / THEME_ROOT_PREFIX
     if theme_root_dir.is_dir():
         for kt_file in sorted(theme_root_dir.glob("*.kt")):
             rel = kt_file.relative_to(root).as_posix()
-            errors.extend(rules.scan_s5_style_core(kt_file.read_text(encoding="utf-8"), rel))
+            src = kt_file.read_text(encoding="utf-8")
+            errors.extend(rules.scan_s5_style_core(src, rel))
+            errors.extend(rules.scan_s9_hardcoded_colors(src, rel))
 
     style_core_dir = root / STYLE_CORE_PREFIX
     if not style_core_dir.is_dir():
@@ -295,7 +297,9 @@ def evaluate_style_socket_gate(
         if not core_files:
             errors.append(f"styleSocketGate[S5]: `{STYLE_CORE_PREFIX}` 未找到任何内核 `.kt` 文件（fail-closed）")
         for kt_file, rel in core_files:
-            errors.extend(rules.scan_s5_style_core(kt_file.read_text(encoding="utf-8"), rel))
+            src = kt_file.read_text(encoding="utf-8")
+            errors.extend(rules.scan_s5_style_core(src, rel))
+            errors.extend(rules.scan_s9_hardcoded_colors(src, rel))
 
     # 5. S7 & S7b: Dual-module Release 0-byte isolation (:client:stylepacks + :client:designsystem)
     errors.extend(rules.verify_s7_release_stub(root / RELEASE_STUB_REL, RELEASE_STUB_REL))

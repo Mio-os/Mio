@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Per-file Kotlin rule scanners (S1-S8c) for Mio's Android CPU-Socket StyleKit & Color Funnel gate."""
+"""Per-file Kotlin rule scanners (S1-S9) for Mio's Android CPU-Socket StyleKit & Color Funnel gate."""
 
 from __future__ import annotations
 
@@ -180,6 +180,10 @@ NON_UI_WINDOW_EXPLICIT_IMPORT_RE = re.compile(
 FQ_UI_WINDOW_DIALOG_RE = re.compile(
     r"\bandroidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*window\s*\.\s*Dialog\s*[({]"
 )
+FQ_UI_WINDOW_POPUP_RE = re.compile(
+    r"\bandroidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*window\s*\.\s*Popup\s*[({]"
+)
+TOAST_MAKE_TEXT_RE = re.compile(r"(?:(?<![A-Za-z0-9_.`])|(?<=\.))Toast\s*\.\s*makeText\s*\(")
 IMPORT_OR_PKG_LINE_RE = re.compile(r"^\s*(?:import|package)\s+")
 
 CONCRETE_PACK_PROP_RE = re.compile(
@@ -313,6 +317,12 @@ S6_IMPORT_ANIMATED_CONTENT_ALIAS_RE = re.compile(
     + r"(?![A-Za-z0-9_])",
     re.MULTILINE,
 )
+S6_ANIMATE_AS_STATE_RE = re.compile(
+    r"(?<![A-Za-z0-9_.`])(animateFloatAsState|animateDpAsState|animateColorAsState|animateIntAsState|animateOffsetAsState|animateSizeAsState)\s*\("
+)
+S6_ANIMATE_CONTENT_SIZE_RE = re.compile(r"\.\s*animateContentSize\s*\(")
+S6_CROSSFADE_RE = re.compile(r"(?<![A-Za-z0-9_.`])Crossfade\s*(?:<[^>]+>\s*)?\(")
+S6_MODIFIER_BLUR_RE = re.compile(r"\.\s*blur\s*\(")
 S6_ENTER_ARG_RE = re.compile(r"^enter\s*=")
 S6_EXIT_ARG_RE = re.compile(r"^exit\s*=")
 S6_TRANSITION_SPEC_ARG_RE = re.compile(r"^transitionSpec\s*=")
@@ -494,19 +504,27 @@ def _resolve_active_m3_names(clean: str, controls: frozenset[str]) -> set[str]:
     return (controls - shadowed_by_non_m3) | explicit_m3
 
 
-def _resolve_active_ui_window_dialog_names(clean: str) -> set[str]:
-    explicit_dlg: set[str] = set()
+def _resolve_active_ui_window_names(clean: str, symbol: str) -> set[str]:
+    explicit_syms: set[str] = set()
     has_wildcard = False
     for m in UI_WINDOW_IMPORT_LINE_RE.finditer(clean):
         sym, alias = m.group(1), m.group(2)
         if sym == "*":
             has_wildcard = True
-        elif sym == "Dialog":
-            explicit_dlg.add(alias or sym)
+        elif sym == symbol:
+            explicit_syms.add(alias or sym)
     if not has_wildcard:
-        return explicit_dlg
+        return explicit_syms
     shadowed = {m.group(1) for m in NON_UI_WINDOW_EXPLICIT_IMPORT_RE.finditer(clean)}
-    return ({"Dialog"} - shadowed) | explicit_dlg
+    return ({symbol} - shadowed) | explicit_syms
+
+
+def _resolve_active_ui_window_dialog_names(clean: str) -> set[str]:
+    return _resolve_active_ui_window_names(clean, "Dialog")
+
+
+def _resolve_active_ui_window_popup_names(clean: str) -> set[str]:
+    return _resolve_active_ui_window_names(clean, "Popup")
 
 
 def _scan_s3_surface_bypasses(
@@ -704,6 +722,33 @@ def scan_business_file(
                         f"[S1 raw-dialog] {rel}:{lineno} ({m.group(1)} — use MioDialog / MioSurfaceDialog to preserve LocalNavForeground guard)"
                     )
 
+        popup_names = _resolve_active_ui_window_popup_names(clean_unwrapped)
+        popup_call_re = (
+            re.compile(r"(?<![A-Za-z0-9_.`])(" + "|".join(re.escape(n) for n in sorted(popup_names)) + r")\s*[({]")
+            if popup_names
+            else None
+        )
+        for m in FQ_UI_WINDOW_POPUP_RE.finditer(clean_norm):
+            lineno = clean_norm.count("\n", 0, m.start()) + 1
+            if (lineno - 1) not in preview_lines and (lineno - 1) not in import_or_pkg_lines:
+                hard.append(
+                    f"[S1 raw-popup] {rel}:{lineno} (androidx.compose.ui.window.Popup — use AppPopover to preserve dismiss/focus/LocalNavForeground contract)"
+                )
+        if popup_call_re is not None:
+            for m in popup_call_re.finditer(clean_norm):
+                lineno = clean_norm.count("\n", 0, m.start()) + 1
+                if (lineno - 1) not in preview_lines and (lineno - 1) not in import_or_pkg_lines:
+                    hard.append(
+                        f"[S1 raw-popup] {rel}:{lineno} ({m.group(1)} — use AppPopover to preserve dismiss/focus/LocalNavForeground contract)"
+                    )
+
+        for m in TOAST_MAKE_TEXT_RE.finditer(clean_norm):
+            lineno = clean_norm.count("\n", 0, m.start()) + 1
+            if (lineno - 1) not in preview_lines and (lineno - 1) not in import_or_pkg_lines:
+                hard.append(
+                    f"[S1 raw-toast] {rel}:{lineno} (Toast.makeText — use rememberAppSnackbarState() / AppSnackbar to honor StylePack)"
+                )
+
     if run_s2_s3:
         for pat in (STYLE_LEAK_RE, CONCRETE_PACK_PROP_RE, S5_BUILTIN_PACK_REF_RE):
             for m in pat.finditer(clean_unwrapped):
@@ -881,6 +926,69 @@ def scan_business_file(
             s6_hits["s6_animated_visibility"].append(
                 f"[S6 s6_animated_visibility] {rel}:{lineno} (bare {label} without animationSpec leaks default spring into Instant/reducedMotion — pass mioTween/mioSpring or snap())"
             )
+
+        # Catch bare animate*AsState / animateContentSize / Crossfade missing explicit animationSpec
+        for m in S6_ANIMATE_AS_STATE_RE.finditer(clean_norm):
+            lineno = clean_norm.count("\n", 0, m.start()) + 1
+            idx = lineno - 1
+            if idx in preview_lines or idx in import_or_pkg_lines:
+                continue
+            args_end = skip_balanced(clean_norm, m.end() - 1, "(", ")")
+            if args_end is None:
+                continue
+            top_args = split_top_level_args(clean_norm[m.end() : args_end - 1])
+            has_spec = any(S6_ANIMATION_SPEC_ARG_RE.match(a) for a in top_args) or (
+                len(top_args) >= 2 and not S6_NAMED_ARG_RE.match(top_args[1])
+            )
+            if not has_spec:
+                s6_hits["s6_motion"].append(
+                    f"[S6 s6_motion] {rel}:{lineno} ({m.group(1)} missing explicit animationSpec leaks default spring into Instant/reducedMotion)"
+                )
+
+        for m in S6_ANIMATE_CONTENT_SIZE_RE.finditer(clean_norm):
+            lineno = clean_norm.count("\n", 0, m.start()) + 1
+            idx = lineno - 1
+            if idx in preview_lines or idx in import_or_pkg_lines:
+                continue
+            args_end = skip_balanced(clean_norm, m.end() - 1, "(", ")")
+            if args_end is None:
+                continue
+            top_args = split_top_level_args(clean_norm[m.end() : args_end - 1])
+            has_spec = any(S6_ANIMATION_SPEC_ARG_RE.match(a) for a in top_args) or (
+                bool(top_args) and not S6_NAMED_ARG_RE.match(top_args[0])
+            )
+            if not has_spec:
+                s6_hits["s6_motion"].append(
+                    f"[S6 s6_motion] {rel}:{lineno} (animateContentSize missing explicit animationSpec leaks default spring into Instant/reducedMotion)"
+                )
+
+        for m in S6_CROSSFADE_RE.finditer(clean_norm):
+            lineno = clean_norm.count("\n", 0, m.start()) + 1
+            idx = lineno - 1
+            if idx in preview_lines or idx in import_or_pkg_lines:
+                continue
+            args_end = skip_balanced(clean_norm, m.end() - 1, "(", ")")
+            if args_end is None:
+                continue
+            top_args = split_top_level_args(clean_norm[m.end() : args_end - 1])
+            has_spec = any(S6_ANIMATION_SPEC_ARG_RE.match(a) for a in top_args) or (
+                len(top_args) >= 3 and not S6_NAMED_ARG_RE.match(top_args[2])
+            )
+            if not has_spec:
+                s6_hits["s6_motion"].append(
+                    f"[S6 s6_motion] {rel}:{lineno} (Crossfade missing explicit animationSpec leaks default tween into Instant/reducedMotion)"
+                )
+
+        # Catch bare Modifier.blur(...) bypassing LocalSurfaceEngine.current.allowsBlur / Modifier.styleBlur
+        if rel.replace("\\", "/") != "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/SurfaceModifier.kt":
+            for m in S6_MODIFIER_BLUR_RE.finditer(clean_norm):
+                lineno = clean_norm.count("\n", 0, m.start()) + 1
+                idx = lineno - 1
+                if idx in preview_lines or idx in import_or_pkg_lines:
+                    continue
+                s6_hits["s6_shapes"].append(
+                    f"[S6 raw-blur] {rel}:{lineno} (bare .blur(...) bypasses StylePack zero-blur policy — use Modifier.styleBlur(...))"
+                )
 
     return hard, s6_hits
 
@@ -1490,13 +1598,17 @@ def find_material_theme_color_scheme_lines(src: str) -> list[int]:
     return hits
 
 
-# S9: Business & DesignSystem Component Hardcoded Color Literal Gate
+# S9: Business & DesignSystem Hardcoded Color Literal Gate (strict line-level optical-color allowlist; zero whole-file bypass)
 S9_OPTICAL_OWNER_ALLOWLIST = frozenset(
     {
         # Offscreen BlendMode.Clear / BlendMode.DstIn alpha punch-out & fade masks (RGB channels unused)
         "android/feature/chat/src/main/java/com/mine/mio/feature/chat/composer/ComposerDecorPill.kt",
         "android/feature/chat/src/main/java/com/mine/mio/feature/chat/message/AssistantAvatar.kt",
         "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/ScrollableSingleLineText.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/NinePatchShadowBake.kt",
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/NinePatchShadowFallback.kt",
+        # Startup synthetic validator probes (never rendered to users)
+        "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/StylePackValidator.kt",
         # Pet sprite illustration palette
         "android/feature/pets/src/main/java/com/mine/mio/feature/pets/pack/BuiltInMioPack.kt",
         # Optical QR code black-on-white physical camera scanning requirement
@@ -1511,6 +1623,8 @@ S9_OPTICAL_OWNER_ALLOWLIST = frozenset(
         "android/platform/browser/src/main/java/com/mine/mio/core/browser/BrowserSessionCoordinator.kt",
     }
 )
+S9_OPTICAL_LINE_RE = re.compile(r"//\s*optical-color:\s*\S")
+S9_RAW_ARGB_INT_RE = re.compile(r"\b0x(?:[0-9A-Fa-f]_?){7}[0-9A-Fa-f](?:[ULul]{0,2})\s*\.\s*toInt\s*\(")
 S9_COLOR_ALIAS_RE = re.compile(
     r"(?:^|(?<=;))\s*import\s+(?:androidx\s*\.\s*compose\s*\.\s*ui\s*\.\s*graphics|android\s*\.\s*graphics)\s*\.\s*Color\s+as\s+("
     + _ALIAS_IDENT_PAT
@@ -1560,20 +1674,32 @@ S9_EMBEDDED_CSS_HEX_RE = re.compile(
 
 
 def scan_s9_hardcoded_colors(src: str, rel: str = "<input>.kt") -> list[str]:
-    """Block hardcoded color literals (`Color(...)`, `Color.White/...`, `Color.hsl/parseColor`, `toColorInt`, CSS `#hex`) outside L1/L2B and documented optical owners."""
+    """Block hardcoded color literals (`Color(...)`, `Color.White/...`, `Color.hsl/parseColor`, `toColorInt`, `0xFFxxxxxx.toInt()`, CSS `#hex`) outside L1/L2B and line-annotated optical owners."""
     rel_norm = rel.replace("\\", "/")
-    if rel_norm in S9_OPTICAL_OWNER_ALLOWLIST:
-        return []
+    in_optical_allowlist = rel_norm in S9_OPTICAL_OWNER_ALLOWLIST
     norm_src = normalize_newlines(src)
+    raw_lines = norm_src.splitlines()
     clean_unwrapped = unwrap_simple_backtick_idents(dg.strip_kotlin_comments_and_strings(norm_src))
     no_comments = strip_kotlin_comments_only(norm_src)
     clean_lines = clean_unwrapped.splitlines()
     preview_lines = compute_preview_lines(clean_lines)
     import_stmt_spans = [(m.start(), m.end()) for m in S8_IMPORT_OR_PKG_STMT_RE.finditer(clean_unwrapped)]
 
+    def _is_line_optical_exempt(lineno: int) -> bool:
+        if not in_optical_allowlist:
+            return False
+        idx = lineno - 1
+        cur_raw = raw_lines[idx] if 0 <= idx < len(raw_lines) else ""
+        if S9_OPTICAL_LINE_RE.search(cur_raw):
+            return True
+        prev_raw = raw_lines[idx - 1] if idx > 0 and (idx - 1) < len(raw_lines) else ""
+        return bool(prev_raw.lstrip().startswith("//") and S9_OPTICAL_LINE_RE.search(prev_raw))
+
     errors: list[str] = []
     for m in S9_STATIC_COLOR_IMPORT_RE.finditer(clean_unwrapped):
         lineno = _import_lineno(clean_unwrapped, m)
+        if _is_line_optical_exempt(lineno):
+            continue
         errors.append(
             f"[S9 hardcoded-color] {rel}:{lineno} (static Color.{m.group(1)} import — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of hardcoded color literal)"
         )
@@ -1597,16 +1723,29 @@ def scan_s9_hardcoded_colors(src: str, rel: str = "<input>.kt") -> list[str]:
         if any(s <= m.start() < e for s, e in import_stmt_spans):
             continue
         lineno = clean_unwrapped.count("\n", 0, m.start()) + 1
-        if (lineno - 1) in preview_lines:
+        if (lineno - 1) in preview_lines or _is_line_optical_exempt(lineno):
             continue
         snippet = " ".join(m.group(0).split())
         errors.append(
             f"[S9 hardcoded-color] {rel}:{lineno} ({snippet} — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of hardcoded color literal)"
         )
 
+    for m in S9_RAW_ARGB_INT_RE.finditer(clean_unwrapped):
+        if any(s <= m.start() < e for s, e in import_stmt_spans):
+            continue
+        lineno = clean_unwrapped.count("\n", 0, m.start()) + 1
+        if (lineno - 1) in preview_lines or _is_line_optical_exempt(lineno):
+            continue
+        snippet = " ".join(m.group(0).split())
+        errors.append(
+            f"[S9 hardcoded-color] {rel}:{lineno} ({snippet} — raw ARGB integer color literal forbidden; resolve via active StylePack)"
+        )
+
     to_color_int_aliases = {m.group(1) for m in S9_TO_COLOR_INT_IMPORT_ALIAS_RE.finditer(clean_unwrapped)}
     for m in S9_TO_COLOR_INT_IMPORT_ALIAS_RE.finditer(clean_unwrapped):
         lineno = _import_lineno(clean_unwrapped, m)
+        if _is_line_optical_exempt(lineno):
+            continue
         errors.append(
             f"[S9 hardcoded-color] {rel}:{lineno} (alias toColorInt import — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of parsing raw color strings)"
         )
@@ -1620,7 +1759,7 @@ def scan_s9_hardcoded_colors(src: str, rel: str = "<input>.kt") -> list[str]:
         if any(s <= m.start() < e for s, e in import_stmt_spans):
             continue
         lineno = clean_unwrapped.count("\n", 0, m.start()) + 1
-        if (lineno - 1) in preview_lines:
+        if (lineno - 1) in preview_lines or _is_line_optical_exempt(lineno):
             continue
         errors.append(
             f"[S9 hardcoded-color] {rel}:{lineno} (.toColorInt() — consume MaterialTheme.styleColors / LocalSurfaceEngine instead of parsing raw color strings)"
@@ -1628,7 +1767,7 @@ def scan_s9_hardcoded_colors(src: str, rel: str = "<input>.kt") -> list[str]:
 
     for m in S9_EMBEDDED_CSS_HEX_RE.finditer(no_comments):
         lineno = no_comments.count("\n", 0, m.start()) + 1
-        if (lineno - 1) in preview_lines:
+        if (lineno - 1) in preview_lines or _is_line_optical_exempt(lineno):
             continue
         snippet = " ".join(m.group(0).split())
         errors.append(

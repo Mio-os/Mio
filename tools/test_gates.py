@@ -3449,6 +3449,109 @@ fun BadObfuscated(c: Any) {
             f"pre_commit_check.main() must invoke tools/dimens_gate.py, got: {invoked_cmds}",
         )
 
+    def test_zero_bypass_s1_s6_s9_hardening(self) -> None:
+        import style_socket_rules as ssr
+
+        # 1) End-to-end evaluate_style_socket_gate wiring: theme/, theme/style/, component/ raw-blur, business S1/S6/S9
+        with tempfile.TemporaryDirectory() as tmp:
+            root = self._make_synthetic_android_repo(Path(tmp))
+            theme_bad = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/BadThemeColor.kt"
+            theme_bad.write_text(
+                "package com.mine.mio.core.designsystem.theme\n"
+                "import androidx.compose.ui.graphics.Color\n"
+                "val leakedTheme = Color.Black\n",
+                encoding="utf-8",
+            )
+            style_bad = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/BadStyleColor.kt"
+            style_bad.write_text(
+                "package com.mine.mio.core.designsystem.theme.style\n"
+                "private const val LEAKED_INT = 0xFF_12_34_56.toInt()\n",
+                encoding="utf-8",
+            )
+            comp_blur_bad = root / "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/BadBlurComponent.kt"
+            comp_blur_bad.write_text(
+                "package com.mine.mio.core.designsystem.component\n"
+                "import androidx.compose.ui.Modifier\n"
+                "import androidx.compose.ui.draw.blur\n"
+                "fun leakBlur(m: Modifier) = m.blur(8.dp)\n",
+                encoding="utf-8",
+            )
+            biz_bad = root / "android/feature/demo/src/main/java/com/mine/mio/feature/demo/BadZeroBypass.kt"
+            biz_bad.parent.mkdir(parents=True, exist_ok=True)
+            biz_bad.write_text(
+                "package com.mine.mio.feature.demo\n"
+                "import android.widget.Toast\n"
+                "import androidx.compose.animation.Crossfade\n"
+                "import androidx.compose.animation.animateContentSize\n"
+                "import androidx.compose.animation.core.animateFloatAsState\n"
+                "import androidx.compose.runtime.Composable\n"
+                "import androidx.compose.ui.Modifier\n"
+                "import androidx.compose.ui.draw.blur\n"
+                "import androidx.compose.ui.window.Popup\n"
+                "private const val BAD_BRAND = 0xFF2563EB.toInt()\n"
+                "@Composable\n"
+                "fun Demo(ctx: Any, flag: Boolean) {\n"
+                "    Popup(onDismissRequest = {}) {}\n"
+                "    Toast.makeText(ctx, \"hi\", 0).show()\n"
+                "    val a = animateFloatAsState(targetValue = if (flag) 1f else 0f)\n"
+                "    val m = Modifier.animateContentSize().blur(8.dp)\n"
+                "    Crossfade(targetState = flag) { _ -> }\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            errs, _ = ssg.evaluate_style_socket_gate(root)
+            self.assertTrue(any("BadThemeColor.kt" in e and "[S9 hardcoded-color]" in e for e in errs), errs)
+            self.assertTrue(any("BadStyleColor.kt" in e and "0xFF_12_34_56.toInt" in e for e in errs), errs)
+            self.assertTrue(any("BadBlurComponent.kt" in e and "[S6 raw-blur]" in e for e in errs), errs)
+            self.assertTrue(any("BadZeroBypass.kt" in e and "[S1 raw-popup]" in e for e in errs), errs)
+            self.assertTrue(any("BadZeroBypass.kt" in e and "[S1 raw-toast]" in e for e in errs), errs)
+            self.assertTrue(any("BadZeroBypass.kt" in e and "animateFloatAsState" in e for e in errs), errs)
+            self.assertTrue(any("BadZeroBypass.kt" in e and "animateContentSize" in e for e in errs), errs)
+            self.assertTrue(any("BadZeroBypass.kt" in e and "Crossfade" in e for e in errs), errs)
+            self.assertTrue(any("BadZeroBypass.kt" in e and "[S6 raw-blur]" in e for e in errs), errs)
+            self.assertTrue(any("BadZeroBypass.kt" in e and "0xFF2563EB.toInt" in e for e in errs), errs)
+
+        # 2) Positive anti-false-positive checks (styleBlur, explicit animationSpec, positional Crossfade spec, AppPopover)
+        good_src = """
+            package com.mine.mio.feature.demo
+            import androidx.compose.animation.Crossfade
+            import androidx.compose.animation.animateContentSize
+            import androidx.compose.animation.core.animateFloatAsState
+            import androidx.compose.runtime.Composable
+            import androidx.compose.ui.Modifier
+            @Composable
+            fun GoodDemo(flag: Boolean) {
+                AppPopover(expanded = flag, onDismissRequest = {}) {}
+                val a = animateFloatAsState(targetValue = if (flag) 1f else 0f, animationSpec = mioTween(120))
+                val m = Modifier.animateContentSize(animationSpec = mioSpring()).styleBlur(8.dp)
+                Crossfade(targetState = flag, animationSpec = mioTween(120)) { _ -> }
+                Crossfade(flag, Modifier, mioTween(120)) { _ -> }
+            }
+        """
+        good_hard, good_s6 = ssr.scan_business_file(good_src, "android/feature/demo/GoodDemo.kt")
+        self.assertEqual(good_hard, [])
+        self.assertTrue(all(len(v) == 0 for v in good_s6.values()), good_s6)
+
+        # 3) S9 line-level optical-color allowlist (no whole-file bypass, and non-allowlisted files cannot self-exempt)
+        optical_rel = "android/feature/settings/src/main/java/com/mine/mio/feature/settings/component/NodeSecurityTotpSection.kt"
+        mixed_optical = """
+            package com.mine.mio.feature.settings.component
+            import androidx.compose.ui.graphics.Color
+            val qrBg = Color.White // optical-color: QR ISO black-on-white contrast
+            val sneakedLeak = Color(0xFFFF0000)
+        """
+        s9_mixed = ssr.scan_s9_hardcoded_colors(mixed_optical, optical_rel)
+        self.assertEqual(len(s9_mixed), 1, f"only unannotated line should fail S9, got: {s9_mixed}")
+        self.assertIn("0xFFFF0000", s9_mixed[0])
+
+        spoof_optical = """
+            package com.mine.mio.feature.demo
+            import androidx.compose.ui.graphics.Color
+            val spoof = Color.White // optical-color: fake excuse
+        """
+        s9_spoof = ssr.scan_s9_hardcoded_colors(spoof_optical, "android/feature/demo/Spoof.kt")
+        self.assertTrue(len(s9_spoof) >= 1, "non-allowlisted file must never bypass S9 via comment")
+
 
 class PopoverGateTests(unittest.TestCase):
     def test_popover_gate_fails_closed_when_code_root_missing(self) -> None:

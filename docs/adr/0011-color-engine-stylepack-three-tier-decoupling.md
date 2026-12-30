@@ -1,6 +1,6 @@
 # ADR-0011: 独立色彩引擎与全局风格包三层无环解耦及零静默兜底
 
-- **状态**：Accepted
+- **状态**：Accepted（注：2026-12-30 后续收口已将双端扩充至对称 12 套风格包 `Android 6 + Desktop 6`，并物理退役 `tools/android_color_scheme_ratchet.json`、将 Android 门禁升级至 S1–S9 全仓严格 0 容忍）
 - **日期**：2026-12-29
 - **关联**：承接 [ADR-0009](0009-android-workspace-isolation-and-legacy-core-purge.md) 与 [ADR-0010](0010-core-directory-unification-and-desktop-host-consolidation.md)（不回改既有已生效决议）
 
