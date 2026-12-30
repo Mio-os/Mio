@@ -26,8 +26,8 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
@@ -79,8 +79,6 @@ private val BenchPopoverCorner = 20.dp
 private val BenchPopoverMenuWidth = 224.dp
 private val BenchPopoverItemPaddingH = 16.dp
 private val BenchPopoverItemPaddingV = 12.dp
-private val BenchWallpaperBaseColor = Color(0xFF141824)
-private val BenchWallpaperAccentColor = Color(0xFF2B4C7E)
 private val BenchPopoverMenuOptions = listOf("对话视图", "轨迹视图", "统计视图", "工作目录")
 
 /**
@@ -217,7 +215,11 @@ fun ChatBenchHost(
 ) {
     val onColdStartReady = LocalColdStartReady.current
     val backdropState = rememberStaticBlurredBackdropState()
-    val syntheticWallpaper = remember { createSyntheticWallpaperBitmap() }
+    val baseColor = LocalSurfaceEngine.current.pageCanvasColor()
+    val accentColor = MaterialTheme.styleColors.colorScheme.primary
+    val syntheticWallpaper = remember(baseColor, accentColor) {
+        createSyntheticWallpaperBitmap(baseColor.toArgb(), accentColor.toArgb())
+    }
     LaunchedEffect(Unit) {
         onColdStartReady?.invoke()
     }
@@ -232,11 +234,11 @@ fun ChatBenchHost(
                         sourceBitmap = syntheticWallpaper,
                         viewportWidthPx = size.width,
                         viewportHeightPx = size.height,
-                        baseColor = BenchWallpaperBaseColor,
+                        baseColor = baseColor,
                         imageOpacity = 0.85f,
                         blurRadiusPx = BenchBackdropBlurPx,
                     )
-                    backdropState.setPreBlurredImage(baked, BenchWallpaperBaseColor)
+                    backdropState.setPreBlurredImage(baked, baseColor)
                 }
             },
     ) {
@@ -387,15 +389,13 @@ private fun ChatBenchPopoverContent() {
     }
 }
 
-private fun createSyntheticWallpaperBitmap(): Bitmap {
+private fun createSyntheticWallpaperBitmap(baseArgb: Int, accentArgb: Int): Bitmap {
     val bmp = Bitmap.createBitmap(64, 128, Bitmap.Config.ARGB_8888)
-    val c1 = android.graphics.Color.rgb(20, 24, 36)
-    val c2 = android.graphics.Color.rgb(43, 76, 126)
     for (y in 0 until 128) {
         val ratio = y / 127f
-        val r = (android.graphics.Color.red(c1) * (1f - ratio) + android.graphics.Color.red(c2) * ratio).toInt()
-        val g = (android.graphics.Color.green(c1) * (1f - ratio) + android.graphics.Color.green(c2) * ratio).toInt()
-        val b = (android.graphics.Color.blue(c1) * (1f - ratio) + android.graphics.Color.blue(c2) * ratio).toInt()
+        val r = (android.graphics.Color.red(baseArgb) * (1f - ratio) + android.graphics.Color.red(accentArgb) * ratio).toInt()
+        val g = (android.graphics.Color.green(baseArgb) * (1f - ratio) + android.graphics.Color.green(accentArgb) * ratio).toInt()
+        val b = (android.graphics.Color.blue(baseArgb) * (1f - ratio) + android.graphics.Color.blue(accentArgb) * ratio).toInt()
         val argb = android.graphics.Color.rgb(r, g, b)
         for (x in 0 until 64) {
             bmp.setPixel(x, y, argb)

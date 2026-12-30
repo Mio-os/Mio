@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.InlineTextContent
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -120,13 +121,14 @@ fun LatexFormula(
     latex: String,
     modifier: Modifier = Modifier,
     fontSize: TextUnit = DefaultBlockFormulaFontSize,
-    color: Color = Color.Black,
+    color: Color = Color.Unspecified,
 ) {
-    val config = remember(fontSize, color) { latexConfig(fontSize, color) }
+    val resolvedColor = if (color != Color.Unspecified) color else LocalContentColor.current
+    val config = remember(fontSize, resolvedColor) { latexConfig(fontSize, resolvedColor) }
     val density = LocalDensity.current
     val environment = LocalLatexEnvironment.current ?: rememberLatexEnvironment()
-    val key = remember(latex, fontSize, color, density, environment) {
-        BlockKey(latex, fontSize, color, density.density, density.fontScale, environment.cacheEpoch)
+    val key = remember(latex, fontSize, resolvedColor, density, environment) {
+        BlockKey(latex, fontSize, resolvedColor, density.density, density.fontScale, environment.cacheEpoch)
     }
 
     // 命中：跳过导出管线，同步直绘
@@ -159,7 +161,7 @@ fun LatexFormula(
     if (current != null) {
         BlockBitmapCanvas(current, modifier)
     } else {
-        BlockPlaceholder(modifier, latex, fontSize, color)
+        BlockPlaceholder(modifier, latex, fontSize, resolvedColor)
     }
 }
 

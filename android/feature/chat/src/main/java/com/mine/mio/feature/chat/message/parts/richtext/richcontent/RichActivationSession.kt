@@ -127,6 +127,9 @@ internal fun wrapMermaidDocument(
     val themeJson = Json.encodeToString(String.serializer(), themeName).replace("</", "<\\/")
     val varsJson = Json.encodeToString(MapSerializer(String.serializer(), String.serializer()), themeVariables)
         .replace("</", "<\\/")
+    val errColor = themeVariables["errorBkgColor"]
+        ?.takeIf { CssHexColorRegex.matches(it) }
+        ?: DefaultMermaidErrorCssHex
     return buildString {
         append("<!DOCTYPE html><html><head><meta charset=\"utf-8\">")
         append("<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">")
@@ -134,7 +137,7 @@ internal fun wrapMermaidDocument(
         append("html,body{margin:0;padding:0;min-height:100%;background:transparent;}")
         append("#root{box-sizing:border-box;min-width:100%;width:max-content;padding:64px 16px 24px;}")
         append("#root svg{display:block;margin:0 auto;}")
-        append("#err{font:13px/1.5 monospace;white-space:pre-wrap;color:#b3261e;margin:0;}")
+        append("#err{font:13px/1.5 monospace;white-space:pre-wrap;color:$errColor;margin:0;}")
         append("</style>")
         append("<script src=\"/assets/richcontent/mermaid.min.js\"></script>")
         append("</head><body><div id=\"root\"></div><script>")
@@ -152,6 +155,8 @@ internal fun wrapMermaidDocument(
 }
 
 private const val TAG_SESSION = "RichRepro"
+private const val DefaultMermaidErrorCssHex = "#b3261e"
+private val CssHexColorRegex = Regex("^#[0-9A-Fa-f]{6,8}$")
 
 // 活页就绪超时（保罩转 Failed 的上限）。
 internal const val ACTIVATION_LIVE_TIMEOUT_MS = 6_000L

@@ -39,12 +39,14 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityActionSheet
 import com.mine.mio.core.designsystem.component.EntityCard
 import com.mine.mio.core.designsystem.component.SheetAction
-import com.mine.mio.core.designsystem.component.selectedEntityCardColor
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceFill
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.CustomTheme
@@ -109,17 +111,23 @@ internal fun CustomThemeList(
     }
     var actionTarget by remember { mutableStateOf<CustomTheme?>(null) }
     val resolvedCatalog = rememberSettingsColorCatalog(colorCatalog)
-    val pageScheme = MaterialTheme.styleColors.colorScheme
-    val dark = LocalDarkMode.current
-    val selectedSurface = remember(pageScheme.surfaceBright, dark) {
-        selectedEntityCardColor(pageScheme.surfaceBright, dark)
-    }
+    val engine = LocalSurfaceEngine.current
+    val canvasBg = engine.pageCanvasColor()
+    val fallbackCardColor = engine.cardContainerColor()
     customThemes.forEach { theme ->
         key(theme.id) {
             val title = theme.name.ifEmpty { stringResource(R.string.settings_unnamed_theme) }
             val selected = selectedThemeId == theme.id
-            val cardSurface = if (selected) selectedSurface else pageScheme.surfaceBright
-            val cardBackground = cardSurface.compositeOver(pageScheme.surfaceContainer)
+            val slot = if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card
+            val cardStyle = engine.surface(slot, null)
+            val cardTopColor = when (val fill = cardStyle.fill) {
+                is SurfaceFill.Solid -> fill.color
+                is SurfaceFill.Grain -> fill.color
+                is SurfaceFill.Gradient -> fill.colors.firstOrNull() ?: fallbackCardColor
+                is SurfaceFill.Glass -> fill.tint.copy(alpha = fill.tintAlpha)
+                is SurfaceFill.Image -> fallbackCardColor
+            }
+            val cardBackground = cardTopColor.compositeOver(canvasBg)
             EntityCard(
                 title = title,
                 selected = selected,

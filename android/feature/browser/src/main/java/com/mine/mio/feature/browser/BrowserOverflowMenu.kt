@@ -26,38 +26,32 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.browser.BrowserPanelState
 import com.mine.mio.core.browser.BrowserStatus
+import com.mine.mio.core.designsystem.component.MioCheckbox
 import com.mine.mio.core.designsystem.component.MioDivider
 import com.mine.mio.core.designsystem.component.MioIconButton
+import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
-import com.mine.mio.core.designsystem.theme.mioControls
 import com.mine.mio.core.designsystem.theme.mioSpacing
-import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
-import com.mine.mio.core.designsystem.theme.style.outlinedTransparentSurface
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.styleColors
 
 private val OverflowMenuMinWidth = 212.dp
 private val OverflowItemPadH = 14.dp
-private val OverflowCheckboxBorder = 1.5.dp
-private val OverflowCheckboxIconSize = 13.dp
 private val OverflowDividerThickness = 0.5.dp
 
 private val MenuRowHeight = 42.dp
 private val IconStripHeight = 44.dp
-private val CheckboxSize = 18.dp
-private val AspectPillCorner = 8.dp
 
 /**
  * Chrome Android 竖三点锚定弹出菜单（对齐 `icon_row_menu_item.xml`，零裸 `DropdownMenu`）：
@@ -129,7 +123,7 @@ internal fun BrowserOverflowMenu(
                 MenuRowItem(
                     icon = iconPack.resolve(MioIconKey.ToolDevice),
                     label = stringResource(R.string.browser_desktop_mode),
-                    trailing = { ChromeCheckMark(checked = state.desktopMode) },
+                    trailing = { MioCheckbox(checked = state.desktopMode, onCheckedChange = null) },
                     onClick = {
                         onDismiss()
                         actions.onToggleDesktop()
@@ -170,7 +164,7 @@ internal fun BrowserOverflowMenu(
                     MenuRowItem(
                         icon = iconPack.resolve(MioIconKey.ChatText),
                         label = stringResource(R.string.browser_numbers),
-                        trailing = { ChromeCheckMark(checked = state.numbers) },
+                        trailing = { MioCheckbox(checked = state.numbers, onCheckedChange = null) },
                         onClick = {
                             onDismiss()
                             actions.onNumbers()
@@ -316,77 +310,21 @@ private fun MenuRowItem(
 }
 
 @Composable
-private fun ChromeCheckMark(checked: Boolean) {
-    val checkShape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.groupInnerCorner)
-    val checkStyle = if (checked) {
-        LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
-    } else {
-        outlinedTransparentSurface(
-            borderColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
-            borderWidth = OverflowCheckboxBorder,
-        )
-    }
-    Box(
-        modifier = Modifier
-            .size(CheckboxSize)
-            .surface(checkStyle, checkShape),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (checked) {
-            Icon(
-                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
-                contentDescription = null,
-                modifier = Modifier.size(OverflowCheckboxIconSize),
-                tint = LocalMioStyleKit.current.controlRenderer.selectedCardContentColor(),
-            )
-        }
-    }
-}
-
-@Composable
 private fun FloatingAspectRow(
     selected: BrowserWindowAspect,
     onSelect: (BrowserWindowAspect) -> Unit,
 ) {
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = OverflowItemPadH, vertical = MaterialTheme.mioSpacing.sm),
-        horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.sm),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        val engine = LocalSurfaceEngine.current
-        val pillShape = MaterialTheme.mioShapes.shapeFor(AspectPillCorner)
-        BrowserWindowAspect.entries.forEach { aspect ->
-            val active = aspect == selected
-            val slot = if (active) SurfaceSlot.ControlRaised else SurfaceSlot.ControlInset
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .height(MaterialTheme.mioControls.heightXs)
-                    .surface(engine.surface(slot), pillShape),
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .clip(pillShape)
-                        .clickable(role = Role.Button) { onSelect(aspect) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        text = aspect.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (active) {
-                            MaterialTheme.styleColors.colorScheme.primary
-                        } else {
-                            MaterialTheme.styleColors.colorScheme.onSurfaceVariant
-                        },
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
+        SegmentedChoiceRow(
+            options = BrowserWindowAspect.entries,
+            selected = selected,
+            onSelect = onSelect,
+            label = { it.label },
+        )
     }
 }
 

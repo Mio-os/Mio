@@ -19,6 +19,7 @@ import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.model.ThemeSettings
 
 // 预设主题区块：小标题 + 圆角容器内的主题按钮网格
 @Composable
@@ -54,6 +55,6 @@ internal fun ThemePresetSection(
 @Composable
 private fun ThemePresetSectionPreview() {
     MioTheme {
-        ThemePresetSection(themeId = "sakura", onThemeSelect = {})
+        ThemePresetSection(themeId = ThemeSettings.DEFAULT_THEME_ID, onThemeSelect = {})
     }
 }

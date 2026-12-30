@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -27,20 +28,31 @@ import com.mine.mio.core.color.preset.ClaudePreset
 import com.mine.mio.core.color.preset.IndigoPreset
 import com.mine.mio.core.datastore.PreferenceSettingsDataStore
 import com.mine.mio.core.datastore.SettingsDataStore
+import com.mine.mio.core.designsystem.theme.ColorSchemeArgbSize
 import com.mine.mio.core.designsystem.theme.ProvideMioStyleHost
+import com.mine.mio.core.designsystem.theme.style.ColorSpec
+import com.mine.mio.core.designsystem.theme.style.FillSpec
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.StylePackRegistry
 import com.mine.mio.core.designsystem.theme.style.StyleSystemBootstrap
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpec
+import com.mine.mio.core.designsystem.theme.style.SurfaceSpecPack
 import com.mine.mio.core.designsystem.theme.style.packs.MioBuiltInStylePacks
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DebugStylePackController
 import com.mine.mio.core.designsystem.theme.style.packs.debug.DevEinkPack
 import com.mine.mio.core.designsystem.theme.style.packs.neumorphism.NeumorphismPack
 import com.mine.mio.core.designsystem.theme.style.packs.original.MioOriginalPack
+import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ColorMode
+import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.EffectSettings
 import com.mine.mio.core.model.ThemeColorMode
 import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.newCustomThemeTemplate
 import com.mine.mio.core.repository.SettingsRepositoryImpl
+import com.mine.mio.feature.settings.component.CustomThemeList
+import com.mine.mio.feature.settings.component.StyleKitWireframeCard
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.max
@@ -247,6 +259,147 @@ class SettingsColorPolicyAndPreviewIsolationTest {
             "48-slot ThemeEditorPreview under Locked DevEinkPack must render chromatic edited colors (got $chromaticCount chromatic pixels)",
             chromaticCount > 60,
         )
+    }
+
+    @Test
+    fun t12_styleKitWireframeCardFallbackDoesNotDoubleTransformLockedPalette() {
+        compose.setContent {
+            ProvideMioStyleHost(
+                themeSettings = ThemeSettings(colorMode = ColorMode.Light, themeId = ClaudePreset.id),
+                effectSettings = EffectSettings(styleKitId = DevEinkPack.id),
+                isDark = false,
+            ) {
+                StyleKitWireframeCard(
+                    pack = MioOriginalPack,
+                    selected = false,
+                    onClick = {},
+                )
+            }
+        }
+        compose.waitForIdle()
+
+        val cardPixels = compose
+            .onNodeWithTag("style_preview_card_${MioOriginalPack.id}")
+            .captureToImage()
+            .toPixelMap()
+        assertTrue(cardPixels.width > 0 && cardPixels.height > 0)
+        val warmTerracottaPixels = countWarmChromaticPixels(cardPixels, minRedOverBlue = 0.08f)
+        assertTrue(
+            "StyleKitWireframeCard fallback (baseColorInput = null) for MioOriginalPack under active DevEinkPack " +
+                "must preserve preset warm colors (R > B, e.g. Claude terracotta) rather than double-transforming " +
+                "DevEinkPack's locked grayscale scheme (got $warmTerracottaPixels warm pixels)",
+            warmTerracottaPixels > 40,
+        )
+    }
+
+    @Test
+    fun t12_customThemeListResolvesCardBackgroundFromSurfaceEngineInsteadOfHardcodedSurfaceBright() {
+        val testPackId = "test_white_card_black_scheme"
+        val whiteCardPack = MioOriginalPack.copy(
+            id = testPackId,
+            label = "Test White Card",
+            description = "SurfaceSlot.Card is pure white while scheme.surfaceBright/surfaceContainer are black",
+            resolveColors = { baseInput, tuning ->
+                val base = MioOriginalPack.resolveColors(baseInput, tuning)
+                val patchedScheme = base.colorScheme.copy(
+                    surfaceBright = Color.Black,
+                    surfaceContainer = Color.Black,
+                    onSurface = Color.Black,
+                )
+                base.copy(
+                    colorScheme = patchedScheme,
+                    textColors = textColors(patchedScheme, base.extendColors),
+                )
+            },
+            surfaceCompiler = { colors, isDark, tuning, allowGlass ->
+                val base = MioOriginalPack.surfaceCompiler(colors, isDark, tuning, allowGlass)
+                val whiteCardSpec = SurfaceSpec(fill = FillSpec.Solid(ColorSpec.Absolute(0xFFFFFFFFL)))
+                fun patchSlots(pack: SurfaceSpecPack) = SurfaceSpecPack(
+                    pack.slots + mapOf(
+                        SurfaceSlot.Card to whiteCardSpec,
+                        SurfaceSlot.CardSelected to whiteCardSpec,
+                    ),
+                )
+                base.copy(
+                    glassAllowedSlots = patchSlots(base.glassAllowedSlots),
+                    opaqueFallbackSlots = patchSlots(base.opaqueFallbackSlots),
+                    semantics = base.semantics.copy(
+                        cardContainerColor = ColorSpec.Absolute(0xFFFFFFFFL),
+                    ),
+                )
+            },
+        )
+        val allWhiteScheme = List(ColorSchemeArgbSize) { 0xFFFFFFFFL }
+        val whiteTheme = CustomTheme(
+            id = "custom_pure_white_t12",
+            name = "纯白主题",
+            lightSchemeArgb = allWhiteScheme,
+            darkSchemeArgb = allWhiteScheme,
+        )
+
+        StylePackRegistry.register(whiteCardPack)
+        try {
+            compose.setContent {
+                ProvideMioStyleHost(
+                    themeSettings = ThemeSettings(colorMode = ColorMode.Light, themeId = ClaudePreset.id),
+                    effectSettings = EffectSettings(styleKitId = testPackId),
+                    isDark = false,
+                ) {
+                    Column {
+                        CustomThemeList(
+                            customThemes = listOf(whiteTheme),
+                            selectedThemeId = "other_theme_id",
+                            onThemeSelect = {},
+                            onEditClick = {},
+                            onDeleteRequest = {},
+                            colorCatalog = AndroidColorCatalogFacade,
+                        )
+                    }
+                }
+            }
+            compose.waitForIdle()
+
+            val swatchDescription = RuntimeEnvironment.getApplication().getString(
+                R.string.settings_apply_custom_theme,
+                whiteTheme.name,
+            )
+            val swatchPixels = compose
+                .onNodeWithContentDescription(swatchDescription)
+                .captureToImage()
+                .toPixelMap()
+            assertTrue(swatchPixels.width > 0 && swatchPixels.height > 0)
+            val darkOutlinePixels = countDarkPixels(swatchPixels, maxChannel = 0.85f)
+            assertTrue(
+                "Pure-white CustomThemeSwatch on a white SurfaceSlot.Card must draw a contrasting dark circular outline " +
+                    "instead of miscomputing cardBackground from hardcoded scheme.surfaceBright/surfaceContainer (Black), " +
+                    "which leaves the white swatch invisible (got $darkOutlinePixels dark outline pixels)",
+                darkOutlinePixels > 40,
+            )
+        } finally {
+            StylePackRegistry.unregister(testPackId)
+        }
+    }
+
+    private fun countDarkPixels(pixels: PixelMap, maxChannel: Float): Int {
+        var count = 0
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) {
+                val c: Color = pixels[x, y]
+                if (c.red < maxChannel && c.green < maxChannel && c.blue < maxChannel) count++
+            }
+        }
+        return count
+    }
+
+    private fun countWarmChromaticPixels(pixels: PixelMap, minRedOverBlue: Float): Int {
+        var count = 0
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) {
+                val c: Color = pixels[x, y]
+                if (c.red - c.blue >= minRedOverBlue) count++
+            }
+        }
+        return count
     }
 
     private fun countChromaticPixels(pixels: PixelMap, minChroma: Float): Int {

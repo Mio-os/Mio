@@ -12,9 +12,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,6 +38,7 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.feature.settings.R
 
 private val StyleCardPadding = 12.dp
@@ -52,7 +55,15 @@ internal fun StyleKitWireframeCard(
     baseColorInput: BaseColorInput? = null,
 ) {
     val isDark = LocalDarkMode.current
-    val resolvedPreviewInput = baseColorInput ?: BaseColorInput(
+    val context = LocalContext.current
+    val catalog = rememberSettingsColorCatalog(null)
+    val resolvedPreviewInput = baseColorInput ?: remember(catalog, context, isDark) {
+        catalog?.resolveBaseColorInput(
+            context = context,
+            themeSettings = ThemeSettings(),
+            isDark = isDark,
+        )
+    } ?: BaseColorInput(
         scheme = MaterialTheme.styleColors.colorScheme,
         extendColors = MaterialTheme.extendColors,
         codeHighlightColors = MaterialTheme.codeHighlightColors,

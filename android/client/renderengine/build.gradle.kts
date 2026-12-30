@@ -34,6 +34,7 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.ui)
     implementation(libs.androidx.foundation)
+    implementation(libs.androidx.material3)
 
     // ===== markdown 引擎（vendored JetBrains/markdown，org.intellij.markdown 原包名）=====
     // 零依赖纯 Kotlin，无需任何外部坐标（见 NOTICE.md）。

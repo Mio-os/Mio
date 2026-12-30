@@ -22,6 +22,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.ThemeColorMode
+import com.mine.mio.core.model.ThemeSettings
 import com.mine.mio.core.model.newCustomThemeTemplate
 import com.mine.mio.feature.settings.component.ColorPolicyNoticeBanner
 import com.mine.mio.feature.settings.component.CustomThemeHeaderRow
@@ -129,7 +130,7 @@ private fun SettingsThemeConfigScreenPreview() {
     MioTheme {
         SettingsThemeConfigScreenContent(
             uiState = SettingsUiState(
-                themeId = "sakura",
+                themeId = ThemeSettings.DEFAULT_THEME_ID,
                 customThemes = listOf(
                     newCustomThemeTemplate(ThemeColorMode.One)
                         .copy(id = "custom-1", name = "我的主题"),
