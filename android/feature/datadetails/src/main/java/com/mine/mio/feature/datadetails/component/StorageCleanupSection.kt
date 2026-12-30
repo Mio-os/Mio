@@ -18,6 +18,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.OrphanCategory
 import com.mine.mio.core.domain.repository.OrphanCategoryReport
@@ -48,7 +49,7 @@ internal fun CardGroupScope.orphanCleanupItem(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Clean),
                 contentDescription = null,
                 modifier = Modifier.size(Dimens.iconMedium),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             )
         },
         headlineContent = { Text(stringResource(R.string.datadetails_cleanup_title)) },
@@ -103,7 +104,7 @@ private fun CleanupTrailingAction(
         hasOrphans -> MioTextButton(onClick = onRequestClean) {
             Text(
                 text = stringResource(R.string.datadetails_cleanup_delete_button),
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.styleColors.colorScheme.error,
             )
         }
         else -> MioTextButton(onClick = onScan) {

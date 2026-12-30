@@ -58,6 +58,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.ChatDimens
 import com.mine.mio.feature.chat.DrawerCreateWorkspaceState
@@ -168,7 +169,7 @@ internal fun DrawerWorkspaceHeaderBar(
         Icon(
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .size(HeaderChevronSize)
                 .rotate(90f),
@@ -341,7 +342,7 @@ private fun DrawerWorkspaceSwitcherDialog(
                     Icon(
                         imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                         contentDescription = stringResource(R.string.drawer_workspace_create),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -411,7 +412,7 @@ private fun DrawerWorkspaceSwitcherDialog(
                             Icon(
                                 imageVector = moreIcon,
                                 contentDescription = stringResource(R.string.drawer_workspace_more),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.size(SwitcherMoreIconSize),
                             )
                         }

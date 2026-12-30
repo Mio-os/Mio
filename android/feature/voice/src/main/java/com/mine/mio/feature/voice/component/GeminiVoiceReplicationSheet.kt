@@ -24,6 +24,7 @@ import com.mine.mio.core.designsystem.component.MioButton
 import com.mine.mio.core.designsystem.component.MioModalBottomSheet
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.voice.*
 
 @Composable
@@ -53,7 +54,7 @@ internal fun GeminiVoiceReplicationSheet(state: GeminiLibraryState, library: Gem
             SampleInput(VoiceSampleKind.Consent, draft, state.busy)
             Text("提交会将两段录音发送到当前配置的服务。Google 项目需开通 Paid Tier 1 或以上。")
             val error = draft.error.ifBlank { state.error }
-            if (error.isNotBlank()) Text(error, color = MaterialTheme.colorScheme.error)
+            if (error.isNotBlank()) Text(error, color = MaterialTheme.styleColors.colorScheme.error)
             MioButton(
                 enabled = !state.busy && draft.active == null && name.isNotBlank() && draft.sample != null && draft.consent != null,
                 onClick = { draft.error = ""; library.replicate(name.trim(), requireNotNull(draft.sample), requireNotNull(draft.consent)) },

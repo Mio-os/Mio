@@ -46,6 +46,7 @@ import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -146,7 +147,7 @@ private fun ParamCardHeader(
     expanded: Boolean,
     onToggleExpose: () -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,

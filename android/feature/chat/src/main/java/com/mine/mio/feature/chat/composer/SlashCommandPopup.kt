@@ -40,6 +40,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.command.SlashCommand
 import com.mine.mio.core.domain.command.SlashCommandResult
@@ -178,7 +179,7 @@ private fun SlashPopupHeader(count: Int) {
         Icon(
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.Shell),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.styleColors.colorScheme.primary,
             modifier = Modifier.size(slashHeaderIconSize),
         )
         Text(
@@ -262,7 +263,7 @@ private fun SlashCommandRow(
                         text = argPreview,
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = codeFont,
-                        color = if (activeArgs.isNotBlank()) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.secondary,
+                        color = if (activeArgs.isNotBlank()) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.textColors.secondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -304,17 +305,17 @@ private fun commandBadgeStyle(source: SlashCommandSource): SlashBadgeStyle {
     return when (source) {
         SlashCommandSource.BUILTIN -> SlashBadgeStyle(
             icon = iconPack.resolve(MioIconKey.Shell),
-            iconTint = MaterialTheme.colorScheme.primary,
+            iconTint = MaterialTheme.styleColors.colorScheme.primary,
             labelRes = R.string.chat_slash_source_builtin,
         )
         SlashCommandSource.PLUGIN -> SlashBadgeStyle(
             icon = iconPack.resolve(MioIconKey.Tools),
-            iconTint = MaterialTheme.colorScheme.secondary,
+            iconTint = MaterialTheme.styleColors.colorScheme.secondary,
             labelRes = R.string.chat_slash_source_plugin,
         )
         SlashCommandSource.SKILL -> SlashBadgeStyle(
             icon = iconPack.resolve(MioIconKey.SettingsSkill),
-            iconTint = MaterialTheme.colorScheme.tertiary,
+            iconTint = MaterialTheme.styleColors.colorScheme.tertiary,
             labelRes = R.string.chat_slash_source_skill,
         )
     }

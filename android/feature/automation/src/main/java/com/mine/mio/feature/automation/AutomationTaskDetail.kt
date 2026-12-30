@@ -14,6 +14,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.automation.ManualAutomation
 import com.mine.mio.core.domain.repository.AutomationScopeResult
 import com.mine.mio.core.model.AutomationKind
@@ -73,7 +74,7 @@ fun AutomationTaskDetailScreen(
         if (isSystemTask) {
             Text(
                 text = "系统内置任务受保护（只读），不支持编辑或删除。",
-                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                color = androidx.compose.material3.MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
             )
         }

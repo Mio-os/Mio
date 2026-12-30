@@ -16,6 +16,7 @@ import com.mine.mio.core.designsystem.component.EmptyStateHint
 import com.mine.mio.core.designsystem.component.EntityOptionRow
 import com.mine.mio.core.designsystem.component.providerBrandIconSpec
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.generation.ImageCreationMode
 import com.mine.mio.feature.creation.CreationLibraryUiState
 import com.mine.mio.feature.creation.CreationSourceRef
@@ -42,7 +43,7 @@ internal fun ImageSourceSheet(state: CreationLibraryUiState, select: (CreationSo
                 val options = if (mode == ImageCreationMode.SIMPLE) models else profiles
                 item(key = "header:${mode.name}", contentType = "header") {
                     Text(stringResource(mode.groupLabel), Modifier.padding(top = Dimens.spacingL, bottom = Dimens.spacingXs),
-                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.styleColors.colorScheme.primary)
                 }
                 if (options.isNullOrEmpty()) item(key = "empty:${mode.name}", contentType = "empty") {
                     com.mine.mio.core.designsystem.component.LoadableListContent(

@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.creation.R
 
@@ -58,7 +59,7 @@ internal fun CreationSurfaceCard(
             .surface(style, shape)
             .clip(shape),
     ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface) {
             content()
         }
     }
@@ -123,7 +124,7 @@ internal fun MediaKindRow(
 private fun MediaKindOption(label: String, selected: Boolean, onClick: () -> Unit) {
     val pillShape = MaterialTheme.mioShapes.pill
     val selectedSurface = if (selected) LocalSurfaceEngine.current.surface(SurfaceSlot.ControlRaised, null) else null
-    val fg = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.textColors.secondary
+    val fg = if (selected) MaterialTheme.styleColors.colorScheme.onSurface else MaterialTheme.textColors.secondary
     CompositionLocalProvider(LocalContentColor provides fg) {
         Box(
             modifier = Modifier
@@ -146,9 +147,9 @@ private fun MediaKindOption(label: String, selected: Boolean, onClick: () -> Uni
 @Composable
 internal fun SourceSelectorPill(label: String, isReady: Boolean, isMissing: Boolean, onClick: () -> Unit) {
     val dotColor = when {
-        isMissing -> MaterialTheme.colorScheme.error
-        isReady -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.outline
+        isMissing -> MaterialTheme.styleColors.colorScheme.error
+        isReady -> MaterialTheme.styleColors.colorScheme.primary
+        else -> MaterialTheme.styleColors.colorScheme.outline
     }
     val textColor = if (isReady) MaterialTheme.textColors.primary else MaterialTheme.textColors.secondary
     val pillShape = MaterialTheme.mioShapes.pill

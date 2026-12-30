@@ -26,6 +26,7 @@ import com.mine.mio.core.designsystem.component.SettingsTabsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.core.model.ModelType
 import com.mine.mio.feature.provider.component.ModelEditContent
@@ -144,7 +145,7 @@ private fun ModelEditLoadError(
         Text(
             text = message,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error,
+            color = MaterialTheme.styleColors.colorScheme.error,
             textAlign = TextAlign.Center,
         )
         MioTextButton(onClick = onRetry) {

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 
 // 圆环图专属尺寸（仅本文件使用，私有集中）
@@ -47,7 +48,7 @@ internal fun StorageDonutChart(
     modifier: Modifier = Modifier,
 ) {
     val total = segments.sumOf { it.bytes }
-    val emptyRingColor = MaterialTheme.colorScheme.surfaceContainerHigh
+    val emptyRingColor = MaterialTheme.styleColors.colorScheme.surfaceContainerHigh
     // 入场动画：进度 0→1，乘进每段扫角实现整环展开
     val entranceSpec = mioTween<Float>(DonutEntranceDurationMs, easing = FastOutSlowInEasing)
     val progress = remember { Animatable(0f) }

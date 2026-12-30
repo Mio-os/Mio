@@ -24,6 +24,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.SessionPermission
 import com.mine.mio.core.model.SessionPermissionState
@@ -52,7 +53,7 @@ internal fun ConfigBoxPermissionRows(
                     if (isSelected) Icon(
                         LocalMioIconPack.current.resolve(MioIconKey.Check),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.styleColors.colorScheme.primary,
                         modifier = Modifier.size(permissionCheckSize),
                     )
                 },
@@ -89,7 +90,7 @@ private fun PermissionModeText(mode: SessionPermission, selected: Boolean) {
         Text(
             text = permissionLabel(mode),
             style = MaterialTheme.typography.bodyLarge,
-            color = if (selected) MaterialTheme.colorScheme.primary else Color.Unspecified,
+            color = if (selected) MaterialTheme.styleColors.colorScheme.primary else Color.Unspecified,
         )
         Text(
             stringResource(description),
@@ -104,10 +105,10 @@ internal fun PermissionModeIcon(mode: SessionPermission) {
     val colors = MaterialTheme.extendColors
     val dot = when (mode) {
         SessionPermission.PLAN -> colors.green7
-        SessionPermission.GUARDED -> MaterialTheme.colorScheme.surfaceBright
+        SessionPermission.GUARDED -> MaterialTheme.styleColors.colorScheme.surfaceBright
         SessionPermission.FULL -> colors.red6
     }
-    val outline = MaterialTheme.colorScheme.onSurfaceVariant
+    val outline = MaterialTheme.styleColors.colorScheme.onSurfaceVariant
     ConfigBoxIcon(
         LocalMioIconPack.current.resolve(MioIconKey.Security),
         Modifier.drawBehind {

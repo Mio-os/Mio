@@ -21,6 +21,7 @@ import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.component.ConfirmDialog
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.NodeApiToken
 import com.mine.mio.core.model.NodeAuthSession
 import java.text.SimpleDateFormat
@@ -65,7 +66,7 @@ internal fun NodeSecurityTokensCard(
                         Text(
                             text = "新令牌（仅展示一次，请妥善保存）",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.styleColors.colorScheme.primary,
                         )
                         Text(
                             text = createdTokenPlain,
@@ -145,7 +146,7 @@ internal fun NodeSecurityTokensCard(
             title = "吊销设备令牌？",
             message = "吊销「${tok.name}」后，使用该令牌的设备将立即断开连接，其他设备不受影响。",
             confirmLabel = "确认吊销",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmColor = MaterialTheme.styleColors.colorScheme.error,
             onDismiss = { pendingRevokeToken = null },
             onConfirm = {
                 pendingRevokeToken = null
@@ -208,7 +209,7 @@ internal fun NodeSecuritySessionsCard(
                 "确定将「${sess.label.ifBlank { "网页设备" }}」强制踢下线？"
             },
             confirmLabel = if (sess.current) "确认退出" else "踢下线",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmColor = MaterialTheme.styleColors.colorScheme.error,
             onDismiss = { pendingRevokeSession = null },
             onConfirm = {
                 pendingRevokeSession = null
@@ -222,7 +223,7 @@ internal fun NodeSecuritySessionsCard(
             title = "下线全部已登录设备？",
             message = "将立即吊销本节点上的全部网页会话与当前管理员会话（不影响 API 设备连接令牌）。",
             confirmLabel = "全部下线",
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmColor = MaterialTheme.styleColors.colorScheme.error,
             onDismiss = { confirmRevokeAll = false },
             onConfirm = {
                 confirmRevokeAll = false

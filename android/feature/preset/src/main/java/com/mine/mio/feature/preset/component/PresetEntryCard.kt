@@ -31,6 +31,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.PresetEntry
 import com.mine.mio.feature.preset.R
 
@@ -81,7 +82,7 @@ internal fun MountedEntryCard(
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.DragHandle),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     modifier = dragHandleModifier,
                 )
             },
@@ -134,7 +135,7 @@ internal fun UnmountedEntryCard(
                         Icon(
                             imageVector = LocalMioIconPack.current.resolve(MioIconKey.Add),
                             contentDescription = stringResource(R.string.preset_mount),
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = MaterialTheme.styleColors.colorScheme.primary,
                         )
                     }
                 }

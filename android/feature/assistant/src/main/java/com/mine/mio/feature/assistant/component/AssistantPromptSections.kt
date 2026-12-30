@@ -16,6 +16,7 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.assistant.R
 
@@ -68,7 +69,7 @@ internal fun PromptBubbleFieldsGroup(
         item(
             onClick = onAltGreetingsClick,
             leadingContent = {
-                Icon(iconPack.resolve(MioIconKey.SettingsFeature), null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.colorScheme.primary)
+                Icon(iconPack.resolve(MioIconKey.SettingsFeature), null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.styleColors.colorScheme.primary)
             },
             headlineContent = { Text(stringResource(R.string.card_alternate_greetings)) },
             supportingContent = {
@@ -80,7 +81,7 @@ internal fun PromptBubbleFieldsGroup(
             expanded = expanded,
             onExpandedChange = onExpandedChange,
             leadingContent = {
-                Icon(iconPack.resolve(MioIconKey.SettingsFeature), null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.colorScheme.primary)
+                Icon(iconPack.resolve(MioIconKey.SettingsFeature), null, Modifier.size(CardEntryIconSize), tint = MaterialTheme.styleColors.colorScheme.primary)
             },
             headlineContent = { Text(stringResource(R.string.card_more_fields)) },
             supportingContent = { Text(stringResource(R.string.card_more_fields_desc)) },
@@ -89,7 +90,7 @@ internal fun PromptBubbleFieldsGroup(
                 Icon(
                     iconPack.resolve(MioIconKey.ChevronRight), null,
                     Modifier.size(CardEntryIconSize).rotate(if (expanded) -90f else 90f),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 )
             },
         ) {
@@ -143,7 +144,7 @@ private fun ArrowTrailing() {
     Icon(
         imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(CardEntryIconSize),
     )
 }

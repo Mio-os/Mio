@@ -11,6 +11,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.core.model.validateHttpUrl
 import com.mine.mio.core.plugin.PluginStore
@@ -49,7 +50,7 @@ internal fun PluginUiSandboxBody(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val colorScheme = MaterialTheme.colorScheme
+    val colorScheme = MaterialTheme.styleColors.colorScheme
     val dark = LocalDarkMode.current
     val host = remember(pluginId) { pluginSandboxHost(pluginId) }
     val origin = "https://$host"

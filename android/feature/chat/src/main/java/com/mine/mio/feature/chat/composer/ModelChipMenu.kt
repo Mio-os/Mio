@@ -25,6 +25,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.feature.chat.R
 import dev.chrisbanes.haze.HazeState
@@ -59,7 +60,7 @@ internal fun ModelChipMenu(
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.SettingsModel),
                     contentDescription = stringResource(R.string.chat_select_model),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = MaterialTheme.styleColors.colorScheme.onSurface,
                     modifier = Modifier.size(modelChipIconSize),
                 )
             } else {

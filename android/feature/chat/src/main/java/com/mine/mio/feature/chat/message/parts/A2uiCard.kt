@@ -28,6 +28,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.chat.message.parts.a2ui.A2uiEnvelopeReader
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
@@ -114,7 +115,7 @@ private fun A2uiPlaceholder() {
     Text(
         text = stringResource(R.string.chat_a2ui_loading),
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = Dimens.spacingM, vertical = A2uiPlaceholderVerticalPadding),
     )
 }
@@ -154,7 +155,7 @@ private fun A2uiFallback(raw: String, caption: String) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 caption, modifier = Modifier.weight(1f),
-                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.styleColors.colorScheme.error,
             )
             MioTextButton(onClick = { if (!expanded) anchor?.enterReading(); expanded = !expanded }) {
                 Text(stringResource(if (expanded) R.string.chat_a2ui_hide_source else R.string.chat_a2ui_show_source))
@@ -166,7 +167,7 @@ private fun A2uiFallback(raw: String, caption: String) {
                 modifier = Modifier.padding(bottom = Dimens.spacingM),
                 style = MaterialTheme.typography.bodySmall,
                 fontFamily = MaterialTheme.mioCodeFontFamily,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             )
         }
     }

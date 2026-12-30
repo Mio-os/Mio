@@ -62,6 +62,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -180,9 +181,9 @@ internal object MioA2uiCheckBox : A2uiBasicCatalogV1.CheckBox {
                     text = label,
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (enabled) {
-                        MaterialTheme.colorScheme.onSurface
+                        MaterialTheme.styleColors.colorScheme.onSurface
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.styleColors.colorScheme.onSurfaceVariant
                     },
                     modifier = Modifier.weight(1f),
                 )
@@ -224,7 +225,7 @@ internal object MioA2uiSlider : A2uiBasicCatalogV1.Slider {
                     Text(
                         text = label,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.styleColors.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -232,7 +233,7 @@ internal object MioA2uiSlider : A2uiBasicCatalogV1.Slider {
                     Text(
                         text = formatA2uiSliderValue(clamped),
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -324,7 +325,7 @@ internal object MioA2uiChoicePicker : A2uiBasicCatalogV1.ChoicePicker {
                 Text(
                     text = label,
                     style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.styleColors.colorScheme.onSurface,
                 )
             }
             if (filterable) {
@@ -400,9 +401,9 @@ internal object MioA2uiChoicePicker : A2uiBasicCatalogV1.ChoicePicker {
                                     text = option.label,
                                     style = MaterialTheme.typography.bodyMedium,
                                     color = if (enabled) {
-                                        MaterialTheme.colorScheme.onSurface
+                                        MaterialTheme.styleColors.colorScheme.onSurface
                                     } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                        MaterialTheme.styleColors.colorScheme.onSurfaceVariant
                                     },
                                     modifier = Modifier.weight(1f),
                                 )
@@ -475,7 +476,7 @@ private fun A2uiValidationErrorText(message: String) {
     Text(
         text = message,
         style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.error,
+        color = MaterialTheme.styleColors.colorScheme.error,
         modifier = Modifier.padding(top = MaterialTheme.mioSpacing.xxs),
     )
 }

@@ -31,6 +31,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.McpProtocolMode
 import com.mine.mio.core.domain.tool.McpServerStatus
@@ -109,7 +110,7 @@ private fun McpConnectionCard(
         Text(
             text = stringResource(R.string.tools_mcp_section_connection),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.styleColors.colorScheme.primary,
             modifier = Modifier.padding(start = Dimens.cardGroupTitleStart, bottom = Dimens.cardGroupTitleVertical),
         )
         Box(

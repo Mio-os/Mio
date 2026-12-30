@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.mediaview.MediaImageThumbnail
 import com.mine.mio.core.mediaview.rememberMediaImage
@@ -95,7 +96,7 @@ internal fun InAppFilesPicker(
             Text(
                 text = stringResource(R.string.chat_attach_inapp_empty),
                 style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(vertical = PickerEmptyPadV),
             )
         } else {
@@ -206,7 +207,7 @@ private fun DocumentRow(file: InAppFile, isSelected: Boolean, onToggle: () -> Un
                 if (isSelected) Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.styleColors.colorScheme.primary,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

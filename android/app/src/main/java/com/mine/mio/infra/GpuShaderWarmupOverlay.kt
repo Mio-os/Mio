@@ -24,6 +24,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.blur.hazeBlur
 import dev.chrisbanes.haze.hazeSource
@@ -75,7 +76,7 @@ internal fun GpuShaderWarmupOverlay(
     val warmupBackdropColor = engine.pageCanvasColor()
     val shape = LocalMioStyleKit.current.shapes.shapeFor(WarmupCorner)
     val warmupHazeStyle = glassHazeStyle(
-        tint = MaterialTheme.colorScheme.surfaceContainer,
+        tint = MaterialTheme.styleColors.colorScheme.surfaceContainer,
         blurRadius = WarmupBlurRadius,
     )
     val currentOnCompleted by rememberUpdatedState(onCompleted)

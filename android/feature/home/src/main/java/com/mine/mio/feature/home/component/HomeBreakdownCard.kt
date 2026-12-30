@@ -24,6 +24,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.roundToInt
 import com.mine.mio.core.designsystem.component.BrandIconType
 import com.mine.mio.core.designsystem.component.EmptyStateHint
@@ -219,9 +220,9 @@ private fun BreakdownItemRow(
     isTop: Boolean,
 ) {
     val barColor = if (isTop) {
-        MaterialTheme.colorScheme.primary
+        MaterialTheme.styleColors.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.primary.copy(alpha = 0.58f)
+        MaterialTheme.styleColors.colorScheme.primary.copy(alpha = 0.58f)
     }
     Row(
         modifier = Modifier.fillMaxWidth(),

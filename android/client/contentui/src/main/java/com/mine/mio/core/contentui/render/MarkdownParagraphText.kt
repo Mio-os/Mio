@@ -29,6 +29,7 @@ import androidx.compose.ui.unit.em
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
 import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -70,7 +71,7 @@ internal fun InlineParagraphText(
         }
         return
     }
-    val colorScheme = MaterialTheme.colorScheme
+    val colorScheme = MaterialTheme.styleColors.colorScheme
     val contentColor = LocalContentColor.current
     val latexMeasurer = LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer()
     val contentColors = rememberMarkdownContentColors()

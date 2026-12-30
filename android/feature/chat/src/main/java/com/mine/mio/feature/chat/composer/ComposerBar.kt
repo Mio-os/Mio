@@ -39,6 +39,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.contextRingColors
 import com.mine.mio.core.designsystem.theme.style.LocalComposerSurfaceOverlay
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
@@ -199,7 +200,7 @@ fun ComposerBar(
 @Composable
 private fun ComposerTextInput(textFieldState: TextFieldState) {
     val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(
-        color = MaterialTheme.colorScheme.onSurface,
+        color = MaterialTheme.styleColors.colorScheme.onSurface,
     )
     BasicTextField(
         state = textFieldState,
@@ -212,7 +213,7 @@ private fun ComposerTextInput(textFieldState: TextFieldState) {
                 top = inputFieldOuterPadding,
             ),
         textStyle = inputTextStyle,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        cursorBrush = SolidColor(MaterialTheme.styleColors.colorScheme.primary),
         lineLimits = TextFieldLineLimits.MultiLine(maxHeightInLines = inputMaxLines),
         decorator = { innerTextField ->
             Box(

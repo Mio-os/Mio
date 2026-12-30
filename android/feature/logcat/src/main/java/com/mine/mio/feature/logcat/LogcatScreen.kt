@@ -25,6 +25,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.logcat.component.LogcatEmptyHint
 import com.mine.mio.feature.logcat.component.LogcatLineList
 import org.koin.androidx.compose.koinViewModel
@@ -144,7 +145,7 @@ private fun LogcatTopBarActions(
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Clean),
                     contentDescription = stringResource(R.string.logcat_clear),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.styleColors.colorScheme.primary,
                     modifier = Modifier.size(Dimens.iconMedium),
                 )
             }

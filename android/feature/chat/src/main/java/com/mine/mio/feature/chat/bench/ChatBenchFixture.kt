@@ -45,6 +45,7 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.rememberStaticBlurredBackdropState
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.ChatRole
@@ -348,7 +349,7 @@ private fun ChatBenchPopoverContent() {
                             Text(
                                 text = selectedOption,
                                 style = MaterialTheme.typography.labelLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
+                                color = MaterialTheme.styleColors.colorScheme.onSurface,
                                 modifier = Modifier.padding(
                                     horizontal = BenchPopoverTriggerPaddingH,
                                     vertical = BenchPopoverTriggerPaddingV,
@@ -375,7 +376,7 @@ private fun ChatBenchPopoverContent() {
                                 Text(
                                     text = option,
                                     style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                    color = MaterialTheme.styleColors.colorScheme.onSurface,
                                 )
                             }
                         }

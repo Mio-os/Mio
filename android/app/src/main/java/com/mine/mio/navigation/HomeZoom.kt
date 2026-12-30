@@ -43,6 +43,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.roundToInt
 
 // 主页转场规格：直接复用 ContainerMorphPreset.FullScreen（与 MorphPopup 同一套临界阻尼弹簧 + 几何/内容淡入/阴影引擎）
@@ -185,7 +186,7 @@ internal fun HomeZoomPane(
     val drawShadow = surfaceEngine.surface(SurfaceSlot.DialogSurface, null).hasSoftElevationOrShadow() ||
         surfaceEngine.surface(SurfaceSlot.BottomBar, null).hasSoftElevationOrShadow()
     val backgroundColor = surfaceEngine.pageCanvasColor()
-    val shadowColor = MaterialTheme.colorScheme.scrim
+    val shadowColor = MaterialTheme.styleColors.colorScheme.scrim
     val morphPath = remember { Path() }
     val shadowMorphPath = remember { Path() }
     val shadowCutoutPath = remember { Path() }

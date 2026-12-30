@@ -18,6 +18,7 @@ import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.repository.GeminiVoice
 import com.mine.mio.core.model.VoiceProfile
 import com.mine.mio.feature.voice.*
@@ -45,7 +46,7 @@ internal fun GeminiVoicePickerSheet(profile: VoiceProfile, state: GeminiLibraryS
                             Text(if (state.busy) "处理中…" else "获取云端音色")
                         }
                     }
-                    if (state.error.isNotEmpty()) Text(state.error, color = MaterialTheme.colorScheme.error)
+                    if (state.error.isNotEmpty()) Text(state.error, color = MaterialTheme.styleColors.colorScheme.error)
                     else if (state.needsRefresh) Text("请先获取云端音色，核对上次复刻结果")
                     if (state.complete && state.voices.isNullOrEmpty() && state.error.isEmpty() && !state.busy) {
                         Box(Modifier.fillMaxWidth().padding(Dimens.spacingM), contentAlignment = Alignment.Center) { Text("暂无") }

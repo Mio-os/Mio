@@ -38,6 +38,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.plugin.PluginSettingSpec
 import com.mine.mio.core.plugin.PluginSettingType
@@ -63,7 +64,7 @@ internal fun PluginSettingsSection(
         Text(
             text = stringResource(R.string.tools_plugin_section_config),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.styleColors.colorScheme.primary,
             modifier = Modifier.padding(start = Dimens.cardGroupTitleStart),
         )
         if (textSpecs.isNotEmpty()) {
@@ -182,7 +183,7 @@ private fun PickerValueTrailing(label: String?) {
         Text(
             text = label ?: stringResource(R.string.tools_binding_unset),
             style = MaterialTheme.typography.bodyMedium,
-            color = if (label != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.textColors.secondary,
+            color = if (label != null) MaterialTheme.styleColors.colorScheme.onSurface else MaterialTheme.textColors.secondary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.widthIn(max = PickerValueMaxWidth),
@@ -191,7 +192,7 @@ private fun PickerValueTrailing(label: String?) {
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             modifier = Modifier.size(PickerChevronSize),
-            tint = MaterialTheme.colorScheme.outline,
+            tint = MaterialTheme.styleColors.colorScheme.outline,
         )
     }
 }

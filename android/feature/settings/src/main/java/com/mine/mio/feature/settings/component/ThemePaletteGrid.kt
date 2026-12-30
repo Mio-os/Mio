@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 
@@ -139,7 +140,7 @@ internal fun ThemeColorSample(argb: Long) {
             .surface(
                 colorSwatchSurface(
                     color = Color(argb),
-                    borderColor = MaterialTheme.colorScheme.outlineVariant,
+                    borderColor = MaterialTheme.styleColors.colorScheme.outlineVariant,
                     borderWidth = PaletteSampleBorder,
                 ),
                 shape,

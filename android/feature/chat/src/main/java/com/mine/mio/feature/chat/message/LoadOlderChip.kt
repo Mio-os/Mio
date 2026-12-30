@@ -29,6 +29,7 @@ import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.chat.R
 
 // 浮条尺寸（私有集中于此；公共尺寸见 core/designsystem/theme/Dimens.kt）
@@ -53,7 +54,7 @@ internal fun LoadOlderChip(visible: Boolean, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier.surface(LocalSurfaceEngine.current.surface(SurfaceSlot.Pill, null), pillShape),
         ) {
-            CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant) {
+            CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurfaceVariant) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(Dimens.spacingS),
@@ -62,7 +63,7 @@ internal fun LoadOlderChip(visible: Boolean, modifier: Modifier = Modifier) {
                     MioLoadingIndicator(
                         size = chipSpinnerSize,
                         strokeWidth = chipSpinnerStrokeWidth,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.styleColors.colorScheme.primary,
                     )
                     Text(
                         text = stringResource(R.string.chat_loading_older),

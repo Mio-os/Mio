@@ -22,6 +22,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginPermissionTier
@@ -144,7 +145,7 @@ private fun PermissionTierPill(label: String, tier: PluginPermissionTier) {
         PluginPermissionTier.PRIVACY ->
             SurfaceSlot.Badge to engine.badgeContentColor()
         PluginPermissionTier.STANDARD ->
-            SurfaceSlot.ControlInset to MaterialTheme.colorScheme.onSurfaceVariant
+            SurfaceSlot.ControlInset to MaterialTheme.styleColors.colorScheme.onSurfaceVariant
     }
     val shape = MaterialTheme.mioShapes.shapeFor(PermissionChipCorner)
     Box(

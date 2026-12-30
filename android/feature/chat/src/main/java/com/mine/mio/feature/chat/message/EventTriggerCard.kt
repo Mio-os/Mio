@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -107,7 +108,7 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
             .surface(style, triggerShape, haze)
             .clip(triggerShape),
     ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -120,7 +121,7 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
                     Icon(
                         imageVector = iconPack.resolve(triggerIconOf(message.source)),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.styleColors.colorScheme.primary,
                         modifier = Modifier.size(ChatPartsDimens.stepIconSize),
                     )
                     Text(
@@ -137,7 +138,7 @@ internal fun EventTriggerCard(message: ChatMessage, config: MessageDisplayConfig
                     Icon(
                         imageVector = iconPack.resolve(MioIconKey.ChevronRight),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.styleColors.colorScheme.primary,
                         modifier = Modifier
                             .padding(start = Dimens.spacingS)
                             .size(ChatPartsDimens.stepIconSize)

@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.styleColors
 import dev.chrisbanes.haze.HazeState
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
@@ -20,7 +21,7 @@ fun HtmlBlockContainer(
     hazeState: HazeState?,
     htmlEnabled: Boolean = true,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val colorScheme = MaterialTheme.styleColors.colorScheme
     val contentColors = rememberMarkdownContentColors()
     val codeFontFamily = MaterialTheme.mioCodeFontFamily
     val inheritedStyle = if (htmlEnabled && block.style != null && !block.style.isEmpty) {

@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.editor.doc.EditorDocument
 
 internal data class BlockFocusRequest(
@@ -115,7 +116,7 @@ internal fun EditableBlock(
         readOnly = readOnly,
         onTextLayout = { textLayout = it },
         textStyle = textStyle,
-        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+        cursorBrush = SolidColor(MaterialTheme.styleColors.colorScheme.primary),
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = Dimens.spacingM)
@@ -160,7 +161,7 @@ internal fun editorTextStyle(monospace: Boolean, fontSizeSp: Float): TextStyle =
     },
     fontSize = fontSizeSp.sp,
     lineHeight = (fontSizeSp * 1.5f).sp,
-    color = MaterialTheme.colorScheme.onSurface,
+    color = MaterialTheme.styleColors.colorScheme.onSurface,
     textDecoration = TextDecoration.None,
 )
 

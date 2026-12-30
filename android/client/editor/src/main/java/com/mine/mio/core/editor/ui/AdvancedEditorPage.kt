@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.editor.R
 import com.mine.mio.core.editor.doc.EditorDocument
@@ -119,7 +120,7 @@ fun AdvancedEditorPage(
             title = stringResource(R.string.editor_discard_title),
             message = stringResource(R.string.editor_discard_message, state.title),
             confirmLabel = stringResource(R.string.editor_discard_confirm),
-            confirmColor = MaterialTheme.colorScheme.error,
+            confirmColor = MaterialTheme.styleColors.colorScheme.error,
             onDismiss = { confirmDiscard = false },
             onConfirm = {
                 confirmDiscard = false
@@ -141,7 +142,7 @@ private fun RowScope.EditorTopBarActions(
         Text(
             text = stringResource(R.string.editor_readonly),
             style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = Dimens.spacingXs),
         )
     }
@@ -234,7 +235,7 @@ internal fun EditorHint(text: String) {
         Text(
             text = text,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(Dimens.spacingL),
         )
     }
@@ -243,7 +244,7 @@ internal fun EditorHint(text: String) {
 // 底部状态栏：行数 · 字符数 · 编码 · 只读原因
 @Composable
 private fun EditorStatusBar(state: AdvancedEditorUiState) {
-    MioDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+    MioDivider(color = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = 0.2f))
     Row(
         modifier = Modifier
             .fillMaxWidth()

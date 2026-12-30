@@ -17,6 +17,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.MediaSettings
 import com.mine.mio.core.designsystem.component.MioLoadingIndicator
@@ -72,7 +73,7 @@ internal fun R2MediaSettings(
     Text(
         text = stringResource(R.string.settings_media_r2_title),
         style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
+        color = MaterialTheme.styleColors.colorScheme.primary,
     )
     EditorTextField(
         label = stringResource(R.string.settings_media_r2_endpoint),
@@ -134,7 +135,7 @@ private fun R2ConnectionFooter(
         Text(
             text = stringResource(R.string.settings_media_r2_active, settings.r2Bucket),
             style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.styleColors.colorScheme.primary,
         )
         MediaActionButton(
             idleText = stringResource(R.string.media_test_connection),

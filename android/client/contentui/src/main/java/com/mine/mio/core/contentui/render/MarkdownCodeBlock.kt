@@ -62,6 +62,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.resolveBubbleTextSelectionColors
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.selection.inlineSelectionText
 import com.mine.mio.core.contentui.selection.isInlineSelectionActive
@@ -138,7 +139,7 @@ fun MarkdownCodeBlock(
     // 再经「显示消息气泡」门（LocalMessageSurfaceVisible）——关 = 三档材质统一完全隐身
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
     // 代码块自带中性 CodeBlock 表面：若外层处于强调色实底用户气泡内，重置内容高亮与选区回中性色板，防止浅底白字。
-    val neutralSelectionColors = resolveBubbleTextSelectionColors(MaterialTheme.colorScheme, usesPrimaryFill = false)
+    val neutralSelectionColors = resolveBubbleTextSelectionColors(MaterialTheme.styleColors.colorScheme, usesPrimaryFill = false)
     Box(
         modifier = modifier.surface(style, contour, hazeState),
     ) {
@@ -180,7 +181,7 @@ private fun FloatingExpandAction(
         Icon(
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.Expand),
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(CodeExpandIconSize),
         )
     }

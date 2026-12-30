@@ -40,6 +40,7 @@ import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineNode
 import com.mine.mio.core.contentui.document.InlineStyleSpec
 import com.mine.mio.core.contentui.render.respectMessageSurface
+import com.mine.mio.core.designsystem.theme.styleColors
 import dev.chrisbanes.haze.HazeState
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
@@ -60,7 +61,7 @@ internal fun MarkdownDetailsBlock(
     val onExpand = LocalContentInteraction.current.onExpand()
     val contour = MaterialTheme.shapes.large
     val style = LocalSurfaceEngine.current.surface(SurfaceSlot.Details, hazeState).respectMessageSurface()
-    val neutralSelectionColors = resolveBubbleTextSelectionColors(MaterialTheme.colorScheme, usesPrimaryFill = false)
+    val neutralSelectionColors = resolveBubbleTextSelectionColors(MaterialTheme.styleColors.colorScheme, usesPrimaryFill = false)
     Box(
         modifier = Modifier
             .fillMaxWidth()
@@ -70,7 +71,7 @@ internal fun MarkdownDetailsBlock(
     ) {
         // 详情折叠卡自带中性 Details 表面：嵌套在强调色用户气泡内时重置内容高亮与选区回默认色板。
         CompositionLocalProvider(
-            LocalContentColor provides MaterialTheme.colorScheme.onSurface,
+            LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface,
             LocalMarkdownContentColors provides null,
             LocalTextSelectionColors provides neutralSelectionColors,
         ) {
@@ -128,7 +129,7 @@ private fun DetailsHeaderRow(
             modifier = Modifier
                 .size(DetailsIconSize)
                 .rotate(if (expanded) 90f else 0f),
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.styleColors.colorScheme.primary,
         )
         val headerModifier = Modifier
             .weight(1f)

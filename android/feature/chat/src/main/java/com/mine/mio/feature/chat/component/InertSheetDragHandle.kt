@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 把手私有尺寸（集中声明；照抄 M3 1.5 BottomSheetDefaults.DragHandle 默认值：32×4 横条 + 上下各 22dp 留白）
 private val HandleWidth = 32.dp
@@ -46,7 +47,7 @@ internal fun InertSheetDragHandle(modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .size(width = HandleWidth, height = HandleHeight)
-                .surface(dataTrackSurface(MaterialTheme.colorScheme.onSurfaceVariant), MaterialTheme.mioShapes.pill),
+                .surface(dataTrackSurface(MaterialTheme.styleColors.colorScheme.onSurfaceVariant), MaterialTheme.mioShapes.pill),
         )
     }
 }

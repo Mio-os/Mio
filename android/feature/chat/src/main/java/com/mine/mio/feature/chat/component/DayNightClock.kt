@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DaylightSchedule
 import com.mine.mio.feature.chat.R
@@ -113,7 +114,7 @@ private fun DayNightClockCard(
     onClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
-    val starColor = MaterialTheme.colorScheme.onSurface
+    val starColor = MaterialTheme.styleColors.colorScheme.onSurface
     val clickModifier = if (onClick != null) {
         Modifier.clickable(
             interactionSource = remember { MutableInteractionSource() },
@@ -191,7 +192,7 @@ private fun LabelText(text: String) {
 // （API<31 blur 无效 = 自动退化无发光，不崩）
 @Composable
 private fun GlowTime(text: String, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     Box(modifier) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && scheme.surface.luminance() < 0.5f) {
             Text(

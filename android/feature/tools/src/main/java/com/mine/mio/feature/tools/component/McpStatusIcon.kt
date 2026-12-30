@@ -12,6 +12,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // MCP 图标两态：实心（启用且已连接）/ 描边（否则），着色跟随 primary。
 @Composable
@@ -23,7 +24,7 @@ internal fun McpStatusIcon(connected: Boolean) {
         ),
         contentDescription = null,
         modifier = Modifier.size(Dimens.iconMedium),
-        tint = MaterialTheme.colorScheme.primary,
+        tint = MaterialTheme.styleColors.colorScheme.primary,
     )
 }
 

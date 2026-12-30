@@ -46,6 +46,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.contentui.R
 import com.mine.mio.core.designsystem.theme.mioIcons
@@ -158,7 +159,7 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Copy),
                 contentDescription = stringResource(R.string.chat_copy),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(MaterialTheme.mioIcons.md),
             )
         }
@@ -166,7 +167,7 @@ private fun CodeViewerHeader(title: String, code: String, onDismiss: () -> Unit)
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
                 contentDescription = stringResource(R.string.chat_subagent_close),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(MaterialTheme.mioIcons.md),
             )
         }

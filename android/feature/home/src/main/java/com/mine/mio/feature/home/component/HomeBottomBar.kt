@@ -47,6 +47,7 @@ import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.home.HomeTab
 import com.mine.mio.feature.home.R
 import com.mine.mio.feature.home.homeBottomBarBottomGap
@@ -285,7 +286,7 @@ private fun RowScope.NormalTabSlot(
     tag: String,
 ) {
     val interaction = remember { MutableInteractionSource() }
-    val tint = lerp(MaterialTheme.colorScheme.onSurfaceVariant, MaterialTheme.colorScheme.primary, emphasis)
+    val tint = lerp(MaterialTheme.styleColors.colorScheme.onSurfaceVariant, MaterialTheme.styleColors.colorScheme.primary, emphasis)
     Box(
         modifier = Modifier
             .weight(1f)

@@ -33,6 +33,7 @@ import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.chat.R
 
 // FAB 尺寸：40dp 圆（M3 small FAB 档）/ 图标 24dp
@@ -80,7 +81,7 @@ internal fun JumpToBottomFab(
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.ScrollToBottom),
                     contentDescription = stringResource(R.string.chat_scroll_to_bottom),
-                    tint = MaterialTheme.colorScheme.onSurface,
+                    tint = MaterialTheme.styleColors.colorScheme.onSurface,
                     modifier = Modifier.size(Dimens.iconMedium),
                 )
             }

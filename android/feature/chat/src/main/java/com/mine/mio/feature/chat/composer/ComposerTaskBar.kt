@@ -59,6 +59,7 @@ import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.designsystem.theme.style.tweenSpec
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.session.AgentPresentation
 import com.mine.mio.core.domain.tool.SessionTodoSource
 import com.mine.mio.core.model.Goal
@@ -308,12 +309,12 @@ private fun TaskPanelContent(
 @Composable
 private fun TaskChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val borderColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.72f) else Color.Transparent,
+        targetValue = if (selected) MaterialTheme.styleColors.colorScheme.primary.copy(alpha = 0.72f) else Color.Transparent,
         animationSpec = mioTween(chipColorAnimMs, easing = FastOutSlowInEasing),
         label = "taskChipBorder",
     )
     val textColor by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (selected) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.styleColors.colorScheme.onSurface,
         animationSpec = mioTween(chipColorAnimMs, easing = FastOutSlowInEasing),
         label = "taskChipText",
     )

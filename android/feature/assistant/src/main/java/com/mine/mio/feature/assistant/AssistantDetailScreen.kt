@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.feature.assistant.R
@@ -187,7 +188,7 @@ private fun DetailItemIcon(icon: ImageVector) {
         imageVector = icon,
         contentDescription = null,
         modifier = Modifier.size(Dimens.iconMedium),
-        tint = MaterialTheme.colorScheme.primary,
+        tint = MaterialTheme.styleColors.colorScheme.primary,
     )
 }
 

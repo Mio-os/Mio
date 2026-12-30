@@ -58,6 +58,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.roundToInt
 
 private val ToolbarHeight = 40.dp
@@ -140,7 +141,7 @@ internal fun ComfyCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
 
 @Composable
 private fun CanvasToolbar(state: ComfyEditorState, layout: ComfyGraphLayout, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val pillShape = MaterialTheme.mioShapes.pill
     val icons = LocalMioIconPack.current
     Box(
@@ -193,7 +194,7 @@ private fun ToolbarTextAction(label: String, desc: String, onClick: () -> Unit) 
             .clickable(role = Role.Button, onClickLabel = desc, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+        Text(label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.styleColors.colorScheme.onSurface)
     }
 }
 
@@ -206,7 +207,7 @@ private fun ToolbarIconAction(icon: ImageVector, desc: String, onClick: () -> Un
             .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(icon, contentDescription = desc, tint = MaterialTheme.colorScheme.onSurface, modifier = Modifier.size(ToolbarIconSize))
+        Icon(icon, contentDescription = desc, tint = MaterialTheme.styleColors.colorScheme.onSurface, modifier = Modifier.size(ToolbarIconSize))
     }
 }
 

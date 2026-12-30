@@ -14,6 +14,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
@@ -36,7 +37,7 @@ internal fun ColorModeIcon(
         ColorMode.Dark -> true
         ColorMode.System -> isSystemInDarkTheme()
     }
-    val tint = MaterialTheme.colorScheme.primary
+    val tint = MaterialTheme.styleColors.colorScheme.primary
 
     // 两组独立的透明度/旋转值，换档时旧图标转出去、新图标转进来
     val moonAlpha = remember { Animatable(if (dark) 1f else 0f) }

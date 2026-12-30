@@ -45,6 +45,7 @@ import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.repository.MediaImageInfo
 import com.mine.mio.core.domain.repository.MediaImageTime
 import com.mine.mio.core.domain.repository.MediaLink
@@ -81,7 +82,7 @@ internal fun MediaPreviewPanel(
                 scale = ContentScale.Crop,
             )
         }
-        val scrim = MaterialTheme.colorScheme.scrim
+        val scrim = MaterialTheme.styleColors.colorScheme.scrim
         val onScrim = MaterialTheme.extendColors.onScrim
         Box(
             Modifier

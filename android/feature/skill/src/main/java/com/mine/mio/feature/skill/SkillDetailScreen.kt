@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.SkillFileEntry
 import org.koin.androidx.compose.koinViewModel
 
@@ -177,7 +178,7 @@ private fun SkillDetailBody(
                 Text(
                     text = uiState.error,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.styleColors.colorScheme.error,
                     modifier = Modifier.padding(horizontal = Dimens.spacingS),
                 )
             }

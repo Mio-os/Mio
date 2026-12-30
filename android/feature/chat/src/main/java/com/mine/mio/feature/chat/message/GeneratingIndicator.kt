@@ -31,6 +31,7 @@ import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 
 // 生成中指示器尺寸（28dp）与线宽（2.5dp）
@@ -87,7 +88,7 @@ fun GeneratingIndicator(
             modifier = modifier.testTag(GeneratingIndicatorTag),
             size = SpinnerSize,
             strokeWidth = SpinnerStrokeWidth,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.styleColors.colorScheme.primary,
         )
     } else {
         Row(
@@ -98,7 +99,7 @@ fun GeneratingIndicator(
             MioLoadingIndicator(
                 size = SpinnerSize,
                 strokeWidth = SpinnerStrokeWidth,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.styleColors.colorScheme.primary,
             )
             Text(
                 text = label,

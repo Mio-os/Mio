@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.settings.R
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.component.CardGroup
@@ -99,7 +100,7 @@ private fun CardGroupScope.preferenceItem(
                 imageVector = LocalMioIconPack.current.resolve(icon),
                 contentDescription = null,
                 modifier = Modifier.size(Dimens.iconMedium),
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.styleColors.colorScheme.primary,
             )
         },
         headlineContent = { Text(stringResource(title)) },

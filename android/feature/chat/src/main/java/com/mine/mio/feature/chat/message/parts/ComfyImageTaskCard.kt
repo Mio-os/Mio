@@ -23,6 +23,7 @@ import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
@@ -97,7 +98,7 @@ private fun ComfyImageTaskContent(
             Text(
                 text = resumeError,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.styleColors.colorScheme.error,
             )
         }
         if (paused) MioTextButton(onClick = onResume) { Text("继续查询") }

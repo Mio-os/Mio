@@ -23,6 +23,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.NetworkLogEntry
 import com.mine.mio.feature.netcapture.component.NetworkLogCard
 import org.koin.androidx.compose.koinViewModel
@@ -67,7 +68,7 @@ private fun NetworkCaptureContent(
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Clean),
                     contentDescription = stringResource(R.string.netcapture_clear),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.styleColors.colorScheme.primary,
                     modifier = Modifier.size(Dimens.iconMedium),
                 )
             }

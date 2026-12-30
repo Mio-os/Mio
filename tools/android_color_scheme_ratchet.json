@@ -1,28 +1,4 @@
 {
   "version": 1,
-  "modules": {
-    "android/app": 2,
-    "android/client/comfyeditor": 18,
-    "android/client/contentui": 14,
-    "android/client/editor": 8,
-    "android/client/mediaview": 4,
-    "android/client/websandbox": 2,
-    "android/feature/assistant": 6,
-    "android/feature/automation": 3,
-    "android/feature/browser": 57,
-    "android/feature/chat": 124,
-    "android/feature/creation": 12,
-    "android/feature/datadetails": 5,
-    "android/feature/home": 15,
-    "android/feature/logcat": 1,
-    "android/feature/netcapture": 3,
-    "android/feature/pets": 7,
-    "android/feature/preset": 3,
-    "android/feature/provider": 6,
-    "android/feature/regex": 1,
-    "android/feature/settings": 30,
-    "android/feature/skill": 2,
-    "android/feature/tools": 22,
-    "android/feature/voice": 2
-  }
+  "modules": {}
 }

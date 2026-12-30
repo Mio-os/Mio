@@ -45,6 +45,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.ColorCatalogFacade
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.CustomTheme
 import com.mine.mio.core.model.ThemeColorMode
@@ -108,7 +109,7 @@ internal fun CustomThemeList(
     }
     var actionTarget by remember { mutableStateOf<CustomTheme?>(null) }
     val resolvedCatalog = rememberSettingsColorCatalog(colorCatalog)
-    val pageScheme = MaterialTheme.colorScheme
+    val pageScheme = MaterialTheme.styleColors.colorScheme
     val dark = LocalDarkMode.current
     val selectedSurface = remember(pageScheme.surfaceBright, dark) {
         selectedEntityCardColor(pageScheme.surfaceBright, dark)
@@ -167,10 +168,10 @@ private fun CustomThemeSwatch(
 ) {
     val dark = LocalDarkMode.current
     val scheme = remember(theme, dark, colorCatalog) { colorCatalog?.decodeFrozenScheme(theme, dark) }
-    val base = scheme?.primaryContainer ?: MaterialTheme.colorScheme.surfaceContainerHigh
+    val base = scheme?.primaryContainer ?: MaterialTheme.styleColors.colorScheme.surfaceContainerHigh
     val right = scheme?.secondaryContainer
     val bottomRight = scheme?.tertiaryContainer
-    val center = scheme?.primary ?: MaterialTheme.colorScheme.primary
+    val center = scheme?.primary ?: MaterialTheme.styleColors.colorScheme.primary
     val decoration = remember(cardBackground, base, right, bottomRight, center, selected) {
         themeSwatchDecoration(cardBackground, base, right, bottomRight, center, selected)
     }

@@ -23,6 +23,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.session.HistoryLine
 import com.mine.mio.core.domain.session.TraceActor
@@ -79,9 +80,9 @@ private fun ActorTag(actor: TraceActor, error: Boolean) {
     }
     val content = when {
         error -> MaterialTheme.textColors.danger
-        actor == TraceActor.Tool -> MaterialTheme.colorScheme.tertiary
+        actor == TraceActor.Tool -> MaterialTheme.styleColors.colorScheme.tertiary
         actor == TraceActor.Assistant -> engine.badgeContentColor()
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.styleColors.colorScheme.onSurfaceVariant
     }
     Box(
         modifier = Modifier.surface(

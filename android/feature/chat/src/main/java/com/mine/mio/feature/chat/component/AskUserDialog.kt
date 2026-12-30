@@ -29,6 +29,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.tool.PendingQuestion
 import com.mine.mio.core.domain.tool.QuestionOption
 import com.mine.mio.feature.chat.R
@@ -100,7 +101,7 @@ internal fun AskUserDialog(
                                 Text(
                                     it,
                                     style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
@@ -118,7 +119,7 @@ internal fun AskUserDialog(
                                     Text(
                                         it,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             }

@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
@@ -148,7 +149,7 @@ internal fun WorkspaceHooksBannerBar(
     val contentColor = if (danger) {
         MaterialTheme.textColors.danger
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.styleColors.colorScheme.onSurface
     }
     val headline = when {
         !status.parseError.isNullOrBlank() -> "工作区 .mio/hooks.json 解析失败：${status.parseError}"
@@ -253,7 +254,7 @@ internal fun WorkspaceHooksReviewDialog(
                                 text = header,
                                 style = MaterialTheme.typography.labelMedium,
                                 fontFamily = MaterialTheme.mioCodeFontFamily,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                             )
                             Text(
                                 text = rule.command,

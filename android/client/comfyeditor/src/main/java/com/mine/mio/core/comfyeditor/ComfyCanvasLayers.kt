@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.comfy.text
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.floatOrNull
@@ -71,7 +72,7 @@ internal fun GraphCards(state: ComfyEditorState, layout: ComfyGraphLayout) {
 
 @Composable
 internal fun ComfyWires(state: ComfyEditorState, layout: ComfyGraphLayout) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val minorGrid = colors.outlineVariant.copy(alpha = 0.24f)
     val majorGrid = colors.outlineVariant.copy(alpha = 0.48f)
     val wireHalo = colors.surfaceContainerLow.copy(alpha = 0.72f)

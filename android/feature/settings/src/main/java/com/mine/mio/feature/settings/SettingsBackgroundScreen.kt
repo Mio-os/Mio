@@ -22,6 +22,7 @@ import com.mine.mio.core.designsystem.component.ConfirmDeleteDialog
 import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.NodeBackground
 import com.mine.mio.core.model.NodeBackgroundSlot
@@ -182,7 +183,7 @@ private fun SettingsBackgroundScreenContent(
                     supportingContent = {
                         Text(
                             text = "当前视觉风格为保持专属画布质感已暂挂自定义壁纸；已保存的云端与本机壁纸完好保留，切回常规风格后自动恢复。",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                         )
                     },
                 )
@@ -196,7 +197,7 @@ private fun SettingsBackgroundScreenContent(
             CardGroup {
                 item(
                     headlineContent = {
-                        Text(text = errorBanner, color = MaterialTheme.colorScheme.error)
+                        Text(text = errorBanner, color = MaterialTheme.styleColors.colorScheme.error)
                     },
                 )
             }

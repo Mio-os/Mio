@@ -23,6 +23,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.session.SessionConfigOwner
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.R
@@ -125,7 +126,7 @@ private fun ChatTopBarViewButton(
             Icon(
                 imageVector = icon,
                 contentDescription = "会话视图，当前${current.title}",
-                tint = MaterialTheme.colorScheme.onSurface,
+                tint = MaterialTheme.styleColors.colorScheme.onSurface,
                 modifier = Modifier.size(topBarCircleIconSize),
             )
         }
@@ -151,7 +152,7 @@ private fun ChatTopBarPillButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
+            tint = MaterialTheme.styleColors.colorScheme.onSurface,
             modifier = Modifier.size(topBarCircleIconSize),
         )
     }

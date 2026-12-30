@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.Goal
 import com.mine.mio.core.model.TodoItem
 import com.mine.mio.core.model.TodoPriority
@@ -27,7 +28,7 @@ internal fun TodoDetails(items: List<TodoItem>) {
 
 @Composable
 private fun TodoDetailRow(item: TodoItem) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val muted = item.status == TodoStatus.COMPLETED || item.status == TodoStatus.SKIPPED
     val failed = item.status == TodoStatus.FAILED
     val (mark, markColor) = when (item.status) {
@@ -69,6 +70,6 @@ internal fun GoalDetails(goal: Goal) {
     Text(
         progressText,
         style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
     )
 }

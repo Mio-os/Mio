@@ -56,6 +56,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val SwitcherTopBarHeight = 48.dp
 private val SwitcherNewTabHeight = 34.dp
@@ -90,7 +91,7 @@ internal fun BrowserTabSwitcher(
             .fillMaxSize()
             .surface(pageCanvasSurface(pageBg), RectangleShape),
     ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface) {
             Column(Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier
@@ -115,7 +116,7 @@ internal fun BrowserTabSwitcher(
                     Text(
                         text = stringResource(R.string.browser_tabs_title, tabs.size),
                         style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f),
@@ -130,7 +131,7 @@ internal fun BrowserTabSwitcher(
                 }
                 MioDivider(
                     thickness = SwitcherDividerThickness,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
                 LazyVerticalGrid(
                     columns = GridCells.Fixed(2),
@@ -211,7 +212,7 @@ private fun ChromeTabGridCard(
                         imageVector = iconPack.resolve(MioIconKey.Close),
                         contentDescription = stringResource(R.string.browser_tab_close),
                         modifier = Modifier.size(MaterialTheme.mioIcons.xs),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     )
                 }
             }
@@ -244,13 +245,13 @@ private fun ChromeTabGridCard(
                             imageVector = iconPack.resolve(MioIconKey.ToolBrowser),
                             contentDescription = null,
                             modifier = Modifier.size(SwitcherEmptyIconSize),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                         )
                         if (host.isNotBlank()) {
                             Text(
                                 text = host,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
@@ -307,7 +308,7 @@ internal fun TabFaviconBadge(favicon: Bitmap?, host: String, modifier: Modifier 
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.ToolBrowser),
                     contentDescription = null,
                     modifier = Modifier.size(FaviconFallbackIconSize),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 )
             }
         }

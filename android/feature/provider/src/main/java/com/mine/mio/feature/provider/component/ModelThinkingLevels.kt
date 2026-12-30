@@ -38,6 +38,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ThinkingLevel
 import com.mine.mio.feature.provider.R
@@ -205,7 +206,7 @@ private fun LevelDeleteButton(onDelete: () -> Unit) {
         Icon(
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
             contentDescription = stringResource(R.string.model_thinking_level_delete),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(LevelDeleteIconSize),
         )
     }

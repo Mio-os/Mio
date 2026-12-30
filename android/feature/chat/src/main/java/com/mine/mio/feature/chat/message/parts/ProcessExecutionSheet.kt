@@ -76,6 +76,7 @@ import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
@@ -376,12 +377,12 @@ private fun ProcessSheetHeader(
                                     Modifier
                                 },
                             )
-                            .surface(colorSwatchSurface(MaterialTheme.colorScheme.primary), dotShape),
+                            .surface(colorSwatchSurface(MaterialTheme.styleColors.colorScheme.primary), dotShape),
                     )
                     Text(
                         text = stringResource(R.string.chat_process_sheet_running),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.styleColors.colorScheme.primary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -412,7 +413,7 @@ private fun ProcessSheetHeader(
         }
         MioDivider(
             thickness = SheetDividerThickness,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
+            color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
         )
     }
 }
@@ -430,7 +431,7 @@ private fun ProcessProseMarkerRow(preview: String) {
         MioDivider(
             modifier = Modifier.width(ProseMarkerLeadDividerWidth),
             thickness = SheetDividerThickness,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
+            color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
         )
         Icon(
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChatText),
@@ -449,7 +450,7 @@ private fun ProcessProseMarkerRow(preview: String) {
         MioDivider(
             modifier = Modifier.width(ProseMarkerLeadDividerWidth),
             thickness = SheetDividerThickness,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
+            color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = SheetDividerAlpha),
         )
     }
 }
@@ -497,7 +498,7 @@ internal fun ProcessEventMarkerRow(entry: ProcessTimelineEntry.EventMarker) {
             Icon(
                 imageVector = iconPack.resolve(triggerIconOf(entry.source)),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.styleColors.colorScheme.primary,
                 modifier = Modifier.size(ProseMarkerIconSize),
             )
             Text(

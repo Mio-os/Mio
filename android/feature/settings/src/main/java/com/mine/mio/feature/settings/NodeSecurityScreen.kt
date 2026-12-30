@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.SettingsPage
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.remote.LOCAL_SERVER_NODE_ID
 import com.mine.mio.feature.settings.component.NodeSecurityPasswordCard
 import com.mine.mio.feature.settings.component.NodeSecuritySessionsCard
@@ -95,7 +96,7 @@ fun NodeSecurityScreen(
                     headlineContent = {
                         Text(
                             text = uiState.error.orEmpty(),
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.styleColors.colorScheme.error,
                         )
                     },
                 )
@@ -105,7 +106,7 @@ fun NodeSecurityScreen(
                     headlineContent = {
                         Text(
                             text = uiState.notice.orEmpty(),
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.styleColors.colorScheme.primary,
                         )
                     },
                 )

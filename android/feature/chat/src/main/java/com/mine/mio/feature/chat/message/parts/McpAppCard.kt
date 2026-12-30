@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.feature.chat.R
@@ -91,7 +92,7 @@ private fun McpAppEntryRow(
             Icon(
                 imageVector = iconPack.resolve(MioIconKey.SettingsMcp),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
+                tint = MaterialTheme.styleColors.colorScheme.primary,
                 modifier = Modifier.size(CardIconSize),
             )
             Column(
@@ -115,12 +116,12 @@ private fun McpAppEntryRow(
             Text(
                 text = stringResource(R.string.chat_mcp_app_open),
                 style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.styleColors.colorScheme.primary,
             )
             Icon(
                 imageVector = iconPack.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.outline,
+                tint = MaterialTheme.styleColors.colorScheme.outline,
                 modifier = Modifier.size(ChevronSize),
             )
         }

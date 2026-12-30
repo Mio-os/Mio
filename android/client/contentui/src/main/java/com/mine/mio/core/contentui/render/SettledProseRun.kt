@@ -42,6 +42,7 @@ import com.mine.mio.core.designsystem.theme.JetBrainsMono
 import com.mine.mio.core.designsystem.theme.mioSpacing
 import com.mine.mio.core.designsystem.theme.style.MioStyleSpacing
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -186,7 +187,7 @@ private fun SettledProseEntriesLayout(
     htmlEnabled: Boolean,
     modifier: Modifier,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val colorScheme = MaterialTheme.styleColors.colorScheme
     val typography = MaterialTheme.typography
     val spacing = MaterialTheme.mioSpacing
     val baseStyle = LocalTextStyle.current

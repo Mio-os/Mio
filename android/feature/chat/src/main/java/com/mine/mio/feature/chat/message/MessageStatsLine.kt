@@ -44,6 +44,7 @@ import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.format.compactNumber
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.surface
 import com.mine.mio.core.model.ChatMessage
@@ -96,7 +97,7 @@ fun MessageStatsLine(
     val usage = message.usage
     val stats = message.stats
     if (usage == null && stats == null) return
-    val color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f)
+    val color = MaterialTheme.styleColors.colorScheme.secondary.copy(alpha = 0.5f)
     val st = stats ?: GenerationStats()
     val u = usage ?: TokenUsage()
 

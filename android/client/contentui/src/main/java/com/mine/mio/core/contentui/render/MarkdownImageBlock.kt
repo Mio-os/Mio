@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import dev.chrisbanes.haze.HazeState
 
 // 图片块私有尺寸（集中声明，见 design/claude/ui-rules.md §3.7）
@@ -158,7 +159,7 @@ private fun ImageBlockAsyncImage(src: String) {
                         imageVector = LocalMioIconPack.current.resolve(MioIconKey.AttachImage),
                         contentDescription = stringResource(R.string.chat_image_load_failed),
                         modifier = Modifier.size(ImageBlockErrorIconSize),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     )
                 }
                 is AsyncImagePainter.State.Success -> Unit

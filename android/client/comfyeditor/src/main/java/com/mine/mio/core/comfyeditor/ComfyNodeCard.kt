@@ -40,6 +40,7 @@ import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
 
@@ -107,7 +108,7 @@ private fun NodeHeader(
     outputDotColor: Color,
     state: ComfyEditorState,
 ) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val engine = LocalSurfaceEngine.current
     val divider = colors.outlineVariant.copy(alpha = 0.55f)
     val dotColor = when {
@@ -171,7 +172,7 @@ private fun SocketLabel(socket: Socket, connected: Boolean, state: ComfyEditorSt
                 .surface(
                     colorSwatchSurface(
                         color = fill,
-                        borderColor = if (highlight) MaterialTheme.colorScheme.primary else tint,
+                        borderColor = if (highlight) MaterialTheme.styleColors.colorScheme.primary else tint,
                         borderWidth = if (highlight) PortHighlightBorder else PortNormalBorder,
                     ),
                     CircleShape, // geometric-primitive: ComfyUI circular node port socket

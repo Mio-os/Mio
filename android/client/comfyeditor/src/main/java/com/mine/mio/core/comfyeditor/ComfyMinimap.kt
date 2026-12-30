@@ -42,6 +42,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
 
@@ -114,7 +115,7 @@ internal fun ComfyMinimap(
 
 @Composable
 private fun MinimapTogglePill(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val pillShape = MaterialTheme.mioShapes.pill
     Box(
         modifier = modifier
@@ -140,7 +141,7 @@ private fun MinimapTogglePill(onClick: () -> Unit, modifier: Modifier = Modifier
 
 @Composable
 private fun MinimapCanvas(state: ComfyEditorState, layout: ComfyGraphLayout) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val canvasBg = LocalSurfaceEngine.current.insetContainerColor()
     val outputColor = MaterialTheme.extendColors.green6
     val latestLayout = rememberUpdatedState(layout)

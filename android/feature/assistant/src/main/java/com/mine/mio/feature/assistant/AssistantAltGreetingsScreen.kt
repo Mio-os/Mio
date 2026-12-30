@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.Assistant
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -159,7 +160,7 @@ private fun GreetingCard(
                 Icon(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Delete),
                     contentDescription = stringResource(R.string.card_greetings_delete),
-                    tint = MaterialTheme.colorScheme.error,
+                    tint = MaterialTheme.styleColors.colorScheme.error,
                     modifier = Modifier
                         .size(Dimens.iconMedium)
                         .clickable(onClick = onDelete),

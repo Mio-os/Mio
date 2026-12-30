@@ -49,6 +49,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
@@ -237,7 +238,7 @@ private fun OuterFloatingFrame(
                 modifier = Modifier.surface(windowSurface, shape, hazeState = null),
                 propagateMinConstraints = true,
             ) {
-                CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+                CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface) {
                     Box(Modifier.fillMaxSize().clip(shape)) {
                         content()
                         if (!maximized) {
@@ -284,7 +285,7 @@ private fun OuterFloatingFrame(
 
 @Composable
 private fun FloatingCornerArcHint(left: Boolean, modifier: Modifier = Modifier) {
-    val arcColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
+    val arcColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant.copy(alpha = 0.28f)
     Canvas(modifier.size(BrowserWindowDimens.cornerArcSize)) {
         val strokePx = CornerArcStrokeWidth.toPx()
         val inset = CornerArcInset.toPx()

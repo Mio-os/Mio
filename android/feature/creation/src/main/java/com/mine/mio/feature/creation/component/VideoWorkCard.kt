@@ -28,6 +28,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.domain.generation.VideoGenerationService
 import com.mine.mio.core.domain.generation.VideoTask
@@ -93,7 +94,7 @@ internal fun VideoWorkCard(task: VideoTask, service: VideoGenerationService) {
                 Text(
                     text = stringResource(R.string.creation_thumbnail_unavailable),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 )
             }
             WorkOverlay(

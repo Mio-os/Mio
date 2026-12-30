@@ -13,6 +13,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import com.mine.mio.core.contentui.SharedPreparation
 import com.mine.mio.core.contentui.document.InlineNode
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.renderengine.latex.LatexInlineMeasurer
 import com.mine.mio.core.renderengine.latex.LocalLatexMeasurer
 import com.mine.mio.core.renderengine.latex.rememberLatexInlineMeasurer
@@ -66,7 +67,7 @@ internal fun hasInlineMath(nodes: List<InlineNode>): Boolean = nodes.any { node 
 internal fun paragraphEnvironment(html: Boolean): ParagraphEnvironment {
     val bodyFonts = LocalBodyFonts.current
     return ParagraphEnvironment(
-        MaterialTheme.colorScheme,
+        MaterialTheme.styleColors.colorScheme,
         bodyFonts.applyToStyle(LocalTextStyle.current),
         LocalContentColor.current,
         LocalLatexMeasurer.current ?: rememberLatexInlineMeasurer(),

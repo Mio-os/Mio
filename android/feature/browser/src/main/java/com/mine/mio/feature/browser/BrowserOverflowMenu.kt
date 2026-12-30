@@ -46,6 +46,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.outlinedTransparentSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val OverflowMenuMinWidth = 212.dp
 private val OverflowItemPadH = 14.dp
@@ -180,7 +181,7 @@ internal fun BrowserOverflowMenu(
                     MenuRowItem(
                         icon = iconPack.resolve(MioIconKey.ToolGoal),
                         label = stringResource(if (state.picking) R.string.browser_pick_active else R.string.browser_pick),
-                        tint = if (state.picking) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                        tint = if (state.picking) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.styleColors.colorScheme.onSurface,
                         onClick = {
                             onDismiss()
                             actions.onPick()
@@ -195,7 +196,7 @@ internal fun BrowserOverflowMenu(
                             Text(
                                 text = targetCount.toString(),
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                             )
                         },
                         onClick = {
@@ -216,7 +217,7 @@ internal fun BrowserOverflowMenu(
                 MenuRowItem(
                     icon = iconPack.resolve(MioIconKey.Close),
                     label = stringResource(R.string.browser_close),
-                    tint = MaterialTheme.colorScheme.error,
+                    tint = MaterialTheme.styleColors.colorScheme.error,
                     onClick = {
                         onDismiss()
                         actions.onClose()
@@ -279,7 +280,7 @@ private fun TopIconActionStrip(
 private fun MenuRowItem(
     icon: ImageVector,
     label: String,
-    tint: Color = MaterialTheme.colorScheme.onSurface,
+    tint: Color = MaterialTheme.styleColors.colorScheme.onSurface,
     trailing: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
@@ -296,8 +297,8 @@ private fun MenuRowItem(
             imageVector = icon,
             contentDescription = null,
             modifier = Modifier.size(BrowserWindowDimens.smallIcon),
-            tint = if (tint == MaterialTheme.colorScheme.onSurface) {
-                MaterialTheme.colorScheme.onSurfaceVariant
+            tint = if (tint == MaterialTheme.styleColors.colorScheme.onSurface) {
+                MaterialTheme.styleColors.colorScheme.onSurfaceVariant
             } else {
                 tint
             },
@@ -321,7 +322,7 @@ private fun ChromeCheckMark(checked: Boolean) {
         LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
     } else {
         outlinedTransparentSurface(
-            borderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            borderColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             borderWidth = OverflowCheckboxBorder,
         )
     }
@@ -377,9 +378,9 @@ private fun FloatingAspectRow(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                         color = if (active) {
-                            MaterialTheme.colorScheme.primary
+                            MaterialTheme.styleColors.colorScheme.primary
                         } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            MaterialTheme.styleColors.colorScheme.onSurfaceVariant
                         },
                         maxLines = 1,
                     )
@@ -394,7 +395,7 @@ private fun MenuDivider() {
     MioDivider(
         modifier = Modifier.padding(vertical = MaterialTheme.mioSpacing.xs),
         thickness = OverflowDividerThickness,
-        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+        color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.6f),
     )
 }
 

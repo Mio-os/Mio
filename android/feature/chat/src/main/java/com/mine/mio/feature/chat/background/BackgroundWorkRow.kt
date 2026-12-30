@@ -16,6 +16,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val rowCorner = 10.dp
 private val rowPadding = 12.dp
@@ -44,13 +45,13 @@ internal fun BackgroundWorkRow(
             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         if (status != null) {
             Text(status, style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
+                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant, maxLines = 1)
         }
         if (running) {
             Box(
                 Modifier
                     .size(runningDotSize)
-                    .surface(dataTrackSurface(MaterialTheme.colorScheme.primary), MaterialTheme.mioShapes.pill),
+                    .surface(dataTrackSurface(MaterialTheme.styleColors.colorScheme.primary), MaterialTheme.mioShapes.pill),
             )
         }
         trailing?.invoke()

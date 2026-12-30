@@ -20,6 +20,7 @@ import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.SessionConfig
 import com.mine.mio.feature.chat.R
 
@@ -48,7 +49,7 @@ internal fun ConfigBoxCompressRow(config: SessionConfig?, onConfigure: () -> Uni
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.ContextCompress),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(compressRowIconSize),
             )
             Text(

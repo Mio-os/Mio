@@ -29,6 +29,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantUsageSummary
 import com.mine.mio.core.model.ClientActivityStats
@@ -125,7 +126,7 @@ private fun HomeNodeBadge(
 ) {
     val engine = LocalSurfaceEngine.current
     val pillShape = MaterialTheme.mioShapes.pill
-    val dotColor = if (isRemote) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.tertiary
+    val dotColor = if (isRemote) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.styleColors.colorScheme.tertiary
     Row(
         modifier = Modifier
             .surface(engine.surface(SurfaceSlot.Badge, null), pillShape)

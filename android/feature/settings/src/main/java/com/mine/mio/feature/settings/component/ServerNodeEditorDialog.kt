@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.settings.R
 import com.mine.mio.feature.settings.ServerNodeEditorState
 import com.mine.mio.core.designsystem.component.MioAlertDialog
@@ -90,11 +91,11 @@ internal fun ServerNodeEditorDialog(
                         Text(stringResource(R.string.settings_server_node_test))
                     }
                     state.probeMessage?.let { msg ->
-                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+                        Text(msg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.styleColors.colorScheme.primary)
                     }
                 }
                 state.errorMessage?.let { err ->
-                    Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                    Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.styleColors.colorScheme.error)
                 }
             }
         },

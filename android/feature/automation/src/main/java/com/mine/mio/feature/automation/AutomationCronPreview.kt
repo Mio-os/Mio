@@ -11,6 +11,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import com.mine.mio.core.designsystem.component.TextInputDialog
+import com.mine.mio.core.designsystem.theme.styleColors
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
@@ -47,7 +48,7 @@ private fun cronNextLabelText(next: Long?, zone: String, enabled: Boolean = true
 @Composable
 internal fun CronNextLabel(next: Long?, zone: String, enabled: Boolean = true) {
     val label = cronNextLabelText(next, zone, enabled)
-    Text(label, color = if (next == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(label, color = if (next == null) MaterialTheme.styleColors.colorScheme.error else MaterialTheme.styleColors.colorScheme.onSurfaceVariant)
 }
 
 @Composable

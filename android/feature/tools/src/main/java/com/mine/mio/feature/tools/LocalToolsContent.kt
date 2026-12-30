@@ -29,6 +29,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.tool.ADVANCED_IMAGE_TOOL_ID
 import com.mine.mio.core.domain.tool.AGENT_TOOL_ID
 import com.mine.mio.core.domain.tool.APP_CONFIG_TOOL_ID
@@ -108,7 +109,7 @@ private fun CardGroupScope.toolSetItem(groupId: String, onClick: (String) -> Uni
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             )
         },
     )

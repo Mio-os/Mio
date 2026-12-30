@@ -27,6 +27,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.PET_SIZE_PERCENT_DEFAULT
 import com.mine.mio.core.model.PET_SIZE_PERCENT_MAX
@@ -153,7 +154,7 @@ private fun PetOptionsGroup(
                         text = "$sliderPercent%",
                         style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.primary,
+                        color = MaterialTheme.styleColors.colorScheme.primary,
                     )
                 }
             },

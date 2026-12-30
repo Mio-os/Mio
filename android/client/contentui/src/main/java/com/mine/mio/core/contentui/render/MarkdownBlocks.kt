@@ -21,6 +21,7 @@ import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.contentui.document.InlineStyleSpec
 import com.mine.mio.core.designsystem.component.MioDivider
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.styleColors
 import dev.chrisbanes.haze.HazeState
 import com.mine.mio.core.designsystem.theme.mioSpacing
 
@@ -81,7 +82,7 @@ private fun WithOptionalBlockStyle(
     htmlEnabled: Boolean,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = MaterialTheme.colorScheme
+    val colorScheme = MaterialTheme.styleColors.colorScheme
     val contentColors = rememberMarkdownContentColors()
     val codeFontFamily = MaterialTheme.mioCodeFontFamily
     val spanStyle = if (htmlEnabled && style != null && !style.isEmpty) {

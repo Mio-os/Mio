@@ -14,6 +14,7 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.domain.tool.PluginRuntimeStatus
@@ -72,7 +73,7 @@ internal fun PluginRuntimeStatusSection(
                                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                                 contentDescription = null,
                                 modifier = Modifier.size(TrailingChevronSize),
-                                tint = MaterialTheme.colorScheme.outline,
+                                tint = MaterialTheme.styleColors.colorScheme.outline,
                             )
                         },
                     )

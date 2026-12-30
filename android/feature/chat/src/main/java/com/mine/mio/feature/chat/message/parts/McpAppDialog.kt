@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.component.MioWebHostScaffold
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.repository.McpServerRepository
 import com.mine.mio.core.domain.tool.McpAppResource
 import com.mine.mio.core.model.validateHttpUrl
@@ -134,7 +135,7 @@ private fun McpAppFullscreenDialogContent(
                     verticalArrangement = Arrangement.spacedBy(Dimens.spacingM),
                     modifier = Modifier.padding(Dimens.spacingL),
                 ) {
-                    Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(state.message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant)
                     MioButton(onClick = { reloadNonce++ }) { Text(stringResource(R.string.chat_mcp_app_retry)) }
                 }
                 is McpAppLoadState.Ready -> McpAppSandboxSurface(
@@ -161,7 +162,7 @@ private fun McpAppSandboxSurface(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val colorScheme = MaterialTheme.colorScheme
+    val colorScheme = MaterialTheme.styleColors.colorScheme
     val dark = LocalDarkMode.current
     val cssVars = remember(colorScheme) { SandboxThemeCss.variables(colorScheme) }
     val themeTag = remember(colorScheme, dark) { SandboxThemeCss.styleTag(colorScheme, dark) }

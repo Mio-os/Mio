@@ -73,6 +73,7 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.outlinedTransparentSurface
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val ToolbarButtonSize = 38.dp
 private val TabBadgeBorder = 1.6.dp
@@ -110,7 +111,7 @@ internal fun BrowserChromeToolbar(
             .fillMaxWidth()
             .surface(pageCanvasSurface(toolbarBg), RectangleShape),
     ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface) {
             Column(Modifier.fillMaxWidth().then(insetMod)) {
                 if (!isTop) {
                     ToolbarEdgeLine(isLoading = isLoading, progress = state.progress)
@@ -159,13 +160,13 @@ private fun ToolbarEdgeLine(isLoading: Boolean, progress: Int) {
             modifier = Modifier
                 .fillMaxWidth()
                 .height(BrowserWindowDimens.progressHeight),
-            color = MaterialTheme.colorScheme.primary,
-            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            color = MaterialTheme.styleColors.colorScheme.primary,
+            trackColor = MaterialTheme.styleColors.colorScheme.surfaceContainerHighest,
         )
     } else {
         MioDivider(
             thickness = ToolbarDividerThickness,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+            color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.55f),
         )
     }
 }
@@ -233,16 +234,16 @@ private fun ToolbarBrowseRow(
                         ),
                         contentDescription = null,
                         modifier = Modifier.size(MaterialTheme.mioIcons.sm),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                     )
                 }
                 Text(
                     text = displayUrl.ifBlank { stringResource(R.string.browser_address_hint) },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (displayUrl.isNotBlank()) {
-                        MaterialTheme.colorScheme.onSurface
+                        MaterialTheme.styleColors.colorScheme.onSurface
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.styleColors.colorScheme.onSurfaceVariant
                     },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -264,9 +265,9 @@ private fun ToolbarBrowseRow(
                 contentDescription = stringResource(R.string.browser_more),
                 modifier = Modifier.size(BrowserWindowDimens.icon),
                 tint = if (window.overflowMenuOpen) {
-                    MaterialTheme.colorScheme.primary
+                    MaterialTheme.styleColors.colorScheme.primary
                 } else {
-                    MaterialTheme.colorScheme.onSurface
+                    MaterialTheme.styleColors.colorScheme.onSurface
                 },
             )
         }
@@ -314,15 +315,15 @@ private fun InlineOmniboxEditor(
                     imageVector = iconPack.resolve(MioIconKey.Search),
                     contentDescription = null,
                     modifier = Modifier.size(MaterialTheme.mioIcons.sm),
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = MaterialTheme.styleColors.colorScheme.primary,
                 )
                 BasicTextField(
                     state = draftState,
                     lineLimits = TextFieldLineLimits.SingleLine,
                     textStyle = MaterialTheme.typography.bodyMedium.copy(
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.styleColors.colorScheme.onSurface,
                     ),
-                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    cursorBrush = SolidColor(MaterialTheme.styleColors.colorScheme.primary),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Go,
@@ -340,7 +341,7 @@ private fun InlineOmniboxEditor(
                                 Text(
                                     text = stringResource(R.string.browser_address_hint),
                                     style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
@@ -358,7 +359,7 @@ private fun InlineOmniboxEditor(
                             imageVector = iconPack.resolve(MioIconKey.Close),
                             contentDescription = stringResource(R.string.browser_clear),
                             modifier = Modifier.size(ToolbarClearIconSize),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -389,7 +390,7 @@ private fun ChromeTabCountButton(count: Int, selected: Boolean, onClick: () -> U
     val fg = if (selected) {
         engine.badgeContentColor()
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.styleColors.colorScheme.onSurface
     }
     val badgeShape = MaterialTheme.mioShapes.shapeFor(BrowserWindowDimens.tabBadgeCorner)
     val badgeStyle = if (selected) {

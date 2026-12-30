@@ -18,6 +18,7 @@ import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.tool.DaemonState
 import com.mine.mio.core.domain.tool.PluginRuntimeStatus
 import com.mine.mio.core.plugin.InstalledPlugin
@@ -156,7 +157,7 @@ private fun PluginToolsSection(
         Text(
             text = stringResource(R.string.tools_plugin_section_tools),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.styleColors.colorScheme.primary,
             modifier = Modifier.padding(start = Dimens.cardGroupTitleStart, bottom = Dimens.cardGroupTitleVertical),
         )
         tools.forEach { tool ->

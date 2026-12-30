@@ -20,6 +20,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 
@@ -65,7 +66,7 @@ private fun ColorCircleButton(
     isSelected: Boolean,
     onClick: () -> Unit,
 ) {
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryColor = MaterialTheme.styleColors.colorScheme.primary
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,

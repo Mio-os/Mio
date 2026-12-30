@@ -28,6 +28,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.AssistantUsage
 import com.mine.mio.core.model.StorageStats
 import com.mine.mio.feature.datadetails.component.OrphanCleanConfirmDialog
@@ -161,7 +162,7 @@ private fun DataStatsGroup(
         )
         item(
             onClick = onAssistantUsageClick,
-            leadingContent = { CategoryIcon(iconPack.resolve(MioIconKey.SettingsAssistant), MaterialTheme.colorScheme.primary) },
+            leadingContent = { CategoryIcon(iconPack.resolve(MioIconKey.SettingsAssistant), MaterialTheme.styleColors.colorScheme.primary) },
             headlineContent = { Text(stringResource(R.string.datadetails_assistant_usage)) },
             supportingContent = {
                 Text(stringResource(R.string.datadetails_assistant_count, stats.assistantUsages.size))

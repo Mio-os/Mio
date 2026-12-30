@@ -34,6 +34,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val QuickLinkIconSize = 26.dp
 
@@ -56,7 +57,7 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
             .padding(horizontal = Dimens.spacingXl),
         contentAlignment = Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -78,7 +79,7 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
                 Text(
                     text = stringResource(R.string.browser_title),
                     style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.styleColors.colorScheme.onSurface,
                 )
                 Box(
                     modifier = Modifier
@@ -99,12 +100,12 @@ internal fun BrowserBlankTab(onOpenAddress: () -> Unit) {
                             imageVector = iconPack.resolve(MioIconKey.Search),
                             contentDescription = null,
                             modifier = Modifier.size(BrowserWindowDimens.icon),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                         )
                         Text(
                             text = stringResource(R.string.browser_address_hint),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )

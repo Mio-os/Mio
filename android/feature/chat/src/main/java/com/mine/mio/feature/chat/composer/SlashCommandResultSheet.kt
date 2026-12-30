@@ -43,6 +43,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
@@ -341,7 +342,7 @@ private fun OverlayIconButton(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(headerIconSize),
         )
     }
@@ -476,7 +477,7 @@ private fun CommandActionRow(
         Icon(
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(rowChevronSize),
         )
     }

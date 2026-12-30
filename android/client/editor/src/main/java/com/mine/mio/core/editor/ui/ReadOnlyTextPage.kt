@@ -28,6 +28,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.editor.R
 import com.mine.mio.core.editor.format.FileKind
@@ -136,7 +137,7 @@ private fun PageBlock(
             } else {
                 LocalMioStyleKit.current.tokens.typography.fontFamily
             },
-            color = MaterialTheme.colorScheme.onSurface,
+            color = MaterialTheme.styleColors.colorScheme.onSurface,
         ),
         modifier = Modifier
             .fillMaxWidth()
@@ -147,7 +148,7 @@ private fun PageBlock(
 // 底部状态栏：行数 · 编码 · 只读原因（必须让用户知道为什么不能改）
 @Composable
 private fun ReadOnlyStatusBar(state: ReadOnlyViewerUiState) {
-    MioDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f))
+    MioDivider(color = MaterialTheme.styleColors.colorScheme.outline.copy(alpha = 0.2f))
     androidx.compose.foundation.layout.Row(
         modifier = Modifier
             .fillMaxWidth()

@@ -38,6 +38,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
@@ -125,7 +126,7 @@ internal fun ImageGalleryTile(
             if (hasImageScrim) {
                 // 单层轻量暗角渐隐蒙层（替代每张图块叠加 CompositingStrategy.Offscreen + RenderEffect.blur，
                 // 杜绝瀑布流滚动时同时创建数十个离屏模糊层导致的掉帧）
-                val scrimColor = MaterialTheme.colorScheme.scrim
+                val scrimColor = MaterialTheme.styleColors.colorScheme.scrim
                 Box(
                     modifier = Modifier
                         .matchParentSize()

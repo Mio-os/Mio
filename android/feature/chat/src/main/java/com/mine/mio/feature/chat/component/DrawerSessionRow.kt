@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.Assistant
 import com.mine.mio.core.model.ChatSession
@@ -135,7 +136,7 @@ private fun DrawerSessionRowContent(
         Icon(
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
             contentDescription = null,
-            tint = if (inSelection) MaterialTheme.colorScheme.primary else Color.Transparent,
+            tint = if (inSelection) MaterialTheme.styleColors.colorScheme.primary else Color.Transparent,
             modifier = Modifier.size(Dimens.iconMedium),
         )
         Spacer(modifier = Modifier.width(Dimens.spacingS))

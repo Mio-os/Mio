@@ -55,6 +55,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.SettingsRepository
 import com.mine.mio.core.model.ColorMode
@@ -161,7 +162,7 @@ internal fun PetInputCard(
     val requester = remember { FocusRequester() }
     val windowInfo = LocalWindowInfo.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     LaunchedEffect(fieldState) {
         snapshotFlow { fieldState.text.toString() }.collect { current ->
             latestOnDraft(current)
@@ -267,7 +268,7 @@ private fun PetInputActionCircle(
     onSend: () -> Unit,
     onVoice: () -> Unit,
 ) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     val showVoice = !hasText && !busy && canVoice
     val enabled = when {
         busy -> false

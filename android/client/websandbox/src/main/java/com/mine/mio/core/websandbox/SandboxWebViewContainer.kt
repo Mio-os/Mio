@@ -33,6 +33,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 // 通用沙箱 WebView Compose 容器壳：负责按生命周期创建/释放受控 WebView、热同步 Mio 主题 CSS 变量，
 // 并在渲染进程崩溃时提供可读兜底与一键重载；具体业务加载与桥命令绑定由调用方经回调注入。
@@ -46,7 +47,7 @@ fun SandboxWebViewContainer(
     modifier: Modifier = Modifier,
 ) {
     val appContext = LocalContext.current.applicationContext
-    val colorScheme = MaterialTheme.colorScheme
+    val colorScheme = MaterialTheme.styleColors.colorScheme
     val dark = LocalDarkMode.current
     var reloadNonce by remember(key) { mutableIntStateOf(0) }
     var crashed by remember(key) { mutableStateOf(false) }
@@ -105,7 +106,7 @@ private fun SandboxCrashFallback(
             .surface(pageCanvasSurface(canvasColor), RectangleShape),
         contentAlignment = Alignment.Center,
     ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onBackground) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("页面渲染已中断", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(Dimens.spacingM))

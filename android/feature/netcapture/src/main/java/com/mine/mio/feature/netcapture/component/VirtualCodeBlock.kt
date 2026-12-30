@@ -49,6 +49,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.highlight.CodeHighlighter
 import com.mine.mio.core.highlight.HighlightToken
@@ -155,7 +156,7 @@ internal fun VirtualCodeBlockCard(
                 content = headerActions,
             )
         }
-        MioDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f))
+        MioDivider(color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.35f))
         SelectionContainer(
             modifier = Modifier
                 .weight(1f)

@@ -26,6 +26,7 @@ import com.mine.mio.core.designsystem.component.EditorDropdownField
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.preset.PresetEntryUiState
 import com.mine.mio.feature.preset.R
 
@@ -47,7 +48,7 @@ private fun ReadOnlyBanner(modifier: Modifier = Modifier) {
         Text(
             text = stringResource(R.string.preset_entry_readonly),
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
         )
     }
 }

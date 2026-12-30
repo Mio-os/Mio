@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.NodeAuthStatus
 import com.mine.mio.core.designsystem.component.MioSwitch
 import com.mine.mio.core.designsystem.component.MioButton
@@ -129,7 +130,7 @@ internal fun NodeSecurityUnlockCard(
                             Text(
                                 text = localError.orEmpty(),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
+                                color = MaterialTheme.styleColors.colorScheme.error,
                             )
                         }
                         MioButton(
@@ -215,7 +216,7 @@ internal fun NodeSecurityPasswordCard(
                         Text(
                             text = localError.orEmpty(),
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.styleColors.colorScheme.error,
                         )
                     }
                     MioButton(

@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.api.MioApi
 import com.mine.mio.core.domain.attachment.ImageBytes
@@ -125,7 +126,7 @@ fun ComfyArguments(
 
 @Composable
 private fun ImageArgumentRow(label: String, selected: Boolean, onPick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val shape = MaterialTheme.mioShapes.shapeFor(ImagePickerCorner)
     Box(
         modifier = Modifier

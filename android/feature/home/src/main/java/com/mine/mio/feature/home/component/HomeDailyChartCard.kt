@@ -49,6 +49,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DailyUsagePoint
 import com.mine.mio.feature.home.HomeTrendMetric
@@ -190,12 +191,12 @@ internal fun HomeDailyChartCard(
             }
 
             val maxVal = values.maxOrNull()?.coerceAtLeast(1L) ?: 1L
-            val activeColor = MaterialTheme.colorScheme.primary
-            val idleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
-            val zeroColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-            val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-            val avgLineColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.38f)
-            val guideColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)
+            val activeColor = MaterialTheme.styleColors.colorScheme.primary
+            val idleColor = MaterialTheme.styleColors.colorScheme.primary.copy(alpha = 0.28f)
+            val zeroColor = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            val gridColor = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            val avgLineColor = MaterialTheme.styleColors.colorScheme.primary.copy(alpha = 0.38f)
+            val guideColor = MaterialTheme.styleColors.colorScheme.primary.copy(alpha = 0.16f)
             var peakLabelHeightPx by remember { mutableIntStateOf(0) }
 
             Box(modifier = Modifier.fillMaxWidth()) {

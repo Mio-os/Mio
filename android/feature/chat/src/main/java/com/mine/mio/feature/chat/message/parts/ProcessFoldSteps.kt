@@ -1,5 +1,6 @@
 package com.mine.mio.feature.chat.message.parts
 
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.chat.pipeline.ChainStep
 import com.mine.mio.core.contentui.render.LocalBodyStreaming
 import androidx.compose.foundation.layout.Arrangement
@@ -111,7 +112,7 @@ private fun FoldThinkRow(
             Icon(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.Thinking),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
+                tint = MaterialTheme.styleColors.colorScheme.secondary,
                 modifier = Modifier.size(ChatPartsDimens.stepIconSize),
             )
         },
@@ -164,12 +165,12 @@ private fun FoldToolRow(
     var expanded by rememberSaveable { mutableStateOf(false) }
     val statusLabel = toolStatusBadgeText(status, part.arguments)
     val iconTint = when {
-        status.isActive -> MaterialTheme.colorScheme.primary
+        status.isActive -> MaterialTheme.styleColors.colorScheme.primary
         status.isErrorLike -> MaterialTheme.textColors.danger
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.styleColors.colorScheme.onSurfaceVariant
     }
     val labelColor = when {
-        status.isActive -> MaterialTheme.colorScheme.primary
+        status.isActive -> MaterialTheme.styleColors.colorScheme.primary
         status.isErrorLike -> MaterialTheme.textColors.danger
         else -> MaterialTheme.textColors.secondary
     }
@@ -201,7 +202,7 @@ private fun FoldToolRow(
                             text = statusLabel,
                             style = MaterialTheme.typography.labelSmall,
                             color = when {
-                                status.isActive -> MaterialTheme.colorScheme.primary
+                                status.isActive -> MaterialTheme.styleColors.colorScheme.primary
                                 status.isErrorLike -> MaterialTheme.textColors.danger
                                 else -> MaterialTheme.textColors.tertiary
                             },
@@ -273,7 +274,7 @@ private fun FoldToolDetail(
             Text(
                 text = stringResource(R.string.chat_tool_background_job_hint, part.jobId.orEmpty()),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.styleColors.colorScheme.primary,
             )
         }
         when (mediaTaskCardKind(part)) {
@@ -329,9 +330,9 @@ private fun FoldHookRow(
         else -> formatHookDuration(part.durationMs) ?: stringResource(R.string.chat_hook_status_completed)
     }
     val tint = when {
-        part.running -> MaterialTheme.colorScheme.primary
+        part.running -> MaterialTheme.styleColors.colorScheme.primary
         part.status == "failed" || part.status == "blocked" -> MaterialTheme.textColors.danger
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        else -> MaterialTheme.styleColors.colorScheme.onSurfaceVariant
     }
     ThinkingStepRow(
         icon = {
@@ -346,7 +347,7 @@ private fun FoldHookRow(
             Text(
                 text = part.title.ifBlank { part.hookId },
                 style = MaterialTheme.typography.titleSmall,
-                color = if (part.running) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.secondary,
+                color = if (part.running) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.textColors.secondary,
             )
         },
         extra = {

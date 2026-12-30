@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.style.StyleShapeTokens
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.tools.McpHeaderEntry
 import com.mine.mio.feature.tools.R
 
@@ -60,7 +61,7 @@ internal fun McpHeadersSection(
             Text(
                 text = stringResource(R.string.tools_mcp_headers),
                 style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.styleColors.colorScheme.primary,
             )
             MioTextButton(onClick = onAddHeader) {
                 Text(stringResource(R.string.tools_mcp_header_add))
@@ -150,7 +151,7 @@ private fun HeaderEntryRow(
                     imageVector = LocalMioIconPack.current.resolve(MioIconKey.Close),
                     contentDescription = stringResource(R.string.tools_mcp_header_delete),
                     modifier = Modifier.size(HeaderDeleteIconSize),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 )
             }
         }

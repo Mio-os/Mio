@@ -17,6 +17,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.tool.PluginPermission
 import com.mine.mio.core.domain.tool.PluginPermissionTier
 import com.mine.mio.core.plugin.PluginManifest
@@ -45,7 +46,7 @@ internal fun PluginInstallDialog(
             title = {
                 Text(
                     text = stringResource(R.string.tools_plugin_high_risk_confirm_title),
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.styleColors.colorScheme.error,
                 )
             },
             text = {
@@ -57,7 +58,7 @@ internal fun PluginInstallDialog(
                     highRiskReasons.forEach { reason ->
                         Text(
                             text = "· $reason",
-                            color = MaterialTheme.colorScheme.error,
+                            color = MaterialTheme.styleColors.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall,
                         )
                     }
@@ -67,7 +68,7 @@ internal fun PluginInstallDialog(
                 MioTextButton(onClick = { onConfirm(true) }) {
                     Text(
                         text = stringResource(R.string.tools_plugin_high_risk_confirm_action),
-                        color = MaterialTheme.colorScheme.error,
+                        color = MaterialTheme.styleColors.colorScheme.error,
                     )
                 }
             },
@@ -134,19 +135,19 @@ private fun PluginInstallDialogContent(staged: StagedPlugin) {
             PermissionTierBlock(
                 header = stringResource(R.string.tools_plugin_perm_tier_high_risk),
                 items = highRisk,
-                color = MaterialTheme.colorScheme.error,
+                color = MaterialTheme.styleColors.colorScheme.error,
                 showDescription = true,
             )
             PermissionTierBlock(
                 header = stringResource(R.string.tools_plugin_perm_tier_privacy),
                 items = privacy,
-                color = MaterialTheme.colorScheme.primary,
+                color = MaterialTheme.styleColors.colorScheme.primary,
                 showDescription = true,
             )
             PermissionTierBlock(
                 header = stringResource(R.string.tools_plugin_perm_tier_standard),
                 items = standard,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 showDescription = false,
             )
         }

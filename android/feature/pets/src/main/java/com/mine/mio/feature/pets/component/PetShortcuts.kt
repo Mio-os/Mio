@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.pets.pack.PetClipId
 import com.mine.mio.feature.pets.overlay.PetBadgeState
 import com.mine.mio.feature.pets.overlay.PetShortcut
@@ -96,7 +97,7 @@ private fun PetActionBarButton(
         }
         return
     }
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     val pillShape = MaterialTheme.mioShapes.pill
     val buttonSurface = if (highlighted) {
         LocalSurfaceEngine.current.surface(SurfaceSlot.CardSelected, null)
@@ -159,7 +160,7 @@ internal fun PetClipStrip(
                     Text(
                         text = clip.label,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.styleColors.colorScheme.onSurface,
                     )
                 }
             }
@@ -204,7 +205,7 @@ internal fun PetRunBadge(state: PetBadgeState, onClickBubble: () -> Unit = {}) {
                 }
             }
             state.unread -> {
-                val dotColor = MaterialTheme.colorScheme.primary
+                val dotColor = MaterialTheme.styleColors.colorScheme.primary
                 Box(
                     Modifier
                         .size(StatusDotSize)

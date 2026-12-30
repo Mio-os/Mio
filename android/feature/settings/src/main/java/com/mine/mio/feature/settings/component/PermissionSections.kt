@@ -23,6 +23,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.MobileAdbState
 import com.mine.mio.core.domain.repository.SystemPermissionSnapshot
@@ -249,7 +250,7 @@ private fun adbStatusPresentation(state: MobileAdbState): Pair<Int, Color> = whe
 
 @Composable
 private fun rootStatusPresentation(status: AndroidPrivilegeStatus, probing: Boolean): Pair<String, Color> = when {
-    probing -> stringResource(R.string.permissions_state_probing) to MaterialTheme.colorScheme.outline
+    probing -> stringResource(R.string.permissions_state_probing) to MaterialTheme.styleColors.colorScheme.outline
     status.rootAvailable -> {
         val provider = status.rootProvider.ifBlank { "su" }
         stringResource(R.string.permissions_state_root_granted, provider) to MaterialTheme.textColors.success
@@ -322,7 +323,7 @@ private fun CardGroupScope.permissionActionItem(
                 imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                 contentDescription = null,
                 modifier = Modifier.size(TrailingChevronSize),
-                tint = MaterialTheme.colorScheme.outline,
+                tint = MaterialTheme.styleColors.colorScheme.outline,
             )
         },
     )
@@ -339,7 +340,7 @@ private fun PermissionStatusTrailing(label: String, color: Color) {
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
             contentDescription = null,
             modifier = Modifier.size(TrailingChevronSize),
-            tint = MaterialTheme.colorScheme.outline,
+            tint = MaterialTheme.styleColors.colorScheme.outline,
         )
     }
 }

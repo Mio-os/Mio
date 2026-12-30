@@ -40,6 +40,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ModelInfo
 import com.mine.mio.feature.provider.R
@@ -261,7 +262,7 @@ private fun ModelPickerActionIcon(added: Boolean) {
     Icon(
         imageVector = LocalMioIconPack.current.resolve(if (added) MioIconKey.Check else MioIconKey.Add),
         contentDescription = stringResource(if (added) R.string.model_picker_added else R.string.model_picker_add),
-        tint = if (added) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+        tint = if (added) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(Dimens.iconMedium),
     )
 }

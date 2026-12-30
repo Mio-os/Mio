@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
@@ -82,7 +83,7 @@ internal fun ExposeParameterInlineEditor(
     val canSave = keyName.matches(ParameterKeyPattern) && (same == null || same.type == kind)
 
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS)) {
-        MioDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+        MioDivider(color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.5f))
         EditorTextField(label = "调用参数名", value = keyName, onValueChange = { keyName = it })
         EditorTextField(label = "参数说明", value = desc, onValueChange = { desc = it })
         Row(
@@ -145,7 +146,7 @@ internal fun NumericParamEditor(
 
 @Composable
 private fun StepCircleButton(label: String, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val shape = MaterialTheme.mioShapes.pill
     Box(
         modifier = Modifier

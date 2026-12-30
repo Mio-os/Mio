@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.SkillSummary
 import com.mine.mio.core.model.UnifiedSkillItem
@@ -177,7 +178,7 @@ private fun SkillListBody(
                 Text(
                     text = errorMessage,
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
+                    color = MaterialTheme.styleColors.colorScheme.error,
                 )
             }
             if (uiState.summaries.isNotEmpty()) {

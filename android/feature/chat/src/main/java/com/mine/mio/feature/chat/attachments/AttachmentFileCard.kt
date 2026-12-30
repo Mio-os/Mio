@@ -28,6 +28,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
 import java.util.Locale
@@ -118,7 +119,7 @@ internal fun AttachmentFileIcon() {
             imageVector = LocalMioIconPack.current.resolve(MioIconKey.AttachFile),
             contentDescription = null,
             modifier = Modifier.size(FileCardIconSize),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
         )
     }
 }

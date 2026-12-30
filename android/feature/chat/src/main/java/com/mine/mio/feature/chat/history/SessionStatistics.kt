@@ -41,6 +41,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.session.HistoryLine
 import com.mine.mio.core.domain.session.HistoryPage
@@ -387,9 +388,9 @@ internal fun FlatKvRow(label: String, value: String, danger: Boolean = false) {
 @Composable
 private fun TimeBreakdownBar(modelMs: Long, toolMs: Long, waitMs: Long) {
     val total = (modelMs + toolMs + waitMs).coerceAtLeast(1L).toFloat()
-    val modelColor = MaterialTheme.colorScheme.primary
-    val toolColor = MaterialTheme.colorScheme.tertiary
-    val waitColor = MaterialTheme.colorScheme.outline
+    val modelColor = MaterialTheme.styleColors.colorScheme.primary
+    val toolColor = MaterialTheme.styleColors.colorScheme.tertiary
+    val waitColor = MaterialTheme.styleColors.colorScheme.outline
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     val gapDp = MaterialTheme.mioSpacing.xxs
     Column(verticalArrangement = Arrangement.spacedBy(Dimens.spacingS), modifier = Modifier.fillMaxWidth()) {

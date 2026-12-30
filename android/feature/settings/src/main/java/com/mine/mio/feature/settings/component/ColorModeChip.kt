@@ -33,6 +33,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ColorMode
 import com.mine.mio.feature.settings.R
@@ -113,7 +114,7 @@ internal fun ColorModeChip(
                     },
                 )
                 val tint by animateColorAsState(
-                    targetValue = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.textColors.tertiary,
+                    targetValue = if (selected) MaterialTheme.styleColors.colorScheme.primary else MaterialTheme.textColors.tertiary,
                     animationSpec = mioSpring(dampingRatio = 0.9f, stiffness = 520f),
                     label = "color_mode_tint",
                 )

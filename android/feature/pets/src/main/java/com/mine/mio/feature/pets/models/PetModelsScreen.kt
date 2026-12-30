@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.pets.pack.LoadedPetPack
 import com.mine.mio.core.pets.pack.PetPackEntry
 
@@ -154,7 +155,7 @@ private fun PetModelList(
     ) {
         state.error?.let { error ->
             item(key = "error", contentType = "error") {
-                Text(error, color = MaterialTheme.colorScheme.error)
+                Text(error, color = MaterialTheme.styleColors.colorScheme.error)
             }
         }
         items(state.models, key = { it.id }, contentType = { "pack" }) { pack ->

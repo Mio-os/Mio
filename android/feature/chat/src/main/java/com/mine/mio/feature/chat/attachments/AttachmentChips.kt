@@ -42,6 +42,7 @@ import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.attachment.AttachmentPaths
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
@@ -161,7 +162,7 @@ private fun rememberLocalImageSize(file: File): MediaImageSize? {
 
 @Composable
 private fun RemoveImageButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val badgeBg = MaterialTheme.colorScheme.scrim.copy(alpha = 0.72f)
+    val badgeBg = MaterialTheme.styleColors.colorScheme.scrim.copy(alpha = 0.72f)
     val iconTint = MaterialTheme.extendColors.onScrim
     val pillShape = MaterialTheme.mioShapes.pill
     Box(

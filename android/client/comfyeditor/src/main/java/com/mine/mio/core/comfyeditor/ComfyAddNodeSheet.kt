@@ -44,6 +44,7 @@ import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlinx.serialization.json.JsonObject
 
@@ -128,7 +129,7 @@ internal fun ComfyAddNodeSheet(
 
 @Composable
 private fun AddNodeCard(item: ComfyCatalogItem, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val ext = MaterialTheme.extendColors
     val shape = MaterialTheme.mioShapes.shapeFor(CatalogCardCorner)
     Box(

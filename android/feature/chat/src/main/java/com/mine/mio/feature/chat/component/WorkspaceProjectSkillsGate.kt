@@ -36,6 +36,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.ChatSelection
 import com.mine.mio.core.domain.api.MioApi
@@ -196,7 +197,7 @@ internal fun WorkspaceProjectSkillsBannerBar(
     val contentColor = if (hasTampered) {
         MaterialTheme.textColors.danger
     } else {
-        MaterialTheme.colorScheme.onSurface
+        MaterialTheme.styleColors.colorScheme.onSurface
     }
     val headline = if (hasTampered) {
         "检测到工作区项目技能已变更（${untrustedSkills.size} 个），已重新拦截"
@@ -382,7 +383,7 @@ private fun ProjectSkillAuditCard(
                     text = "声明工具：${skill.allowedTools.joinToString(", ")}",
                     style = MaterialTheme.typography.labelMedium,
                     fontFamily = codeFont,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.styleColors.colorScheme.primary,
                 )
             }
             if (skill.auxiliaryFiles.isNotEmpty()) {

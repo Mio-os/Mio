@@ -54,6 +54,7 @@ import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.coroutines.runSuspendCatching
 import com.mine.mio.core.model.log.MineLog
 import kotlinx.coroutines.Dispatchers
@@ -190,7 +191,7 @@ private fun VideoViewport(
             .fillMaxWidth()
             .heightIn(max = VideoMaxHeight)
             .aspectRatio(aspectRatio, matchHeightConstraintsFirst = false)
-            .surface(mediaScrimSurface(MaterialTheme.colorScheme.scrim), viewportShape)
+            .surface(mediaScrimSurface(MaterialTheme.styleColors.colorScheme.scrim), viewportShape)
             .clip(viewportShape)
             .clickable(enabled = !failed, onClick = onTogglePlay),
         contentAlignment = Alignment.Center,
@@ -235,7 +236,7 @@ private fun VideoControlsBar(
             Text(
                 text = "${formatDuration(positionMs)} / ${formatDuration(durationMs)}",
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
             MioTextButton(onClick = onTogglePlay) {

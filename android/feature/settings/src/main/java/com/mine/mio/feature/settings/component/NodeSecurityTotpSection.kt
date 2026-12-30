@@ -26,6 +26,7 @@ import com.mine.mio.core.designsystem.component.CardGroup
 import com.mine.mio.core.designsystem.component.EditorTextField
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.NodeTotpSetup
 import kotlin.math.floor
 import com.mine.mio.core.designsystem.theme.style.mioShapes
@@ -126,7 +127,7 @@ internal fun NodeSecurityTotpSection(
                         Text(
                             text = "应急恢复码（仅展示一次，请妥善保存）",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.styleColors.colorScheme.primary,
                         )
                         Text(
                             text = recoveryCodes.joinToString("\n"),

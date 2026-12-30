@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.NativeSearchReport
 import com.mine.mio.core.model.NativeWebSearch
 import com.mine.mio.core.model.WebCitation
@@ -79,7 +80,7 @@ internal fun NativeSearchSources(snapshot: NativeSearchReport) {
                 }
             }
             Text(header, style = MaterialTheme.typography.labelMedium)
-            val linkColor = MaterialTheme.colorScheme.primary
+            val linkColor = MaterialTheme.styleColors.colorScheme.primary
             val uniqueCitations = remember(report.citations) {
                 report.citations.distinctBy { it.url to it.quote }
             }

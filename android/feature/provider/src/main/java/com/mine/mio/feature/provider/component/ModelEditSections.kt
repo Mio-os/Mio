@@ -35,6 +35,7 @@ import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.DEFAULT_CONTEXT_TOKENS
 import com.mine.mio.core.model.Modality
@@ -379,7 +380,7 @@ private fun VideoInputSelector(
 
 @Composable
 private fun SectionSubDivider() {
-    MioDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = SubDividerAlpha))
+    MioDivider(color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = SubDividerAlpha))
 }
 
 @Composable

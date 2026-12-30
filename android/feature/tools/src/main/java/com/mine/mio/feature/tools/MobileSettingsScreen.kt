@@ -18,6 +18,7 @@ import com.mine.mio.core.designsystem.component.SettingsPage
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.repository.MobileAdbState
 import com.mine.mio.core.model.AndroidPrivilegeStatus
@@ -115,7 +116,7 @@ private fun MobileSettingsContent(
                         imageVector = LocalMioIconPack.current.resolve(MioIconKey.ChevronRight),
                         contentDescription = null,
                         modifier = Modifier.size(TrailingChevronSize),
-                        tint = MaterialTheme.colorScheme.outline,
+                        tint = MaterialTheme.styleColors.colorScheme.outline,
                     )
                 },
             )
@@ -133,7 +134,7 @@ private fun privilegeOverviewPresentation(status: AndroidPrivilegeStatus): Pair<
     AndroidPrivilegeTier.STANDARD -> when (status.configuredTier) {
         AndroidPrivilegeTier.ROOT -> stringResource(R.string.tools_mobile_settings_privilege_root_unready) to MaterialTheme.textColors.warning
         AndroidPrivilegeTier.ADB -> stringResource(R.string.tools_mobile_settings_privilege_adb_unready) to MaterialTheme.textColors.warning
-        AndroidPrivilegeTier.STANDARD -> stringResource(R.string.tools_mobile_settings_privilege_standard) to MaterialTheme.colorScheme.outline
+        AndroidPrivilegeTier.STANDARD -> stringResource(R.string.tools_mobile_settings_privilege_standard) to MaterialTheme.styleColors.colorScheme.outline
     }
 }
 

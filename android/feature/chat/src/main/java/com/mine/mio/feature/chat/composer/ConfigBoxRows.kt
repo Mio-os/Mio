@@ -19,6 +19,7 @@ import androidx.compose.ui.unit.dp
 import com.mine.mio.core.designsystem.component.MioDropdownMenuItem
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.BUILTIN_PRESET_ID
 import com.mine.mio.core.model.SessionConfig
@@ -77,7 +78,7 @@ internal fun ConfigBoxIcon(icon: ImageVector, modifier: Modifier = Modifier) {
     Icon(
         imageVector = icon,
         contentDescription = null,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
         modifier = modifier.size(configRowIconSize),
     )
 }

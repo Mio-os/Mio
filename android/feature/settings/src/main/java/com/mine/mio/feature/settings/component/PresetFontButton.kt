@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.PresetFontGroup
 import com.mine.mio.core.designsystem.theme.PresetFontGroups
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
@@ -88,7 +89,7 @@ internal fun PresetFontButton(
                 PresetFontCheckBadge(modifier = Modifier.align(Alignment.TopEnd))
             }
         }
-        ProvideTextStyle(value = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.colorScheme.primary)) {
+        ProvideTextStyle(value = MaterialTheme.typography.labelMedium.copy(color = MaterialTheme.styleColors.colorScheme.primary)) {
             Text(stringResource(group.nameRes))
         }
     }

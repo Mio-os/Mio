@@ -64,6 +64,7 @@ import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import kotlin.math.abs
 
@@ -123,7 +124,7 @@ internal fun DayTrack(
             else -> thumb.animateTo(progress, thumbAnimSpec)
         }
     }
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     val trackShape = MaterialTheme.mioShapes.pill
     val leftStyle = SurfaceStyle(
         fill = SurfaceFill.Gradient(
@@ -166,7 +167,7 @@ internal fun DayTrack(
 // 随行小时间文字：BoxScope 扩展（调用位即 BoxWithConstraints 内容槽），测宽自持、钳制偏移
 @Composable
 private fun BoxScope.DayThumbTimeText(nowText: String, thumbX: Dp, trackWidth: Dp) {
-    val scheme = MaterialTheme.colorScheme
+    val scheme = MaterialTheme.styleColors.colorScheme
     var timeWidthPx by remember { mutableFloatStateOf(0f) }
     val timeWidth = with(LocalDensity.current) { timeWidthPx.toDp() }
     Text(
@@ -206,8 +207,8 @@ private fun DayThumb(
         scaleState = null
         alphaState = null
     }
-    val glowColor = MaterialTheme.colorScheme.primary.copy(alpha = ThumbGlowAlpha)
-    val scheme = MaterialTheme.colorScheme
+    val glowColor = MaterialTheme.styleColors.colorScheme.primary.copy(alpha = ThumbGlowAlpha)
+    val scheme = MaterialTheme.styleColors.colorScheme
     Box(modifier.size(ThumbSize)) {
         Box(
             Modifier

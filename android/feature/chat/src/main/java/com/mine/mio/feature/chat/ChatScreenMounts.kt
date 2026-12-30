@@ -17,6 +17,7 @@ import com.mine.mio.core.designsystem.theme.LocalBodyFonts
 import com.mine.mio.core.designsystem.theme.LocalDarkMode
 import com.mine.mio.core.designsystem.theme.rememberStylePackBodyFonts
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.editor.source.LocalEditorSessions
 import com.mine.mio.core.model.FontSettings
 import com.mine.mio.feature.chat.message.MessageTextEditorSource
@@ -51,7 +52,7 @@ internal fun ChatScreenMounts(
             },
         )
     }
-    val richColorScheme = MaterialTheme.colorScheme
+    val richColorScheme = MaterialTheme.styleColors.colorScheme
     val richDark = LocalDarkMode.current
     LaunchedEffect(richColorScheme, richDark) { richHost.updateTheme(richDark, richColorScheme) }
     // 消息朗读错误 → 全局提示条（一次性，消费后清空）——与语音输入同一通道

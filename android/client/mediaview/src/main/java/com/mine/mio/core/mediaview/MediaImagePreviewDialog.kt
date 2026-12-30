@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.extendColors
 import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.attachment.ImageBytes
 import com.mine.mio.core.domain.repository.LibraryImageReferencePrefix
 import com.mine.mio.core.domain.repository.MediaLink
@@ -217,7 +218,7 @@ private fun MediaPreviewFrame(
     image: @Composable () -> Unit,
     panel: @Composable () -> Unit,
 ) {
-    val scrim = MaterialTheme.colorScheme.scrim
+    val scrim = MaterialTheme.styleColors.colorScheme.scrim
     val onScrim = MaterialTheme.extendColors.onScrim
     Box(modifier.surface(mediaScrimSurface(scrim), RectangleShape)) {
         if (failed) {

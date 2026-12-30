@@ -34,6 +34,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
 
@@ -140,7 +141,7 @@ private fun FloatingChip(
     Icon(
         imageVector = LocalMioIconPack.current.resolve(icon),
         contentDescription = contentDescription,
-        tint = MaterialTheme.colorScheme.onSurface,
+        tint = MaterialTheme.styleColors.colorScheme.onSurface,
         modifier = modifier
             .size(MaterialTheme.mioControls.heightLg)
             .surface(chipStyle, chipShape, hazeState = null)

@@ -15,6 +15,7 @@ import com.mine.mio.core.contentui.render.onPrimaryMarkdownContentColors
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.feature.chat.message.parts.TextPart
 
 // 用户消息正文容器（支持容器底 / 母板底 / 强调色实底三态与文档流无气泡形态）：
@@ -39,7 +40,7 @@ internal fun UserBodyBubble(
         isUser = true,
         position = bubblePosition,
     )
-    val colorScheme = MaterialTheme.colorScheme
+    val colorScheme = MaterialTheme.styleColors.colorScheme
     val contentColors = remember(colorScheme, usesPrimaryFill) {
         if (usesPrimaryFill) onPrimaryMarkdownContentColors(colorScheme) else null
     }

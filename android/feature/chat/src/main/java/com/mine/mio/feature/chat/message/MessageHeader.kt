@@ -26,6 +26,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.backdropHazeFor
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.AssistantHeaderDisplay
 import com.mine.mio.core.model.ModelInfo
@@ -169,7 +170,7 @@ private fun HeaderAvatarSurface(
         style = surfaceStyle,
         shape = shape,
         hazeState = resolvedHaze,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
         isolateBackdropLayer = false,
         modifier = modifier,
         content = content,
@@ -212,7 +213,7 @@ private fun AssistantHeaderAvatar(
                     contentSize = HeaderAvatarSize - ModelLogoInset,
                     shape = shape,
                     background = EntityIconBackground.None,
-                    fallbackColor = MaterialTheme.colorScheme.onSurface,
+                    fallbackColor = MaterialTheme.styleColors.colorScheme.onSurface,
                 ),
             )
         }

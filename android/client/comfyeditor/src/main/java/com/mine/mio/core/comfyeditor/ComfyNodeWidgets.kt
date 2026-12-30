@@ -34,6 +34,7 @@ import com.mine.mio.core.designsystem.theme.style.colorSwatchSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 
 private val WidgetMicroGap = 3.dp
@@ -63,7 +64,7 @@ internal fun NodeWidgetsColumn(widgets: List<CardWidget>, textScale: Float) {
 
 @Composable
 private fun CapsuleWidgetRow(widget: CardWidget) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val shape = MaterialTheme.mioShapes.shapeFor(CapsuleCorner)
     val widgetSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null)
     val icons = LocalMioIconPack.current
@@ -125,7 +126,7 @@ private fun CapsuleWidgetRow(widget: CardWidget) {
 
 @Composable
 private fun BooleanWidgetRow(widget: CardWidget) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val shape = MaterialTheme.mioShapes.shapeFor(CapsuleCorner)
     val widgetSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null)
     val enabled = widget.value == "开启"
@@ -163,7 +164,7 @@ private fun BooleanWidgetRow(widget: CardWidget) {
 
 @Composable
 private fun MultilineWidgetBox(widget: CardWidget) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val shape = MaterialTheme.mioShapes.shapeFor(MultilineCorner)
     val widgetSurface = LocalSurfaceEngine.current.surface(SurfaceSlot.ControlInset, null)
     Column(

@@ -63,6 +63,7 @@ import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.pageCanvasSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlinx.coroutines.delay
 
 private const val ChromeFeedbackTransitionMillis = 180
@@ -166,7 +167,7 @@ internal fun BrowserWindowContent(
             .fillMaxSize()
             .surface(pageCanvasSurface(pageBg), RectangleShape),
     ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.styleColors.colorScheme.onSurface) {
             Column(Modifier.fillMaxSize()) {
                 if (!maximized) {
                     Spacer(
@@ -209,7 +210,7 @@ internal fun BrowserWindowContent(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .surface(
-                                    mediaScrimSurface(MaterialTheme.colorScheme.scrim.copy(alpha = 0.16f)),
+                                    mediaScrimSurface(MaterialTheme.styleColors.colorScheme.scrim.copy(alpha = 0.16f)),
                                     RectangleShape,
                                 )
                                 .clickable(remember { MutableInteractionSource() }, indication = null) {
@@ -369,19 +370,19 @@ private fun AiTouchLockFeedbackPill(
                 Box(
                     modifier = Modifier
                         .size(ChromeBannerDotSize)
-                        .surface(dataTrackSurface(MaterialTheme.colorScheme.primary), pillShape),
+                        .surface(dataTrackSurface(MaterialTheme.styleColors.colorScheme.primary), pillShape),
                 )
                 Text(
                     text = stringResource(R.string.browser_ai_locked_hint),
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = MaterialTheme.styleColors.colorScheme.onSurface,
                 )
                 Spacer(
                     modifier = Modifier
                         .width(MaterialTheme.mioBorders.hairline)
                         .height(ChromeBannerDividerHeight)
                         .surface(
-                            dataTrackSurface(MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                            dataTrackSurface(MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                             RectangleShape,
                         ),
                 )
@@ -389,7 +390,7 @@ private fun AiTouchLockFeedbackPill(
                     text = stringResource(R.string.browser_ai_locked_takeover),
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
+                    color = MaterialTheme.styleColors.colorScheme.primary,
                     modifier = Modifier
                         .clickable(role = Role.Button, onClick = onTakeOver)
                         .padding(horizontal = MaterialTheme.mioSpacing.sm, vertical = MaterialTheme.mioSpacing.xxs),
@@ -419,7 +420,7 @@ private fun CopyToastPill(visible: Boolean, modifier: Modifier = Modifier) {
             Text(
                 text = stringResource(R.string.browser_copied_url),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurface,
+                color = MaterialTheme.styleColors.colorScheme.onSurface,
                 modifier = Modifier.padding(horizontal = ChromeToastPadH, vertical = ChromeToastPadV),
             )
         }

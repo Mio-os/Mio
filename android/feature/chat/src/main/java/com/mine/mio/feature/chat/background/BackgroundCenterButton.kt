@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.WorkspaceCheckpoint
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -149,7 +150,7 @@ internal fun BackgroundCenterPillSlot(
                     Icon(
                         imageVector = iconPack.resolve(MioIconKey.ChatTask),
                         contentDescription = stringResource(R.string.chat_background_center),
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.styleColors.colorScheme.onSurface,
                         modifier = Modifier.size(pillSlotIconSize),
                     )
                     CornerCountBadge(count = activeCount)
@@ -245,7 +246,7 @@ internal fun MenuRow(
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(MenuRowIconSize),
         )
         Spacer(Modifier.width(MenuRowIconGap))

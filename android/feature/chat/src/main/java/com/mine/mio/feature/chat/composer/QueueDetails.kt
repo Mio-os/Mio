@@ -23,6 +23,7 @@ import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.component.MioTextButton
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.session.PendingMessage
 import com.mine.mio.core.model.ChatMessagePart
 import com.mine.mio.core.model.RunSource
@@ -141,7 +142,7 @@ private fun QueueMessage(item: PendingMessage, modifier: Modifier) {
 
 @Composable
 private fun QueueNote(text: String) {
-    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant)
 }
 
 @Composable

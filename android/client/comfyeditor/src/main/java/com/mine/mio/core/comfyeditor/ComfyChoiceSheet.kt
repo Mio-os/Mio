@@ -51,6 +51,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 
 private val ChoiceOptionPadV = 11.dp
@@ -76,7 +77,7 @@ internal fun ComfyChoiceField(
     inlineExpand: Boolean = false,
 ) {
     var open by remember { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val shape = MaterialTheme.mioShapes.shapeFor(ChoiceFieldCorner)
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -227,7 +228,7 @@ private fun ComfyChoicePickerSheet(
 
 @Composable
 private fun ChoiceOptionRow(text: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val shape = MaterialTheme.mioShapes.shapeFor(ChoiceOptionCorner)
     val style = LocalSurfaceEngine.current.surface(
         if (selected) SurfaceSlot.CardSelected else SurfaceSlot.Card,

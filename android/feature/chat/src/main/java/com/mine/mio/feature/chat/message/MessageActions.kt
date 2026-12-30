@@ -25,6 +25,7 @@ import com.mine.mio.core.designsystem.component.MioIconButton
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessage
 import com.mine.mio.core.model.ChatMessagePart
@@ -107,7 +108,7 @@ private fun MessageVersionSwitcher(
         Icon(
             imageVector = chevronIcon,
             contentDescription = stringResource(R.string.chat_prev_version),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.rotate(180f).size(ActionIconSize),
         )
     }
@@ -124,7 +125,7 @@ private fun MessageVersionSwitcher(
         Icon(
             imageVector = chevronIcon,
             contentDescription = stringResource(R.string.chat_next_version),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(ActionIconSize),
         )
     }
@@ -140,7 +141,7 @@ private fun MessageActionIcon(
     Icon(
         imageVector = icon,
         contentDescription = description,
-        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
         modifier = Modifier
             .clip(MaterialTheme.mioShapes.pill)
             .clickable(onClick = onClick)
@@ -168,7 +169,7 @@ private fun ListenActionIcon(
         TtsPlaybackPhase.Playing -> Icon(
             imageVector = iconPack.resolve(MioIconKey.Stop),
             contentDescription = stringResource(R.string.chat_listen_stop),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .clip(pillShape)
                 .clickable(onClick = onClick)
@@ -178,7 +179,7 @@ private fun ListenActionIcon(
         TtsPlaybackPhase.Idle -> Icon(
             imageVector = iconPack.resolve(MioIconKey.SettingsVoice),
             contentDescription = stringResource(R.string.chat_listen),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .clip(pillShape)
                 .clickable(onClick = onClick)

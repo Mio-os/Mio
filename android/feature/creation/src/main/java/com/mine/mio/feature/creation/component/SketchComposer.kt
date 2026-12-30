@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.creation.CreationFeedback
 import com.mine.mio.feature.creation.CreationLibraryUiState
@@ -249,9 +250,9 @@ private fun borderlessEditorColors() = OutlinedTextFieldDefaults.colors(
     focusedContainerColor = Color.Transparent,
     unfocusedContainerColor = Color.Transparent,
     disabledContainerColor = Color.Transparent,
-    focusedTextColor = MaterialTheme.colorScheme.onSurface,
-    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-    cursorColor = MaterialTheme.colorScheme.primary,
+    focusedTextColor = MaterialTheme.styleColors.colorScheme.onSurface,
+    unfocusedTextColor = MaterialTheme.styleColors.colorScheme.onSurface,
+    cursorColor = MaterialTheme.styleColors.colorScheme.primary,
     focusedBorderColor = Color.Transparent,
     unfocusedBorderColor = Color.Transparent,
     disabledBorderColor = Color.Transparent,

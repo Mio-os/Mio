@@ -31,6 +31,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.task.CompressionBudget
 import com.mine.mio.core.model.ChatMessagePart
@@ -83,7 +84,7 @@ internal fun SummaryBlock(
         style = style,
         shape = summaryShape,
         hazeState = haze,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        contentColor = MaterialTheme.styleColors.colorScheme.onSurface,
         isolateBackdropLayer = true,
         modifier = modifier.fillMaxWidth(),
     ) {
@@ -140,7 +141,7 @@ private fun SummaryHeaderRow(
         Icon(
             imageVector = iconPack.resolve(MioIconKey.ContextCompress),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.styleColors.colorScheme.primary,
             modifier = Modifier.size(SummaryIconSize),
         )
         Text(
@@ -174,7 +175,7 @@ private fun SummaryHeaderRow(
             contentDescription = stringResource(
                 if (expanded) R.string.chat_summary_collapse else R.string.chat_summary_expand,
             ),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
             modifier = Modifier
                 .padding(start = SummaryIconGap)
                 .size(SummaryIconSize)

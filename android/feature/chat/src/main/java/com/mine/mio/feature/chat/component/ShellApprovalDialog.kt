@@ -47,6 +47,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
 import com.mine.mio.core.designsystem.theme.style.mioSpring
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.domain.tool.ToolApprovalRequest
 import com.mine.mio.feature.chat.R
@@ -278,7 +279,7 @@ internal fun ShellApprovalCard(
                     Icon(
                         imageVector = LocalMioIconPack.current.resolve(MioIconKey.Shell),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = MaterialTheme.styleColors.colorScheme.primary,
                         modifier = Modifier.size(ApprovalTitleIconSize),
                     )
                     Text(
@@ -354,7 +355,7 @@ internal fun ShellApprovalCard(
                                 if (expanded) R.string.chat_tool_approval_collapse else R.string.chat_tool_approval_expand,
                             ),
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = MaterialTheme.styleColors.colorScheme.primary,
                             modifier = Modifier
                                 .align(Alignment.End)
                                 .padding(end = Dimens.spacingS, bottom = Dimens.spacingXs)
@@ -372,7 +373,7 @@ internal fun ShellApprovalCard(
             ) {
                 MioOutlinedButton(
                     onClick = { onDecision(false, null) },
-                    border = BorderStroke(MaterialTheme.mioBorders.hairline, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(MaterialTheme.mioBorders.hairline, MaterialTheme.styleColors.colorScheme.outlineVariant),
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(

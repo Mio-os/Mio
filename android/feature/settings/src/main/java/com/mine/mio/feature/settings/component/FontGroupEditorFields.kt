@@ -28,6 +28,7 @@ import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.rememberCustomFonts
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.settings.R
 import java.io.File
@@ -51,7 +52,7 @@ internal fun FontPreview(latinPath: String, cjkPath: String) {
         Text(
             text = stringResource(R.string.settings_theme_preview),
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = MaterialTheme.styleColors.colorScheme.primary,
         )
         // 填充归 surface 收口（surfaceBright 纯色槽）
         val previewShape = com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit.current.shapes.shapeFor(previewCorner)
@@ -115,7 +116,7 @@ internal fun FontSlotGroup(
                             Icon(
                                 imageVector = iconPack.resolve(MioIconKey.Close),
                                 contentDescription = stringResource(R.string.settings_font_remove),
-                                tint = MaterialTheme.colorScheme.error,
+                                tint = MaterialTheme.styleColors.colorScheme.error,
                             )
                         }
                     }

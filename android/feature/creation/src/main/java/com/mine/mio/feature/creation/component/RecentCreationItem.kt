@@ -32,6 +32,7 @@ import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.domain.repository.MediaImageEntry
 import com.mine.mio.core.domain.repository.MediaImageSize
 import com.mine.mio.core.domain.repository.MediaRepository
@@ -80,7 +81,7 @@ internal fun RecentCreationItem(
                 Text(
                     text = stringResource(R.string.creation_thumbnail_unavailable),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 )
             } else if (image.source != null) {
                 MediaImageThumbnail(
@@ -103,7 +104,7 @@ internal fun BoxScope.WorkOverlay(
     prompt: String,
     trailingBadge: String? = null,
 ) {
-    val scrim = MaterialTheme.colorScheme.scrim
+    val scrim = MaterialTheme.styleColors.colorScheme.scrim
     val onScrim = MaterialTheme.extendColors.onScrim
     val pillShape = LocalMioStyleKit.current.tokens.shapes.pill
     val badgeSurface = mediaScrimSurface(scrim.copy(alpha = badgeBgAlpha))

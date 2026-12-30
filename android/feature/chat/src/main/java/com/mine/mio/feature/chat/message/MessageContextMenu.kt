@@ -22,6 +22,7 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.feature.chat.R
 import com.mine.mio.core.audio.TtsPlaybackPhase
@@ -91,7 +92,7 @@ private fun MenuAction(
                 icon,
                 contentDescription = null,
                 modifier = Modifier.size(MenuIconSize),
-                tint = if (destructive) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                tint = if (destructive) MaterialTheme.styleColors.colorScheme.error else LocalContentColor.current,
             )
         },
         enabled = enabled,

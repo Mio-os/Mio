@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.mine.mio.core.designsystem.component.MioWebHostScaffold
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.plugin.PluginStore
 import com.mine.mio.feature.tools.component.PluginUiSandboxBody
 import org.koin.compose.koinInject
@@ -46,7 +47,7 @@ fun PluginUiScreen(
                 Text(
                     text = stringResource(R.string.tools_plugin_ui_disabled),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 )
             }
         } else {

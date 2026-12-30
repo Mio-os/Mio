@@ -30,6 +30,7 @@ import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val ThinkingRowMinHeight = 48.dp
 
@@ -88,7 +89,7 @@ internal fun ThinkingStepRow(
         }
     } else null
     val interactionSource = remember { MutableInteractionSource() }
-    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val lineColor = MaterialTheme.styleColors.colorScheme.outlineVariant
     val iconExtent = if (icon != null) ChatPartsDimens.stepIconSize else ChatPartsDimens.iconDotSize
     // modifier 落根 Column：ToolStep 挂呼吸 graphicsLayer
     Column(modifier = modifier.fillMaxWidth()) {
@@ -180,7 +181,7 @@ private fun ThinkingStepIconSlot(icon: (@Composable () -> Unit)?) {
                 modifier = Modifier
                     .size(ChatPartsDimens.iconDotSize)
                     .surface(
-                        dataTrackSurface(MaterialTheme.colorScheme.onSurfaceVariant),
+                        dataTrackSurface(MaterialTheme.styleColors.colorScheme.onSurfaceVariant),
                         MaterialTheme.mioShapes.pill,
                     ),
             )
@@ -198,7 +199,7 @@ private fun ThinkingStepChevron(onClick: (() -> Unit)?, hasContent: Boolean, exp
             imageVector = chevron,
             contentDescription = null,
             modifier = Modifier.size(ChatPartsDimens.stepIconSize),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
         )
     } else if (hasContent) {
         Icon(
@@ -207,7 +208,7 @@ private fun ThinkingStepChevron(onClick: (() -> Unit)?, hasContent: Boolean, exp
             modifier = Modifier
                 .size(ChatPartsDimens.stepIconSize)
                 .rotate(if (expanded) -90f else 90f),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            tint = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
         )
     }
 }
@@ -222,7 +223,7 @@ private fun ThinkingStepContentBox(
     modifier: Modifier = Modifier,
 ) {
     if (content == null) return
-    val lineColor = MaterialTheme.colorScheme.outlineVariant
+    val lineColor = MaterialTheme.styleColors.colorScheme.outlineVariant
     // 展开后的正文区也可点收起（点击目标与标题行同源，工具步骤的开详情语义自动继承）；
     // 不叠 indication，与标题行一致
     Box(

@@ -16,6 +16,7 @@ import com.mine.mio.core.designsystem.component.PageBackdrop
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.StaticBlurredBackdropState
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.ChatBackgroundSettings
 import com.mine.mio.core.model.NodeBackground
 import dev.chrisbanes.haze.HazeState
@@ -68,7 +69,7 @@ fun ChatBackground(
     staticBackdrop: StaticBlurredBackdropState? = null,
 ) {
     val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
-    val defaultBgColor = MaterialTheme.colorScheme.background
+    val defaultBgColor = MaterialTheme.styleColors.colorScheme.background
     val engine = LocalSurfaceEngine.current
     val suspendWallpaper = engine.suspendsWallpaper
     val suspendedCanvasColor = if (suspendWallpaper) engine.pageCanvasColor() else defaultBgColor

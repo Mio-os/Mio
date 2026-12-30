@@ -54,6 +54,7 @@ import com.mine.mio.core.designsystem.theme.style.mioMotion
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.PI
 import kotlin.math.sin
 
@@ -209,8 +210,8 @@ private fun FramelessThreeDots(
             label = "WavePhase",
         )
     } else null
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val idleColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val primaryColor = MaterialTheme.styleColors.colorScheme.primary
+    val idleColor = MaterialTheme.styleColors.colorScheme.onSurfaceVariant
 
     Box(
         modifier = modifier.size(HandleTouchWidth, BrowserWindowDimens.topCrownHeight),
@@ -266,7 +267,7 @@ internal fun SequentialBreathingDots(
 ) {
     val reducedMotion = LocalReducedMotion.current
     val instantMotion = reducedMotion || MaterialTheme.mioMotion.paradigm == MotionParadigm.Instant
-    val primaryColor = MaterialTheme.colorScheme.primary
+    val primaryColor = MaterialTheme.styleColors.colorScheme.primary
     val phaseState = if (!instantMotion && LocalNavForeground.current) {
         rememberInfiniteTransition(label = "MiniDotsWave").animateFloat(
             initialValue = 0f,
@@ -321,7 +322,7 @@ private fun BrowserTopActionBar(
                 Icon(iconPack.resolve(MioIconKey.Collapse), stringResource(R.string.browser_window_minimize), Modifier.size(BrowserWindowDimens.smallIcon))
             }
             MioIconButton(onClick = onClose, modifier = Modifier.size(MenuActionSize)) {
-                Icon(iconPack.resolve(MioIconKey.Close), stringResource(R.string.browser_close), Modifier.size(BrowserWindowDimens.smallIcon), tint = MaterialTheme.colorScheme.error)
+                Icon(iconPack.resolve(MioIconKey.Close), stringResource(R.string.browser_close), Modifier.size(BrowserWindowDimens.smallIcon), tint = MaterialTheme.styleColors.colorScheme.error)
             }
             MioTextButton(
                 onClick = onCancel,

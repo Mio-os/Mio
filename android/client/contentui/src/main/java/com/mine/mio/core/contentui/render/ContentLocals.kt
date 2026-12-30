@@ -17,6 +17,7 @@ import com.mine.mio.core.contentui.document.DocumentBlock
 import com.mine.mio.core.designsystem.theme.CustomTextFonts
 import com.mine.mio.core.designsystem.theme.style.SurfaceStyle
 import com.mine.mio.core.designsystem.theme.style.untinted
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import dev.chrisbanes.haze.HazeState
 
@@ -139,7 +140,7 @@ val LocalMarkdownContentColors = compositionLocalOf<MarkdownContentColors?> { nu
 fun rememberMarkdownContentColors(): MarkdownContentColors {
     val override = LocalMarkdownContentColors.current
     if (override != null) return override
-    val colorScheme = MaterialTheme.colorScheme
+    val colorScheme = MaterialTheme.styleColors.colorScheme
     val linkColor = MaterialTheme.textColors.link
     return remember(colorScheme, linkColor) { defaultMarkdownContentColors(colorScheme, linkColor) }
 }

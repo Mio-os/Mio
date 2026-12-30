@@ -16,6 +16,7 @@ import com.mine.mio.core.designsystem.component.rememberAppSnackbarState
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.model.NetworkLogEntry
 import com.mine.mio.core.model.log.MineLog
 import com.mine.mio.feature.netcapture.R
@@ -67,7 +68,7 @@ internal fun NetworkLogExportAction(
                 if (target == ExportTarget.Request) R.string.netcapture_export else R.string.netcapture_export_response_body,
             ),
             // 主色图标（随主题明暗变化）
-            tint = MaterialTheme.colorScheme.primary,
+            tint = MaterialTheme.styleColors.colorScheme.primary,
         )
     }
 }

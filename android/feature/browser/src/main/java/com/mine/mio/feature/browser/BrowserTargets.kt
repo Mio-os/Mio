@@ -51,6 +51,7 @@ import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mediaScrimSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 
 private val TargetDividerThickness = 0.5.dp
 private val TargetTagPadV = 3.dp
@@ -77,7 +78,7 @@ internal fun BrowserTargetsSheet(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .surface(mediaScrimSurface(MaterialTheme.colorScheme.scrim.copy(alpha = 0.36f)), RectangleShape)
+            .surface(mediaScrimSurface(MaterialTheme.styleColors.colorScheme.scrim.copy(alpha = 0.36f)), RectangleShape)
             .clickable(remember { MutableInteractionSource() }, indication = null, onClick = onDismiss),
         contentAlignment = Alignment.BottomCenter,
     ) {
@@ -106,7 +107,7 @@ internal fun BrowserTargetsSheet(
                             .width(DragHandleWidth)
                             .height(DragHandleHeight)
                             .surface(
-                                dataTrackSurface(MaterialTheme.colorScheme.outlineVariant),
+                                dataTrackSurface(MaterialTheme.styleColors.colorScheme.outlineVariant),
                                 MaterialTheme.mioShapes.pill,
                             ),
                     )
@@ -155,7 +156,7 @@ internal fun BrowserTargetsSheet(
                 }
                 MioDivider(
                     thickness = TargetDividerThickness,
-                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                    color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.5f),
                 )
                 if (items.isEmpty()) {
                     Box(
@@ -165,7 +166,7 @@ internal fun BrowserTargetsSheet(
                         Text(
                             text = stringResource(R.string.browser_empty),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                         )
                     }
                 } else {
@@ -174,7 +175,7 @@ internal fun BrowserTargetsSheet(
                             BrowserTargetRow(item) { onSelect(item.id) }
                             MioDivider(
                                 thickness = TargetDividerThickness,
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                color = MaterialTheme.styleColors.colorScheme.outlineVariant.copy(alpha = 0.45f),
                             )
                         }
                     }
@@ -227,7 +228,7 @@ private fun BrowserTargetRow(element: BrowserElement, onClick: () -> Unit) {
             Text(
                 text = details,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

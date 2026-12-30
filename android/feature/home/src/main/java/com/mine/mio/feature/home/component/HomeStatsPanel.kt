@@ -37,6 +37,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.UsageMetrics
 import com.mine.mio.feature.home.HomeRange
@@ -141,9 +142,9 @@ private fun HomeTokenHero(
         HomeRange.All -> stringResource(R.string.home_stats_all_usage)
     }
 
-    val inputColor = MaterialTheme.colorScheme.primary
-    val outputColor = MaterialTheme.colorScheme.secondary
-    val cacheColor = MaterialTheme.colorScheme.tertiary
+    val inputColor = MaterialTheme.styleColors.colorScheme.primary
+    val outputColor = MaterialTheme.styleColors.colorScheme.secondary
+    val cacheColor = MaterialTheme.styleColors.colorScheme.tertiary
     val cachePct = (metrics.cacheHitRate * 100f).roundToInt()
 
     Column(

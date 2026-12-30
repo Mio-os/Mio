@@ -41,6 +41,7 @@ import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
 import com.mine.mio.core.designsystem.theme.style.dataTrackSurface
 import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.designsystem.theme.styleColors
 import kotlin.math.roundToInt
 
 private val CapsuleFaviconSize = 22.dp
@@ -57,7 +58,7 @@ internal fun BrowserWindowCapsule(
     val bounds = window.geometry.capsuleBounds(safe, capsule)
     val density = LocalDensity.current
     val description = stringResource(R.string.browser_window_capsule)
-    val colors = MaterialTheme.colorScheme
+    val colors = MaterialTheme.styleColors.colorScheme
     val host = formatDisplayAddress(state.url)
     val title = host.ifBlank { stringResource(R.string.browser_tab_untitled) }
     val countSuffix = if (state.tabs.size > 1) " · ${state.tabs.size}" else ""
