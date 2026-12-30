@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerBasedShape
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -294,7 +293,8 @@ internal fun CardGroupListItem(
     val cardStyle = LocalSurfaceEngine.current.surface(SurfaceSlot.Card, null)
 
     Box(modifier = item.modifier.fillMaxWidth().surface(cardStyle, shape)) {
-        ListItem(
+        LocalMioStyleKit.current.controlRenderer.ListItem(
+            headlineContent = item.headlineContent,
             supportingContent = item.supportingContent,
             leadingContent = item.leadingContent,
             trailingContent = item.trailingContent,
@@ -314,9 +314,7 @@ internal fun CardGroupListItem(
                     },
                 ),
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        ) {
-            item.headlineContent()
-        }
+        )
     }
 }
 
@@ -335,7 +333,8 @@ internal fun CardGroupExpandableListItem(
 
     Box(modifier = item.modifier.fillMaxWidth().surface(cardStyle, shape)) {
         Column(modifier = Modifier.fillMaxWidth().clip(shape)) {
-            ListItem(
+            LocalMioStyleKit.current.controlRenderer.ListItem(
+                headlineContent = item.headlineContent,
                 supportingContent = item.supportingContent,
                 leadingContent = item.leadingContent,
                 trailingContent = item.trailingContent,
@@ -355,9 +354,7 @@ internal fun CardGroupExpandableListItem(
                         onClick = { item.onExpandedChange(!item.expanded) },
                     ),
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            ) {
-                item.headlineContent()
-            }
+            )
             AnimatedVisibility(
                 visible = item.expanded,
                 enter = fadeIn(mioTween(CardExpandMotionMillis)) + expandVertically(mioTween(CardExpandMotionMillis)),
@@ -481,7 +478,8 @@ private fun UnifiedShellCardGroupBody(
 @Composable
 private fun UnifiedShellListItem(item: CardGroupItem) {
     val interactionSource = remember { MutableInteractionSource() }
-    ListItem(
+    LocalMioStyleKit.current.controlRenderer.ListItem(
+        headlineContent = item.headlineContent,
         supportingContent = item.supportingContent,
         leadingContent = item.leadingContent,
         trailingContent = item.trailingContent,
@@ -500,16 +498,15 @@ private fun UnifiedShellListItem(item: CardGroupItem) {
                 },
             ),
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-    ) {
-        item.headlineContent()
-    }
+    )
 }
 
 @Composable
 private fun UnifiedShellExpandableItem(item: CardGroupExpandableItem) {
     val interactionSource = remember { MutableInteractionSource() }
     Column(modifier = item.modifier.fillMaxWidth()) {
-        ListItem(
+        LocalMioStyleKit.current.controlRenderer.ListItem(
+            headlineContent = item.headlineContent,
             supportingContent = item.supportingContent,
             leadingContent = item.leadingContent,
             trailingContent = item.trailingContent,
@@ -529,9 +526,7 @@ private fun UnifiedShellExpandableItem(item: CardGroupExpandableItem) {
                     onClick = { item.onExpandedChange(!item.expanded) },
                 ),
             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        ) {
-            item.headlineContent()
-        }
+        )
         AnimatedVisibility(
             visible = item.expanded,
             enter = fadeIn(mioTween(CardExpandMotionMillis)) + expandVertically(mioTween(CardExpandMotionMillis)),

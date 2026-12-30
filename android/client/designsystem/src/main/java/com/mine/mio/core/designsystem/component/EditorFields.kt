@@ -2,40 +2,21 @@ package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExposedDropdownMenu
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
-import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.tooling.preview.Preview
-import com.mine.mio.core.designsystem.icon.LocalMioIconPack
-import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.editorFieldShape
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
-import com.mine.mio.core.designsystem.theme.styleColors
 
 // 编辑表单三件套：世界书条目 / 预设条目 / 正则脚本编辑器共用；
 // 配色与输入框外框统一委托 LocalMioStyleKit.current.controlRenderer，多行分支委托 CursorFollowTextField。
@@ -122,7 +103,7 @@ fun EditorTextField(
     }
 }
 
-// 只读下拉行：ExposedDropdownMenuBox，options 为 (值, 显示文案) 对；框体容器委托 controlRenderer.TextFieldFrame。
+// 只读下拉行：options 为 (值, 显示文案) 对；统一委托 controlRenderer.ExposedDropdownField。
 @Composable
 fun EditorDropdownField(
     label: String,
@@ -132,72 +113,14 @@ fun EditorDropdownField(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    val fieldShape = editorFieldShape()
-    val engine = LocalSurfaceEngine.current
-    val isForeground = LocalNavForeground.current
-    LaunchedEffect(expanded, isForeground) {
-        if (expanded && !isForeground) expanded = false
-    }
-
-    ExposedDropdownMenuBox(
-        expanded = expanded && enabled && isForeground,
-        onExpandedChange = { if (enabled && isForeground) expanded = !expanded },
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        LocalMioStyleKit.current.controlRenderer.TextFieldFrame(
-            modifier = Modifier.fillMaxWidth(),
-            label = label,
-            shape = fieldShape,
-        ) { fieldModifier, inlineLabel, _ ->
-            OutlinedTextField(
-                value = options.firstOrNull { it.first == valueKey }?.second ?: valueKey,
-                onValueChange = {},
-                readOnly = true,
-                enabled = enabled,
-                label = inlineLabel,
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-                modifier = fieldModifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-                shape = fieldShape,
-                colors = editorFieldColors(),
-            )
-        }
-        ExposedDropdownMenu(
-            expanded = expanded && enabled && isForeground,
-            onDismissRequest = { expanded = false },
-            shape = fieldShape,
-            containerColor = engine.dialogContainerColor(),
-        ) {
-            options.forEach { (key, text) ->
-                val selected = key == valueKey
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            text = text,
-                            color = if (selected) MaterialTheme.styleColors.colorScheme.primary else Color.Unspecified,
-                        )
-                    },
-                    trailingIcon = if (selected) {
-                        {
-                            Icon(
-                                imageVector = LocalMioIconPack.current.resolve(MioIconKey.Check),
-                                contentDescription = null,
-                                tint = MaterialTheme.styleColors.colorScheme.primary,
-                            )
-                        }
-                    } else {
-                        null
-                    },
-                    onClick = {
-                        onValueChange(key)
-                        expanded = false
-                    },
-                )
-            }
-        }
-    }
+    LocalMioStyleKit.current.controlRenderer.ExposedDropdownField(
+        label = label,
+        valueKey = valueKey,
+        options = options,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        enabled = enabled,
+    )
 }
 
 @Preview(showBackground = true)

@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
@@ -150,6 +151,7 @@ fun MioTheme(
         }
     }
 
+    val registryRevision by StylePackRegistry.revision.collectAsState()
     val resolved: ResolvedStylePack = resolvedStylePack ?: run {
         val effectivePack = styleKit ?: if (usePreviewFixture) {
             IdePreviewStyleFixture.previewStylePack(inspectionMode = true)
@@ -157,7 +159,7 @@ fun MioTheme(
             StylePackRegistry.resolve(StylePackRegistry.primaryPackId)
         }
         remember(
-            context, themeId, customThemes, darkTheme, dynamicColor, effectivePack, tuning, allowGlass, usePreviewFixture,
+            context, themeId, customThemes, darkTheme, dynamicColor, effectivePack, tuning, allowGlass, usePreviewFixture, registryRevision,
         ) {
             val baseInput = if (usePreviewFixture) {
                 IdePreviewStyleFixture.resolveBaseColorInput(isDark = darkTheme, inspectionMode = true)
@@ -181,7 +183,12 @@ fun MioTheme(
 
     val activePack = resolved.pack
     val targetScheme = resolved.colors.colorScheme
-    val transitionMs = if (activePack.suspensions.suspendColorSchemeTransition) {
+    val reducedMotion = LocalReducedMotion.current || rememberSystemReducedMotion()
+    val transitionMs = if (
+        reducedMotion ||
+        activePack.suspensions.suspendColorSchemeTransition ||
+        activePack.tokens.motion.paradigm == MotionParadigm.Instant
+    ) {
         0
     } else {
         activePack.tokens.motion.colorTransitionMs
@@ -212,7 +219,6 @@ fun MioTheme(
         buildPackTypography(activePack.tokens.typography)
     }
     val surfaceEngine = remember(resolved) { SurfaceEngine(resolved) }
-    val reducedMotion = rememberSystemReducedMotion()
     val currentContent by rememberUpdatedState(content)
     val stableContent = remember { movableContentOf { currentContent() } }
 

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -65,7 +64,13 @@ fun EntityActionSheet(
             )
             MioDivider(modifier = Modifier.padding(vertical = Dimens.spacingS))
             actions.forEach { action ->
-                ListItem(
+                LocalMioStyleKit.current.controlRenderer.ListItem(
+                    headlineContent = {
+                        Text(
+                            text = action.label,
+                            color = if (action.destructive) MaterialTheme.textColors.danger else Color.Unspecified,
+                        )
+                    },
                     leadingContent = {
                         Icon(
                             imageVector = action.icon,
@@ -79,12 +84,7 @@ fun EntityActionSheet(
                     },
                     modifier = Modifier.clickable(onClick = action.onClick),
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                ) {
-                    Text(
-                        text = action.label,
-                        color = if (action.destructive) MaterialTheme.textColors.danger else Color.Unspecified,
-                    )
-                }
+                )
             }
         }
     }

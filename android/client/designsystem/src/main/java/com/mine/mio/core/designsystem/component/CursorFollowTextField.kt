@@ -13,7 +13,6 @@ import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
@@ -77,7 +76,8 @@ fun CursorFollowTextField(
     )
     CursorFieldImeLift(hasFocus = hasFocus, bringer = bringer)
 
-    LocalMioStyleKit.current.controlRenderer.TextFieldFrame(
+    val controlRenderer = LocalMioStyleKit.current.controlRenderer
+    controlRenderer.TextFieldFrame(
         modifier = modifier,
         label = label,
         labelStyle = labelStyle,
@@ -85,7 +85,7 @@ fun CursorFollowTextField(
         isError = isError,
         shape = shape,
     ) { fieldModifier, inlineLabel, inlineSupportingText ->
-        OutlinedTextField(
+        controlRenderer.OutlinedTextField(
             state = state,
             modifier = fieldModifier
                 .fillMaxWidth()
@@ -93,11 +93,7 @@ fun CursorFollowTextField(
                 .bringIntoViewRequester(bringer),
             readOnly = readOnly,
             enabled = enabled,
-            label = if (inlineLabel != null) {
-                { inlineLabel() }
-            } else {
-                null
-            },
+            label = inlineLabel,
             placeholder = placeholder?.let { { Text(it) } },
             shape = shape,
             textStyle = textStyle,
@@ -194,7 +190,8 @@ internal fun SingleLineEditorTextField(
         onValueChange = onValueChange,
     )
 
-    LocalMioStyleKit.current.controlRenderer.TextFieldFrame(
+    val controlRenderer = LocalMioStyleKit.current.controlRenderer
+    controlRenderer.TextFieldFrame(
         modifier = modifier,
         label = label,
         labelStyle = labelStyle,
@@ -202,15 +199,11 @@ internal fun SingleLineEditorTextField(
         isError = isError,
         shape = fieldShape,
     ) { fieldModifier, inlineLabel, inlineSupportingText ->
-        OutlinedTextField(
+        controlRenderer.OutlinedTextField(
             state = state,
             readOnly = readOnly,
             enabled = enabled,
-            label = if (inlineLabel != null) {
-                { inlineLabel() }
-            } else {
-                null
-            },
+            label = inlineLabel,
             placeholder = placeholder?.let { { Text(it) } },
             modifier = fieldModifier
                 .fillMaxWidth()

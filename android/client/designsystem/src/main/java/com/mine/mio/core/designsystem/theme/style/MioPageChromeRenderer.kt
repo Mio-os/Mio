@@ -2,10 +2,28 @@ package com.mine.mio.core.designsystem.theme.style
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.material3.DrawerDefaults
+import androidx.compose.material3.DrawerState
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FabPosition
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalNavigationDrawer as M3ModalNavigationDrawer
+import androidx.compose.material3.Scaffold as M3Scaffold
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.TopAppBar as M3TopAppBar
+import androidx.compose.material3.TopAppBarColors
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.TopAppBarScrollBehavior
+import androidx.compose.material3.contentColorFor
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -20,6 +38,7 @@ import com.mine.mio.core.designsystem.component.SimpleTopLevelPage
 import com.mine.mio.core.designsystem.component.floatingBarSurfaceStyle
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.styleColors
 
 @Immutable
 data class MioHomeNavTabItem(
@@ -98,6 +117,43 @@ interface MioPageChromeRenderer {
         shape: Shape,
         glassBackdrop: Backdrop?,
     ): Modifier
+
+    @Composable
+    fun Scaffold(
+        modifier: Modifier = Modifier,
+        topBar: @Composable () -> Unit = {},
+        bottomBar: @Composable () -> Unit = {},
+        snackbarHost: @Composable () -> Unit = {},
+        floatingActionButton: @Composable () -> Unit = {},
+        floatingActionButtonPosition: FabPosition = FabPosition.End,
+        containerColor: Color = Color.Unspecified,
+        contentColor: Color = Color.Unspecified,
+        contentWindowInsets: WindowInsets? = null,
+        content: @Composable (PaddingValues) -> Unit,
+    )
+
+    @Composable
+    fun ModalNavigationDrawer(
+        drawerContent: @Composable () -> Unit,
+        modifier: Modifier = Modifier,
+        drawerState: DrawerState? = null,
+        gesturesEnabled: Boolean = true,
+        scrimColor: Color = Color.Unspecified,
+        content: @Composable () -> Unit,
+    )
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    fun TopAppBar(
+        title: @Composable () -> Unit,
+        modifier: Modifier = Modifier,
+        navigationIcon: @Composable () -> Unit = {},
+        actions: @Composable RowScope.() -> Unit = {},
+        expandedHeight: Dp = TopAppBarDefaults.TopAppBarExpandedHeight,
+        windowInsets: WindowInsets? = null,
+        colors: TopAppBarColors? = null,
+        scrollBehavior: TopAppBarScrollBehavior? = null,
+    )
 }
 
 /**
@@ -200,6 +256,31 @@ open class DelegatingPageChromeRenderer(
         shape: Shape,
         glassBackdrop: Backdrop?,
     ): Modifier = delegate.floatingNavChromeModifier(shape = shape, glassBackdrop = glassBackdrop)
+
+    @Composable
+    override fun Scaffold(
+        modifier: Modifier, topBar: @Composable () -> Unit, bottomBar: @Composable () -> Unit,
+        snackbarHost: @Composable () -> Unit, floatingActionButton: @Composable () -> Unit,
+        floatingActionButtonPosition: FabPosition, containerColor: Color, contentColor: Color,
+        contentWindowInsets: WindowInsets?, content: @Composable (PaddingValues) -> Unit,
+    ) = delegate.Scaffold(
+        modifier, topBar, bottomBar, snackbarHost, floatingActionButton,
+        floatingActionButtonPosition, containerColor, contentColor, contentWindowInsets, content,
+    )
+
+    @Composable
+    override fun ModalNavigationDrawer(
+        drawerContent: @Composable () -> Unit, modifier: Modifier, drawerState: DrawerState?,
+        gesturesEnabled: Boolean, scrimColor: Color, content: @Composable () -> Unit,
+    ) = delegate.ModalNavigationDrawer(drawerContent, modifier, drawerState, gesturesEnabled, scrimColor, content)
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun TopAppBar(
+        title: @Composable () -> Unit, modifier: Modifier, navigationIcon: @Composable () -> Unit,
+        actions: @Composable RowScope.() -> Unit, expandedHeight: Dp, windowInsets: WindowInsets?,
+        colors: TopAppBarColors?, scrollBehavior: TopAppBarScrollBehavior?,
+    ) = delegate.TopAppBar(title, modifier, navigationIcon, actions, expandedHeight, windowInsets, colors, scrollBehavior)
 }
 
 object ClassicPageChromeRenderer : MioPageChromeRenderer {
@@ -296,6 +377,31 @@ object ClassicPageChromeRenderer : MioPageChromeRenderer {
         shape: Shape,
         glassBackdrop: Backdrop?,
     ): Modifier = Modifier.surface(floatingBarSurfaceStyle(LocalSurfaceEngine.current), shape)
+
+    @Composable
+    override fun Scaffold(
+        modifier: Modifier, topBar: @Composable () -> Unit, bottomBar: @Composable () -> Unit,
+        snackbarHost: @Composable () -> Unit, floatingActionButton: @Composable () -> Unit,
+        floatingActionButtonPosition: FabPosition, containerColor: Color, contentColor: Color,
+        contentWindowInsets: WindowInsets?, content: @Composable (PaddingValues) -> Unit,
+    ) = DefaultMioScaffold(
+        modifier, topBar, bottomBar, snackbarHost, floatingActionButton,
+        floatingActionButtonPosition, containerColor, contentColor, contentWindowInsets, content,
+    )
+
+    @Composable
+    override fun ModalNavigationDrawer(
+        drawerContent: @Composable () -> Unit, modifier: Modifier, drawerState: DrawerState?,
+        gesturesEnabled: Boolean, scrimColor: Color, content: @Composable () -> Unit,
+    ) = DefaultMioModalNavigationDrawer(drawerContent, modifier, drawerState, gesturesEnabled, scrimColor, content)
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun TopAppBar(
+        title: @Composable () -> Unit, modifier: Modifier, navigationIcon: @Composable () -> Unit,
+        actions: @Composable RowScope.() -> Unit, expandedHeight: Dp, windowInsets: WindowInsets?,
+        colors: TopAppBarColors?, scrollBehavior: TopAppBarScrollBehavior?,
+    ) = DefaultMioTopAppBar(title, modifier, navigationIcon, actions, expandedHeight, windowInsets, colors, scrollBehavior)
 }
 
 object FloatingPageChromeRenderer : MioPageChromeRenderer {
@@ -392,4 +498,74 @@ object FloatingPageChromeRenderer : MioPageChromeRenderer {
         shape: Shape,
         glassBackdrop: Backdrop?,
     ): Modifier = Modifier.surface(floatingBarSurfaceStyle(LocalSurfaceEngine.current), shape)
+
+    @Composable
+    override fun Scaffold(
+        modifier: Modifier, topBar: @Composable () -> Unit, bottomBar: @Composable () -> Unit,
+        snackbarHost: @Composable () -> Unit, floatingActionButton: @Composable () -> Unit,
+        floatingActionButtonPosition: FabPosition, containerColor: Color, contentColor: Color,
+        contentWindowInsets: WindowInsets?, content: @Composable (PaddingValues) -> Unit,
+    ) = DefaultMioScaffold(
+        modifier, topBar, bottomBar, snackbarHost, floatingActionButton,
+        floatingActionButtonPosition, containerColor, contentColor, contentWindowInsets, content,
+    )
+
+    @Composable
+    override fun ModalNavigationDrawer(
+        drawerContent: @Composable () -> Unit, modifier: Modifier, drawerState: DrawerState?,
+        gesturesEnabled: Boolean, scrimColor: Color, content: @Composable () -> Unit,
+    ) = DefaultMioModalNavigationDrawer(drawerContent, modifier, drawerState, gesturesEnabled, scrimColor, content)
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Composable
+    override fun TopAppBar(
+        title: @Composable () -> Unit, modifier: Modifier, navigationIcon: @Composable () -> Unit,
+        actions: @Composable RowScope.() -> Unit, expandedHeight: Dp, windowInsets: WindowInsets?,
+        colors: TopAppBarColors?, scrollBehavior: TopAppBarScrollBehavior?,
+    ) = DefaultMioTopAppBar(title, modifier, navigationIcon, actions, expandedHeight, windowInsets, colors, scrollBehavior)
+}
+
+@Composable
+internal fun DefaultMioScaffold(
+    modifier: Modifier, topBar: @Composable () -> Unit, bottomBar: @Composable () -> Unit,
+    snackbarHost: @Composable () -> Unit, floatingActionButton: @Composable () -> Unit,
+    floatingActionButtonPosition: FabPosition, containerColor: Color, contentColor: Color,
+    contentWindowInsets: WindowInsets?, content: @Composable (PaddingValues) -> Unit,
+) {
+    val resolvedContainer = if (containerColor != Color.Unspecified) containerColor else MaterialTheme.styleColors.colorScheme.background
+    val resolvedContent = if (contentColor != Color.Unspecified) contentColor else contentColorFor(resolvedContainer)
+    M3Scaffold(
+        modifier = modifier, topBar = topBar, bottomBar = bottomBar, snackbarHost = snackbarHost,
+        floatingActionButton = floatingActionButton, floatingActionButtonPosition = floatingActionButtonPosition,
+        containerColor = resolvedContainer, contentColor = resolvedContent,
+        contentWindowInsets = contentWindowInsets ?: ScaffoldDefaults.contentWindowInsets, content = content,
+    )
+}
+
+@Composable
+internal fun DefaultMioModalNavigationDrawer(
+    drawerContent: @Composable () -> Unit, modifier: Modifier, drawerState: DrawerState?,
+    gesturesEnabled: Boolean, scrimColor: Color, content: @Composable () -> Unit,
+) {
+    M3ModalNavigationDrawer(
+        drawerContent = drawerContent, modifier = modifier,
+        drawerState = drawerState ?: rememberDrawerState(DrawerValue.Closed),
+        gesturesEnabled = gesturesEnabled,
+        scrimColor = if (scrimColor != Color.Unspecified) scrimColor else DrawerDefaults.scrimColor,
+        content = content,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun DefaultMioTopAppBar(
+    title: @Composable () -> Unit, modifier: Modifier, navigationIcon: @Composable () -> Unit,
+    actions: @Composable RowScope.() -> Unit, expandedHeight: Dp, windowInsets: WindowInsets?,
+    colors: TopAppBarColors?, scrollBehavior: TopAppBarScrollBehavior?,
+) {
+    M3TopAppBar(
+        title = title, modifier = modifier, navigationIcon = navigationIcon, actions = actions,
+        expandedHeight = expandedHeight, windowInsets = windowInsets ?: TopAppBarDefaults.windowInsets,
+        colors = colors ?: TopAppBarDefaults.topAppBarColors(), scrollBehavior = scrollBehavior,
+    )
 }

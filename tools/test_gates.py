@@ -3464,10 +3464,36 @@ class PopoverGateTests(unittest.TestCase):
                 'import com.mine.mio.core.designsystem.component.MioDropdownMenu\n'
                 '@Composable fun Bad() { `MioDropdownMenu`(expanded = true, onDismissRequest = {}) {} }\n'
             ),
+            "dropdown_menu_popup": (
+                'package demo\n'
+                'import androidx.compose.material3.DropdownMenuPopup\n'
+                '@Composable fun Bad() { DropdownMenuPopup(expanded = true, onDismissRequest = {}) {} }\n'
+            ),
+            "aliased_dropdown_menu_popup": (
+                'package demo\n'
+                'import androidx.compose.material3.DropdownMenuPopup as PopupMenu\n'
+                '@Composable fun Bad() { PopupMenu(expanded = true, onDismissRequest = {}) {} }\n'
+            ),
         }
         for name, src in bad_cases.items():
             hits = pg.scan_kotlin_source(src, f"android/feature/demo/{name}.kt")
             self.assertEqual(len(hits), 1, f"popoverGate missed counterexample `{name}`: {hits}")
+
+        # Even inside stylepacks/packs/, a helper OTHER than `override fun DropdownMenu` must be blocked!
+        leaky_pack_src = (
+            'package com.mine.mio.core.designsystem.theme.style.packs.m3e\n'
+            'import androidx.compose.material3.DropdownMenu\n'
+            '@Composable fun LeakyToolbarMenu() { DropdownMenu(expanded = true, onDismissRequest = {}) {} }\n'
+        )
+        self.assertEqual(
+            len(
+                pg.scan_kotlin_source(
+                    leaky_pack_src,
+                    "android/client/stylepacks/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/m3e/Leaky.kt",
+                )
+            ),
+            1,
+        )
 
     def test_popover_gate_allows_legit_app_popover_exposed_dropdown_items_and_preview_only(self) -> None:
         good_cases = {
@@ -3518,6 +3544,23 @@ class PopoverGateTests(unittest.TestCase):
         for name, src in good_cases.items():
             hits = pg.scan_kotlin_source(src, f"android/feature/demo/{name}.kt")
             self.assertEqual(hits, [], f"popoverGate false-positived `{name}`: {hits}")
+
+        socket_override_src = (
+            'package com.mine.mio.core.designsystem.theme.style.packs.m3e\n'
+            'import androidx.compose.material3.DropdownMenu as M3DropdownMenu\n'
+            'object M3eSocketImpl {\n'
+            '    @Composable override fun DropdownMenu(expanded: Boolean, onDismissRequest: () -> Unit) {\n'
+            '        M3DropdownMenu(expanded = expanded, onDismissRequest = onDismissRequest) {}\n'
+            '    }\n'
+            '}\n'
+        )
+        self.assertEqual(
+            pg.scan_kotlin_source(
+                socket_override_src,
+                "android/client/stylepacks/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/m3e/M3eSocketImpl.kt",
+            ),
+            [],
+        )
 
     def test_popover_gate_passes_on_live_repo(self) -> None:
         self.assertEqual(pg.run_popover_gate(REPO_ROOT), [])

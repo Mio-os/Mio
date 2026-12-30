@@ -34,6 +34,7 @@ import dimens_gate as dg  # noqa: E402
 from style_socket_lexer import (  # noqa: E402
     mask_fun_decl_names,
     normalize_newlines,
+    skip_balanced,
     unwrap_simple_backtick_idents,
 )
 from style_socket_rules import compute_preview_lines  # noqa: E402
@@ -41,6 +42,14 @@ from style_socket_rules import compute_preview_lines  # noqa: E402
 CODE_ROOTS = ("android/app", "android/api", "android/feature", "android/client", "android/platform")
 EXEMPT_PREFIXES = (
     "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/component/",
+)
+SOCKET_MENU_IMPL_PREFIXES = (
+    "android/client/designsystem/src/main/java/com/mine/mio/core/designsystem/theme/style/",
+    "android/client/stylepacks/src/main/java/com/mine/mio/core/designsystem/theme/style/packs/",
+    "android/client/stylepacks/src/debug/java/com/mine/mio/core/designsystem/theme/style/packs/debug/",
+)
+SOCKET_MENU_FUN_RE = re.compile(
+    r"\b(?:override\s+fun\s+DropdownMenu|internal\s+fun\s+DefaultMioDropdownMenu)\s*\("
 )
 
 _ALIAS_IDENT_PAT = r"(?:[A-Za-z_][A-Za-z0-9_]*|`[^`\n]+`)"
@@ -51,7 +60,7 @@ IMPORT_OR_PKG_DIRECTIVE_RE = re.compile(
     re.MULTILINE,
 )
 MENU_ALIAS_IMPORT_RE = re.compile(
-    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+(?:Mio)?DropdownMenu\s+as\s+("
+    r"(?:^|(?<=;))\s*import\s+(?:[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+(?:(?:Mio)?DropdownMenu|DropdownMenuPopup)\s+as\s+("
     + _ALIAS_IDENT_PAT
     + r")(?![A-Za-z0-9_])",
     re.MULTILINE,
@@ -63,7 +72,7 @@ POPOVER_ALIAS_IMPORT_RE = re.compile(
     re.MULTILINE,
 )
 DIRECT_OR_FQ_MENU_RE = re.compile(
-    r"(?:(?<![A-Za-z0-9_.`])|(?:\b[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+)(?:Mio)?DropdownMenu\s*[({]"
+    r"(?:(?<![A-Za-z0-9_.`])|(?:\b[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+)(?:(?:Mio)?DropdownMenu|DropdownMenuPopup)\s*[({]"
 )
 DIRECT_OR_FQ_POPOVER_RE = re.compile(
     r"(?:(?<![A-Za-z0-9_.`])|(?:\b[A-Za-z_][A-Za-z0-9_]*\s*\.\s*)+)AppPopover\s*[({]"
@@ -79,11 +88,43 @@ def is_exempt_path(rel: str) -> bool:
     return any(rel_norm.startswith(prefix) for prefix in EXEMPT_PREFIXES)
 
 
+def is_socket_menu_impl_path(rel: str) -> bool:
+    rel_norm = rel.replace("\\", "/")
+    return any(rel_norm.startswith(prefix) for prefix in SOCKET_MENU_IMPL_PREFIXES)
+
+
+def _blank_socket_menu_impls(clean: str) -> str:
+    """Blank ONLY `override fun DropdownMenu` / `internal fun DefaultMioDropdownMenu` bodies."""
+    chars = list(clean)
+    n = len(clean)
+    for m in SOCKET_MENU_FUN_RE.finditer(clean):
+        open_paren = m.end() - 1
+        after_params = skip_balanced(clean, open_paren, "(", ")")
+        if after_params is None:
+            continue
+        i = after_params
+        while i < n and clean[i] in " \t\n":
+            i += 1
+        if i < n and clean[i] == ":":
+            i += 1
+            while i < n and clean[i] not in "{=":
+                i += 1
+        if i < n and clean[i] == "{":
+            end_idx = skip_balanced(clean, i, "{", "}")
+            if end_idx is not None:
+                for k in range(m.start(), end_idx):
+                    if chars[k] != "\n":
+                        chars[k] = " "
+    return "".join(chars)
+
+
 def scan_kotlin_source(src: str, rel: str = "<input>.kt") -> list[str]:
     """Return popoverGate violation messages for a single Kotlin file."""
     norm = normalize_newlines(src)
     clean = dg.strip_kotlin_comments_and_strings(norm)
     clean_unwrapped = unwrap_simple_backtick_idents(clean)
+    if is_socket_menu_impl_path(rel):
+        clean_unwrapped = _blank_socket_menu_impls(clean_unwrapped)
     clean_norm = mask_fun_decl_names(clean_unwrapped)
     clean_lines = clean_norm.splitlines()
     preview_lines = compute_preview_lines(clean_lines)

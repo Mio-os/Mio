@@ -67,11 +67,12 @@ import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.motion.LocalReducedMotion
 import com.mine.mio.core.designsystem.theme.Dimens
+import com.mine.mio.core.designsystem.theme.style.ClassicPageChromeRenderer
+import com.mine.mio.core.designsystem.theme.style.DelegatingPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
 import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavCenterAction
 import com.mine.mio.core.designsystem.theme.style.MioHomeNavTabItem
-import com.mine.mio.core.designsystem.theme.style.MioPageChromeRenderer
 import com.mine.mio.core.designsystem.theme.style.MotionParadigm
 import com.mine.mio.core.designsystem.theme.style.mioTween
 import com.mine.mio.core.designsystem.theme.style.surface
@@ -83,7 +84,7 @@ private val TabsToolbarBottomMargin = 16.dp
 private val TabButtonMinHeight = 44.dp
 private const val M3eTabsToolbarTransitionMillis = 200
 
-object M3ePageChromeRenderer : MioPageChromeRenderer {
+object M3ePageChromeRenderer : DelegatingPageChromeRenderer(ClassicPageChromeRenderer) {
     @Composable
     override fun SettingsPage(
         title: String,

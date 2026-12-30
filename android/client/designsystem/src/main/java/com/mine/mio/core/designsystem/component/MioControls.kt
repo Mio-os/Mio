@@ -1,6 +1,7 @@
 package com.mine.mio.core.designsystem.component
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material3.ButtonColors
@@ -165,6 +166,52 @@ fun MioFilledIconButton(
         active = active,
         shape = shape,
         colors = colors,
+        content = content,
+    )
+}
+
+/** 全站标准色调填充图标按钮原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
+@Composable
+fun MioFilledTonalIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape? = null,
+    colors: IconButtonColors? = null,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable () -> Unit,
+) {
+    LocalMioStyleKit.current.controlRenderer.FilledTonalIconButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        interactionSource = interactionSource,
+        content = content,
+    )
+}
+
+/** 全站标准描边图标按钮原语，委托当前 [LocalMioStyleKit] 的 `controlRenderer` 渲染。 */
+@Composable
+fun MioOutlinedIconButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    shape: Shape? = null,
+    colors: IconButtonColors? = null,
+    border: BorderStroke? = null,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable () -> Unit,
+) {
+    LocalMioStyleKit.current.controlRenderer.OutlinedIconButton(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        shape = shape,
+        colors = colors,
+        border = border,
+        interactionSource = interactionSource,
         content = content,
     )
 }

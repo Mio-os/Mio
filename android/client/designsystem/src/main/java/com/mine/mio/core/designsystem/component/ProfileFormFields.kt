@@ -4,21 +4,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.window.PopupProperties
 import com.mine.mio.core.designsystem.icon.LocalMioIconPack
 import com.mine.mio.core.designsystem.icon.MioIconKey
 import com.mine.mio.core.designsystem.theme.Dimens
 import com.mine.mio.core.designsystem.theme.style.mioShapes
-import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.designsystem.theme.styleColors
 
@@ -55,20 +50,14 @@ fun ProfileChoiceRow(label: String, value: String, choices: List<Pair<String, St
     val menu = rememberAppPopoverState()
     AppPopover(state = menu) {
         ReadOnlyFieldRow(label, value, onClick = if (choices.isEmpty()) null else menu::toggle)
-        DropdownMenu(
+        MioDropdownMenu(
             expanded = menu.expanded,
             onDismissRequest = menu::dismiss,
             shape = MaterialTheme.mioShapes.shapeFor(MaterialTheme.mioShapes.largeCorner),
-            containerColor = LocalSurfaceEngine.current.dialogContainerColor(),
-            properties = PopupProperties(
-                focusable = false,
-                dismissOnClickOutside = false,
-                dismissOnBackPress = false,
-            ),
         ) {
             choices.forEach { (id, title) ->
                 val selected = title == value || id == value
-                DropdownMenuItem(
+                MioDropdownMenuItem(
                     text = {
                         Text(
                             text = title,
