@@ -39,6 +39,7 @@ import com.mine.mio.core.designsystem.theme.MioTheme
 import com.mine.mio.core.designsystem.theme.contextRingColors
 import com.mine.mio.core.designsystem.theme.style.LocalComposerSurfaceOverlay
 import com.mine.mio.core.designsystem.theme.style.LocalMioStyleKit
+import com.mine.mio.core.designsystem.theme.style.mioShapes
 import com.mine.mio.core.designsystem.theme.styleColors
 import com.mine.mio.core.designsystem.theme.textColors
 import com.mine.mio.core.model.ChatMessagePart
@@ -120,12 +121,13 @@ fun ComposerBar(
     val ringColors = contextRingColors()
     val effectiveContextRing = if (generating) null else contextRingState
     val composerBottomInset = ComposerDimens.barMargin
-    val surfaceCutoutOverlay = remember(effectiveContextRing, ringColors, composerBottomInset) {
+    val sharpGeometry = MaterialTheme.mioShapes.isSharpGeometry
+    val surfaceCutoutOverlay = remember(effectiveContextRing, ringColors, composerBottomInset, sharpGeometry) {
         Modifier.drawWithCache {
             val ring = decorPillRingGeometry(bottomInset = composerBottomInset)
             onDrawWithContent {
                 drawContent()
-                drawDecorPillHole(ring)
+                drawDecorPillHole(ring, sharpGeometry = sharpGeometry)
                 drawPillContextRing(ring, effectiveContextRing, ringColors)
             }
         }
