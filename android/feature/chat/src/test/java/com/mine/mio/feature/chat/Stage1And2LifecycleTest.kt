@@ -1,0 +1,183 @@
+package com.mine.mio.feature.chat
+
+import com.mine.mio.core.domain.session.AgentDisplayEvent
+import com.mine.mio.core.domain.session.AgentLiveView
+import com.mine.mio.core.domain.session.AgentPresentation
+import com.mine.mio.core.domain.session.AgentTerminalEvent
+import com.mine.mio.core.model.ChatMessage
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.core.model.ChatRole
+import com.mine.mio.core.model.Goal
+import com.mine.mio.feature.chat.message.parts.MessagePhase
+import com.mine.mio.feature.chat.message.parts.resolveMessagePhase
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
+import org.junit.jupiter.api.Assertions.assertNull
+import org.junit.jupiter.api.Assertions.assertTrue
+import org.junit.jupiter.api.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class Stage1And2LifecycleTest {
+
+    @Test
+    fun `MessagePhase 三态解析保证`() {
+        val pendingUser = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("hi")), createdAt = 0L)
+        val settledUser = pendingUser.copy(createdAt = 1000L)
+        val emptyAssistant = ChatMessage("a1", ChatRole.Assistant, emptyList(), createdAt = 1000L)
+        val streamingAssistant = emptyAssistant.copy(parts = listOf(ChatMessagePart.Text("hello")))
+
+        assertEquals(MessagePhase.Pending, resolveMessagePhase(pendingUser, isLast = true, generating = false))
+        assertEquals(MessagePhase.Settled, resolveMessagePhase(settledUser, isLast = true, generating = false))
+        assertEquals(MessagePhase.Pending, resolveMessagePhase(emptyAssistant, isLast = true, generating = true))
+        assertEquals(MessagePhase.Streaming, resolveMessagePhase(streamingAssistant, isLast = true, generating = true))
+        assertTrue(MessagePhase.Streaming.isActive)
+
+        assertEquals(MessagePhase.Settled, resolveMessagePhase(streamingAssistant, isLast = true, generating = false))
+        assertFalse(MessagePhase.Settled.isActive)
+    }
+
+    @Test
+    fun `SessionCache 原位升格支持新回复、工具检查点覆盖与重生成多版本`() {
+        val user = ChatMessage("u1", ChatRole.User, listOf(ChatMessagePart.Text("hi")), createdAt = 10L)
+        val base = SessionCache(listOf(user), mapOf("u1" to listOf("u1")))
+
+        // 1. 新回复直接原位追加
+        val r1 = ChatMessage("r1", ChatRole.Assistant, listOf(ChatMessagePart.Text("first")), slotId = "r1", createdAt = 20L, finishedAt = 30L)
+        val afterNew = base.withCommittedMessage(r1, listOf("r1"))
+        assertEquals(listOf("u1", "r1"), afterNew.messages.map { it.id })
+        assertEquals(listOf("r1"), afterNew.versions["r1"])
+
+        // 2. 工具检查点已存在同 id 时原位覆盖，不产生重复气泡
+        val r1Final = r1.copy(parts = listOf(ChatMessagePart.Text("first+final")), finishedAt = 40L)
+        val afterCheckpoint = afterNew.withCommittedMessage(r1Final, listOf("r1"))
+        assertEquals(listOf("u1", "r1"), afterCheckpoint.messages.map { it.id })
+        assertEquals("first+final", (afterCheckpoint.messages.last().parts.single() as ChatMessagePart.Text).content)
+
+        // 3. 重生成按 replacedId 原位替换并同步多版本列表
+        val r2 = ChatMessage("r2", ChatRole.Assistant, listOf(ChatMessagePart.Text("regen")), slotId = "r1", versionIndex = 1, createdAt = 50L, finishedAt = 60L)
+        val afterRegen = afterCheckpoint.withCommittedMessage(r2, listOf("r1", "r2"), replacedId = "r1")
+        assertEquals(listOf("u1", "r2"), afterRegen.messages.map { it.id })
+        assertEquals(listOf("r1", "r2"), afterRegen.versions["r2"])
+        assertEquals(listOf("r1", "r2"), afterRegen.versions["r1"])
+    }
+
+    @Test
+    fun `SessionCache 上滑加载到顶后刷新不丢失 keepReadRange 避免历史被截断回末页`() {
+        val m1 = ChatMessage("m1", ChatRole.User, listOf(ChatMessagePart.Text("old")), createdAt = 1L)
+        val m2 = ChatMessage("m2", ChatRole.Assistant, listOf(ChatMessagePart.Text("tail")), createdAt = 2L)
+        val initial = SessionCache(
+            messages = listOf(m2),
+            versions = mapOf("m2" to listOf("m2")),
+            hasOlder = true,
+            newerCount = 0,
+        )
+        assertTrue(initial.keepReadRange)
+
+        // 加载最旧一页到顶后 hasOlder 变为 false，但 keepReadRange 必须维持 true
+        val olderPage = com.mine.mio.core.model.TimelineWindow(
+            timeline = com.mine.mio.core.model.SessionTimeline(
+                messages = listOf(m1),
+                versions = mapOf("m1" to listOf("m1")),
+            ),
+            hasOlder = false,
+            newerCount = 0,
+            restoredAnchorId = "m2",
+        )
+        val expanded = initial.withPage(olderPage, older = true)
+        assertFalse(expanded.hasOlder)
+        assertTrue(expanded.keepReadRange)
+        assertEquals("m1", expanded.refreshRequest().anchorId)
+
+        // 切回/重载返回完整区间（hasOlder=false, newerCount=0）时 preserveReadRange 透传，绝不退回 false
+        val refreshedWindow = com.mine.mio.core.model.TimelineWindow(
+            timeline = com.mine.mio.core.model.SessionTimeline(
+                messages = listOf(m1, m2),
+                versions = mapOf("m1" to listOf("m1"), "m2" to listOf("m2")),
+            ),
+            hasOlder = false,
+            newerCount = 0,
+            restoredAnchorId = "m1",
+        )
+        val refreshed = SessionCache.from(refreshedWindow, preserveReadRange = expanded.keepReadRange)
+        assertTrue(refreshed.keepReadRange)
+        assertEquals("m1", refreshed.refreshRequest().anchorId)
+    }
+
+    @Test
+    fun `ChatTimelineStore 收尾前 flush 保留尾帧、多段换棒清旧段、墓碑防复活、clearSessionLive 解锁会话`() {
+        val scheduled = mutableListOf<() -> Unit>()
+        val store = ChatTimelineStore(MutableStateFlow(ChatUiState(sessionId = "s1"))) { scheduled += it }
+
+        store.onReplyStarted("s1", "seg1")
+        store.submitParts("s1", "seg1", listOf(ChatMessagePart.Text("尾巴最后三个字")))
+        assertNull(store.activeReplyMessage("s1"), "窗口尚未到期不应先落屏")
+
+        // A12: 收尾前强制刷出未落屏尾帧
+        store.flush("seg1")
+        assertEquals(
+            "尾巴最后三个字",
+            (store.activeReplyMessage("s1")!!.parts.single() as ChatMessagePart.Text).content,
+        )
+
+        // C3: 同会话开启新段 seg2 自动摘除旧段 seg1 并标记已终结
+        store.onReplyStarted("s1", "seg2")
+        assertTrue(store.isReplySettled("s1", "seg1"))
+        assertTrue(store.isGenerating("s1"))
+
+        // C2: 重连对账发现服务端已空闲，clearSessionLive 清空该会话全部残留并解锁
+        store.clearSessionLive("s1")
+        assertFalse(store.isGenerating("s1"))
+        assertTrue(store.isReplySettled("s1", "seg2"))
+    }
+
+    @Test
+    fun `KernelEventProjection 迟到 Parts 不复活已终结气泡且异常不杀事件流`() = runTest(UnconfinedTestDispatcher()) {
+        val store = ChatTimelineStore(MutableStateFlow(ChatUiState(sessionId = "s1"))) { /* 故意滞留窗口 */ }
+        val events = MutableSharedFlow<AgentDisplayEvent>(extraBufferCapacity = 16)
+        val errors = MutableSharedFlow<String>(extraBufferCapacity = 8)
+        val presentation = object : AgentPresentation {
+            override val events: Flow<AgentDisplayEvent> = events
+            override val terminalEvents: Flow<AgentTerminalEvent> = emptyFlow()
+            override fun running(sessionId: String): Flow<Boolean> = emptyFlow()
+            override fun live(sessionId: String): Flow<AgentLiveView?> = emptyFlow()
+            override fun observeGoal(sessionId: String): StateFlow<Goal?> = MutableStateFlow(null)
+        }
+        val endedCalls = mutableListOf<Pair<String, String?>>()
+        var failOnce = true
+
+        KernelEventProjection(presentation, store, errors, backgroundScope) { sid, rid ->
+            endedCalls += sid to rid
+            if (failOnce) {
+                failOnce = false
+                error("模拟网络抖动")
+            }
+            store.finishReply(sid, rid)
+        }
+
+        // 1. 正常开始 + 写入滞留帧 + Ended 回调抛异常（验证 flush 生效且异常被隔离不杀死 collector）
+        events.tryEmit(AgentDisplayEvent.Started("s1", "r1"))
+        events.tryEmit(AgentDisplayEvent.Parts("s1", "r1", listOf(ChatMessagePart.Text("尾字"))))
+        events.tryEmit(AgentDisplayEvent.Ended("s1", "r1"))
+        assertEquals("尾字", (store.activeReplyMessage("s1")!!.parts.single() as ChatMessagePart.Text).content)
+        assertEquals(listOf("s1" to "r1"), endedCalls)
+
+        // 2. 主动 finishReply 后，迟到 Parts 绝不复活 r1 幽灵（C10）
+        store.finishReply("s1", "r1")
+        events.tryEmit(AgentDisplayEvent.Parts("s1", "r1", listOf(ChatMessagePart.Text("幽灵"))))
+        assertNull(store.activeReplyMessage("s1"))
+
+        // 3. collector 在经历上一次异常后仍然存活，能正常处理下一轮 r2（C11）
+        events.tryEmit(AgentDisplayEvent.Started("s1", "r2"))
+        events.tryEmit(AgentDisplayEvent.Ended("s1", "r2"))
+        assertEquals(listOf("s1" to "r1", "s1" to "r2"), endedCalls)
+        assertNull(store.activeReplyMessage("s1"))
+    }
+}

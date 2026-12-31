@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 技能：列表页 -->
+    <string name="skill_title">技能</string>
+    <string name="skill_empty">暂无</string>
+    <string name="skill_empty_loading">正在扫描技能目录…</string>
+    <string name="skill_empty_assets">暂无</string>
+    <string name="skill_summary_files">%1$d 个文件</string>
+    <string name="skill_create_title">新建技能</string>
+    <string name="skill_name_label">名称</string>
+    <string name="skill_create_submit">创建</string>
+    <string name="skill_cancel">取消</string>
+    <string name="skill_delete">删除</string>
+    <string name="skill_delete_title">删除技能</string>
+    <string name="skill_delete_message">将删除「%1$s」整个目录（含全部文件），不可恢复。确定？</string>
+    <string name="skill_delete_entry_message">将删除「%1$s」（目录会连同内部全部文件），不可恢复。确定？</string>
+    <!-- 技能：详情页（新建弹窗 = 公共 NewEntryDialog，2026-11-11 对齐工作区格式） -->
+    <string name="skill_create_entry">新建</string>
+    <string name="skill_directory_loading">正在读取目录…</string>
+    <string name="skill_empty_folder">暂无</string>
+    <string name="skill_root_path">技能根目录</string>
+</resources>

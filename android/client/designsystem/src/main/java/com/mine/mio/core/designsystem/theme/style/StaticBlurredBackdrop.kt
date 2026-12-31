@@ -1,0 +1,297 @@
+package com.mine.mio.core.designsystem.theme.style
+
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.FilterQuality
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import com.mine.mio.core.designsystem.theme.GlassTintAlpha
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+/**
+ * 静态背景一次性预模糊状态（供聊天列表内毛玻璃气泡消费）：
+ * - 纯色底 / 平滑径向 Mesh 渐变：[StaticBackdropMode.PassthroughTint]，气泡只叠主题色 tint（0.01ms GPU，数学/视觉等效）。
+ * - 静态壁纸图：[StaticBackdropMode.PreBlurredImage]，壁纸加载或尺寸/主题变化时在后台按 1/4 分辨率一次性烘焙高斯模糊纹理，
+ *   滚屏时气泡只在 draw 阶段按窗口坐标单次 blit 对应切片 + tint（~0.05ms GPU，零每帧模糊着色器、零布局重测）。
+ * - 实时视频动图（MotionPhoto 正在播放）：[StaticBackdropMode.Dynamic]，自动回退动态 Haze 实时模糊。
+ */
+enum class StaticBackdropMode {
+    PassthroughTint,
+    PreBlurredImage,
+    Dynamic,
+}
+
+@Stable
+class StaticBlurredBackdropState {
+    var mode: StaticBackdropMode by mutableStateOf(StaticBackdropMode.PassthroughTint)
+        internal set
+
+    var baseColor: Color by mutableStateOf(Color.Unspecified)
+        internal set
+
+    var hasGradientOverlay: Boolean by mutableStateOf(false)
+        internal set
+
+    var blurredBitmap: ImageBitmap? by mutableStateOf(null)
+        internal set
+
+    var originInWindow: Offset = Offset.Zero
+        internal set
+
+    var originOnScreen: Offset = Offset.Zero
+        internal set
+
+    var sizePx: IntSize = IntSize.Zero
+        internal set
+
+    fun updateBounds(origin: Offset, size: IntSize, screenOrigin: Offset = origin) {
+        originInWindow = origin
+        originOnScreen = screenOrigin
+        sizePx = size
+    }
+
+    fun setPassthroughTint(
+        canvasColor: Color = Color.Unspecified,
+        hasGradient: Boolean = false,
+    ) {
+        mode = StaticBackdropMode.PassthroughTint
+        baseColor = canvasColor
+        hasGradientOverlay = hasGradient
+        if (blurredBitmap != null) blurredBitmap = null
+    }
+
+    fun setDynamic() {
+        mode = StaticBackdropMode.Dynamic
+        hasGradientOverlay = false
+        if (blurredBitmap != null) blurredBitmap = null
+    }
+
+    fun setPreBlurredImage(bitmap: ImageBitmap?, canvasColor: Color = Color.Unspecified) {
+        mode = StaticBackdropMode.PreBlurredImage
+        baseColor = canvasColor
+        hasGradientOverlay = false
+        blurredBitmap = bitmap
+    }
+}
+
+@Composable
+fun rememberStaticBlurredBackdropState(): StaticBlurredBackdropState =
+    remember { StaticBlurredBackdropState() }
+
+val LocalStaticBlurredBackdrop = staticCompositionLocalOf<StaticBlurredBackdropState?> { null }
+
+internal const val StaticBlurDownscale = 4
+private const val MinBakedDimensionPx = 16
+private const val MaxBakedDimensionPx = 1024
+
+/**
+ * 在后台线程一次性合成「底色 + 等比裁剪壁纸 + 渐变压暗遮罩」并做 3 遍可分离盒式模糊（≈ 高斯模糊），
+ * 产出 1/4 屏分辨率的 [ImageBitmap] 供 GPU 常驻缓存。
+ */
+fun bakeStaticBlurredWallpaper(
+    sourceBitmap: Bitmap,
+    viewportWidthPx: Int,
+    viewportHeightPx: Int,
+    baseColor: Color,
+    imageOpacity: Float,
+    blurRadiusPx: Float,
+): ImageBitmap? {
+    if (viewportWidthPx <= 0 || viewportHeightPx <= 0 || sourceBitmap.width <= 0 || sourceBitmap.height <= 0) {
+        return null
+    }
+    val outW = (viewportWidthPx / StaticBlurDownscale).coerceIn(MinBakedDimensionPx, MaxBakedDimensionPx)
+    val outH = (viewportHeightPx / StaticBlurDownscale).coerceIn(MinBakedDimensionPx, MaxBakedDimensionPx)
+    val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(out)
+    val baseArgb = baseColor.toArgb()
+    canvas.drawColor(baseArgb)
+
+    // 与 PageBackdrop 的 ContentScale.Crop 严格对齐：等比放大铺满居中裁切。
+    val scale = max(outW.toFloat() / sourceBitmap.width, outH.toFloat() / sourceBitmap.height)
+    val dstW = sourceBitmap.width * scale
+    val dstH = sourceBitmap.height * scale
+    val left = (outW - dstW) / 2f
+    val top = (outH - dstH) / 2f
+    val imgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+        alpha = (imageOpacity.coerceIn(0f, 1f) * 255f).roundToInt()
+    }
+    val safeSource = if (sourceBitmap.config == Bitmap.Config.HARDWARE) {
+        sourceBitmap.copy(Bitmap.Config.ARGB_8888, false) ?: run {
+            out.recycle()
+            return null
+        }
+    } else {
+        sourceBitmap
+    }
+    try {
+        canvas.drawBitmap(safeSource, null, RectF(left, top, left + dstW, top + dstH), imgPaint)
+    } finally {
+        if (safeSource !== sourceBitmap) safeSource.recycle()
+    }
+
+    // 与 PageBackdrop 全屏渐变遮罩完全一致（背景色 0.2 → 0.5）。
+    val scrimPaint = Paint().apply {
+        shader = LinearGradient(
+            0f, 0f, 0f, outH.toFloat(),
+            baseColor.copy(alpha = 0.2f).toArgb(),
+            baseColor.copy(alpha = 0.5f).toArgb(),
+            Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawRect(0f, 0f, outW.toFloat(), outH.toFloat(), scrimPaint)
+
+    val scaledRadius = (blurRadiusPx / StaticBlurDownscale).roundToInt().coerceIn(1, 48)
+    boxBlurInPlace(out, scaledRadius, passes = 3)
+    return out.asImageBitmap()
+}
+
+// O(1)/像素可分离滑窗盒式模糊：3 遍等效高斯模糊；270x600 图在 ARM64 耗时约 1.5ms，全 API 通用无硬件依赖。
+internal fun boxBlurInPlace(bitmap: Bitmap, radius: Int, passes: Int = 3) {
+    val w = bitmap.width
+    val h = bitmap.height
+    if (w <= 1 || h <= 1 || radius <= 0) return
+    val r = radius.coerceAtMost(min(w, h) - 1)
+    val pixels = IntArray(w * h)
+    val temp = IntArray(w * h)
+    bitmap.getPixels(pixels, 0, w, 0, 0, w, h)
+    val div = r * 2 + 1
+    repeat(passes) {
+        blurHorizontal(pixels, temp, w, h, r, div)
+        blurVertical(temp, pixels, w, h, r, div)
+    }
+    bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+}
+
+private fun blurHorizontal(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, div: Int) {
+    for (y in 0 until h) {
+        val row = y * w
+        var sr = 0
+        var sg = 0
+        var sb = 0
+        for (i in -r..r) {
+            val c = src[row + i.coerceIn(0, w - 1)]
+            sr += (c ushr 16) and 0xFF
+            sg += (c ushr 8) and 0xFF
+            sb += c and 0xFF
+        }
+        for (x in 0 until w) {
+            dst[row + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+            val addX = (x + r + 1).coerceAtMost(w - 1)
+            val subX = (x - r).coerceAtLeast(0)
+            val cAdd = src[row + addX]
+            val cSub = src[row + subX]
+            sr += ((cAdd ushr 16) and 0xFF) - ((cSub ushr 16) and 0xFF)
+            sg += ((cAdd ushr 8) and 0xFF) - ((cSub ushr 8) and 0xFF)
+            sb += (cAdd and 0xFF) - (cSub and 0xFF)
+        }
+    }
+}
+
+private fun blurVertical(src: IntArray, dst: IntArray, w: Int, h: Int, r: Int, div: Int) {
+    for (x in 0 until w) {
+        var sr = 0
+        var sg = 0
+        var sb = 0
+        for (i in -r..r) {
+            val c = src[i.coerceIn(0, h - 1) * w + x]
+            sr += (c ushr 16) and 0xFF
+            sg += (c ushr 8) and 0xFF
+            sb += c and 0xFF
+        }
+        for (y in 0 until h) {
+            dst[y * w + x] = (0xFF shl 24) or ((sr / div) shl 16) or ((sg / div) shl 8) or (sb / div)
+            val addY = (y + r + 1).coerceAtMost(h - 1)
+            val subY = (y - r).coerceAtLeast(0)
+            val cAdd = src[addY * w + x]
+            val cSub = src[subY * w + x]
+            sr += ((cAdd ushr 16) and 0xFF) - ((cSub ushr 16) and 0xFF)
+            sg += ((cAdd ushr 8) and 0xFF) - ((cSub ushr 8) and 0xFF)
+            sb += (cAdd and 0xFF) - (cSub and 0xFF)
+        }
+    }
+}
+
+/**
+ * 在气泡 draw 阶段绘制静态预模糊玻璃底：
+ * - 仅绘制与视口相交的可见片段（巨型万像素气泡零全高采样、零 Constraints 上限问题）；
+ * - PassthroughTint 模式不读窗口坐标，滚动期间零重绘失效。
+ */
+internal fun DrawScope.drawStaticGlassBackdrop(
+    backdrop: StaticBlurredBackdropState,
+    tint: Color,
+    bubbleOriginX: Float,
+    bubbleOriginY: Float,
+    viewportBounds: Rect? = null,
+    tintAlpha: Float = GlassTintAlpha,
+    useScreenCoordinates: Boolean = false,
+) {
+    val tintColor = tint.copy(alpha = tintAlpha)
+    if (size.width <= 0f || size.height <= 0f) return
+    if (backdrop.mode == StaticBackdropMode.PassthroughTint) {
+        drawRect(tintColor)
+        return
+    }
+    val bmp = backdrop.blurredBitmap
+    val bgSize = backdrop.sizePx
+    if (bmp == null || bmp.width <= 0 || bmp.height <= 0 || bgSize.width <= 0 || bgSize.height <= 0) {
+        if (backdrop.baseColor != Color.Unspecified) {
+            drawRect(backdrop.baseColor)
+        }
+        drawRect(tintColor)
+        return
+    }
+    val bgOrigin = if (useScreenCoordinates) backdrop.originOnScreen else backdrop.originInWindow
+    val visTopLocal = if (viewportBounds != null) {
+        max(0f, viewportBounds.top - bubbleOriginY)
+    } else {
+        max(0f, bgOrigin.y - bubbleOriginY)
+    }
+    val visBottomLocal = if (viewportBounds != null) {
+        min(size.height, viewportBounds.bottom - bubbleOriginY)
+    } else {
+        min(size.height, bgOrigin.y + bgSize.height - bubbleOriginY)
+    }
+    if (visBottomLocal <= visTopLocal) {
+        drawRect(tintColor)
+        return
+    }
+
+    val offsetX = bgOrigin.x - bubbleOriginX
+    val offsetY = bgOrigin.y - bubbleOriginY
+    // 亚像素浮点平移 + GPU 双线性过滤：彻底告别 1/4 分辨率整数 IntOffset 裁剪导致的 4px 阶跃跳动，零 Shader 分配。
+    drawContext.canvas.save()
+    drawContext.canvas.clipRect(0f, visTopLocal, size.width, visBottomLocal)
+    drawContext.canvas.translate(offsetX, offsetY)
+    drawImage(
+        image = bmp,
+        dstOffset = IntOffset.Zero,
+        dstSize = bgSize,
+        filterQuality = FilterQuality.Low,
+    )
+    drawContext.canvas.restore()
+    drawRect(
+        color = tintColor,
+        topLeft = Offset(0f, visTopLocal),
+        size = androidx.compose.ui.geometry.Size(size.width, visBottomLocal - visTopLocal),
+    )
+}

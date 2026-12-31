@@ -1,0 +1,250 @@
+package com.mine.mio.feature.settings.component
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.EditorTextField
+import com.mine.mio.core.designsystem.theme.styleColors
+import com.mine.mio.core.model.NodeAuthStatus
+import com.mine.mio.core.designsystem.component.MioSwitch
+import com.mine.mio.core.designsystem.component.MioButton
+import com.mine.mio.core.designsystem.component.MioOutlinedButton
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+@Composable
+internal fun NodeSecurityUnlockCard(
+    status: NodeAuthStatus,
+    totpChallengeToken: String?,
+    busy: Boolean,
+    formResetNonce: Int,
+    onSetupAdmin: (username: String, password: String, setupCode: String) -> Unit,
+    onUnlockAdmin: (username: String, password: String) -> Unit,
+    onVerifyTotp: (code: String) -> Unit,
+    onCancelTotp: () -> Unit,
+) {
+    var username by remember(status.adminUsername) { mutableStateOf(status.adminUsername.orEmpty()) }
+    var password by remember { mutableStateOf("") }
+    var confirmPassword by remember { mutableStateOf("") }
+    var setupCode by remember { mutableStateOf("") }
+    var totpCode by remember { mutableStateOf("") }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(formResetNonce) {
+        if (formResetNonce > 0) {
+            password = ""
+            confirmPassword = ""
+            setupCode = ""
+            totpCode = ""
+            localError = null
+        }
+    }
+
+    val title = when {
+        status.setupRequired -> "初始化管理员"
+        totpChallengeToken != null -> "二步验证"
+        else -> "解锁安全中心"
+    }
+
+    val setupSubmitBlocked = status.setupRequired && (
+        confirmPassword.isEmpty() || (status.requiresSetupCode && setupCode.isBlank())
+    )
+
+    CardGroup(title = { Text(title) }) {
+        item(
+            headlineContent = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.mioSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.s),
+                ) {
+                    if (totpChallengeToken != null) {
+                        EditorTextField(
+                            value = totpCode,
+                            onValueChange = { totpCode = it; localError = null },
+                            label = "6 位动态码或恢复码",
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.s)) {
+                            MioButton(
+                                onClick = { onVerifyTotp(totpCode) },
+                                enabled = !busy && totpCode.isNotBlank(),
+                            ) { Text("验证并解锁") }
+                            MioOutlinedButton(
+                                onClick = {
+                                    totpCode = ""
+                                    localError = null
+                                    onCancelTotp()
+                                },
+                                enabled = !busy,
+                            ) { Text("返回") }
+                        }
+                    } else {
+                        EditorTextField(
+                            value = username,
+                            onValueChange = { username = it; localError = null },
+                            label = "管理员用户名",
+                            enabled = !busy,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        EditorTextField(
+                            value = password,
+                            onValueChange = { password = it; localError = null },
+                            label = if (status.setupRequired) "管理员密码（至少 8 位）" else "管理员密码",
+                            enabled = !busy,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        if (status.setupRequired) {
+                            EditorTextField(
+                                value = confirmPassword,
+                                onValueChange = { confirmPassword = it; localError = null },
+                                label = "确认密码",
+                                enabled = !busy,
+                                visualTransformation = PasswordVisualTransformation(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            if (status.requiresSetupCode) {
+                                EditorTextField(
+                                    value = setupCode,
+                                    onValueChange = { setupCode = it; localError = null },
+                                    label = "服务端终端一次性引导码",
+                                    enabled = !busy,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                        }
+                        if (localError != null) {
+                            Text(
+                                text = localError.orEmpty(),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.styleColors.colorScheme.error,
+                            )
+                        }
+                        MioButton(
+                            onClick = {
+                                if (status.setupRequired) {
+                                    if (password != confirmPassword) {
+                                        localError = "两次输入的密码不一致"
+                                        return@MioButton
+                                    }
+                                    if (status.requiresSetupCode && setupCode.isBlank()) {
+                                        localError = "请输入服务端终端打印的一次性引导码"
+                                        return@MioButton
+                                    }
+                                    onSetupAdmin(username, password, setupCode)
+                                } else {
+                                    onUnlockAdmin(username, password)
+                                }
+                            },
+                            enabled = !busy && username.isNotBlank() && password.isNotEmpty() && !setupSubmitBlocked,
+                        ) {
+                            Text(if (status.setupRequired) "创建并解锁" else "验证并解锁")
+                        }
+                    }
+                }
+            },
+        )
+    }
+}
+
+@Composable
+internal fun NodeSecurityPasswordCard(
+    busy: Boolean,
+    formResetNonce: Int,
+    onChangePassword: (currentPassword: String, newPassword: String, revokeOthers: Boolean) -> Unit,
+) {
+    var currentPwd by remember { mutableStateOf("") }
+    var newPwd by remember { mutableStateOf("") }
+    var confirmPwd by remember { mutableStateOf("") }
+    var revokeOthers by remember { mutableStateOf(true) }
+    var localError by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(formResetNonce) {
+        if (formResetNonce > 0) {
+            currentPwd = ""
+            newPwd = ""
+            confirmPwd = ""
+            localError = null
+        }
+    }
+
+    CardGroup(title = { Text("修改管理员密码") }) {
+        item(
+            headlineContent = {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = MaterialTheme.mioSpacing.xs),
+                    verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.s),
+                ) {
+                    EditorTextField(
+                        value = currentPwd,
+                        onValueChange = { currentPwd = it; localError = null },
+                        label = "当前密码",
+                        enabled = !busy,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    EditorTextField(
+                        value = newPwd,
+                        onValueChange = { newPwd = it; localError = null },
+                        label = "新密码（至少 8 位）",
+                        enabled = !busy,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    EditorTextField(
+                        value = confirmPwd,
+                        onValueChange = { confirmPwd = it; localError = null },
+                        label = "确认新密码",
+                        enabled = !busy,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (localError != null) {
+                        Text(
+                            text = localError.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.styleColors.colorScheme.error,
+                        )
+                    }
+                    MioButton(
+                        onClick = {
+                            if (newPwd.length < 8) {
+                                localError = "新密码至少 8 位"
+                                return@MioButton
+                            }
+                            if (newPwd != confirmPwd) {
+                                localError = "两次输入的新密码不一致"
+                                return@MioButton
+                            }
+                            onChangePassword(currentPwd, newPwd, revokeOthers)
+                        },
+                        enabled = !busy && currentPwd.isNotEmpty() && newPwd.isNotEmpty() && confirmPwd.isNotEmpty(),
+                    ) { Text("保存新密码") }
+                }
+            },
+        )
+        item(
+            headlineContent = { Text("同时下线其他已登录网页设备") },
+            trailingContent = {
+                MioSwitch(
+                    checked = revokeOthers,
+                    onCheckedChange = { revokeOthers = it },
+                    enabled = !busy,
+                )
+            },
+        )
+    }
+}

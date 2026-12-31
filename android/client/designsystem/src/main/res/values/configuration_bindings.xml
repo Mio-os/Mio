@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="binding_section_prompt">提示词注入分区</string>
+    <string name="binding_section_calls">调用绑定</string>
+    <string name="binding_section_agent">Agent</string>
+    <string name="binding_none">未绑定</string>
+    <string name="binding_unavailable">已绑定的资源不可用</string>
+    <string name="binding_assistant">助手</string>
+    <string name="binding_assistant_description">挂载的角色卡（人设），提供设定提示词与开场白</string>
+    <string name="binding_preset">预设</string>
+    <string name="binding_preset_description">格式化注入请求</string>
+    <string name="binding_regex">显示正则</string>
+    <string name="binding_regex_description">仅作用于气泡展示换肤，不修改发给 AI 的内容</string>
+    <string name="binding_image_model">简单生图模型</string>
+    <string name="binding_image_model_description">生成图片时使用此模型</string>
+    <string name="binding_compress_model">压缩模型</string>
+    <string name="binding_compress_model_description">留空则默认使用当前聊天模型，指定后优先使用该模型</string>
+    <string name="binding_flow">流程图</string>
+    <string name="binding_flow_description">切到流程模式时运行此流程</string>
+    <string name="binding_knowledge">知识库</string>
+    <string name="binding_knowledge_description">检索资料时搜索此知识库</string>
+    <string name="binding_workspace">Linux 容器</string>
+    <string name="binding_workspace_description">为命令执行提供独立的 Linux 容器与工具链环境</string>
+    <string name="binding_advanced_image">高级图片配置</string>
+    <string name="binding_advanced_image_description">仅用于高级生图工具，与简单生图模型独立</string>
+    <string name="binding_video">视频生成配置</string>
+    <string name="binding_video_description">用于视频生成工具</string>
+</resources>

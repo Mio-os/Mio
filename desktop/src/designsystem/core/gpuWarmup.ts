@@ -1,0 +1,125 @@
+import { Z_LAYER } from "./layers";
+import { isSafeStyleKitCssValue } from "./styleKitCssCompiler";
+import { getAllStylePacks } from "./stylePackRegistry";
+
+export interface GpuWarmupOptions {
+  timeoutMs?: number;
+}
+
+export interface GpuWarmupResult {
+  timedOut: boolean;
+}
+
+const DEFAULT_GPU_WARMUP_TIMEOUT_MS = 600;
+
+/**
+ * Windows WebView2 / Chromium GPU 合成层、毛玻璃着色器与字体字形表冷启动预热器：
+ * 挂载幽灵合成宿主 3 帧 `requestAnimationFrame` 后卸载，硬超时 600ms 不阻塞首屏。
+ */
+export function runGpuCompositorWarmup(
+  options?: GpuWarmupOptions,
+): Promise<GpuWarmupResult> {
+  if (typeof window === "undefined" || typeof document === "undefined" || !document.body) {
+    return Promise.resolve({ timedOut: false });
+  }
+
+  const rawTimeout = options?.timeoutMs ?? DEFAULT_GPU_WARMUP_TIMEOUT_MS;
+  const timeoutMs =
+    Number.isFinite(rawTimeout) && rawTimeout >= 0
+      ? rawTimeout
+      : DEFAULT_GPU_WARMUP_TIMEOUT_MS;
+
+  return new Promise<GpuWarmupResult>((resolve) => {
+    let settled = false;
+    let rafId = 0;
+    let timerId: number | null = null;
+
+    const container = document.createElement("div");
+    container.setAttribute("data-mio-gpu-warmup", "true");
+    container.setAttribute("aria-hidden", "true");
+    const warmupZIndex = Z_LAYER.toast + 10;
+    container.style.cssText = `position:fixed;left:0;top:0;width:280px;height:220px;z-index:${warmupZIndex};background:var(--mio-bg);opacity:0.005;pointer-events:none;overflow:hidden;`;
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "mio-modal-backdrop";
+    backdrop.style.cssText = "position:absolute;inset:0;";
+    container.appendChild(backdrop);
+
+    const panel = document.createElement("div");
+    panel.className = "mio-slot-control-raised rounded-mio-xl";
+    panel.style.cssText = "position:absolute;left:8px;top:8px;width:264px;height:204px;";
+    container.appendChild(panel);
+
+    const floatNode = document.createElement("div");
+    floatNode.className = "mio-slot-dialog-surface rounded-mio-xl";
+    floatNode.style.cssText =
+      "position:absolute;left:16px;top:16px;width:220px;height:140px;border-radius:16px;transform:translate3d(0,0,0) scale(0.92);will-change:transform,opacity;";
+    container.appendChild(floatNode);
+
+    const pill = document.createElement("div");
+    pill.className = "mio-slot-pill rounded-mio-pill";
+    pill.style.cssText = "position:absolute;left:16px;bottom:16px;width:120px;height:32px;";
+    container.appendChild(pill);
+
+    const warmedFonts = new Set<string>();
+    for (const pack of getAllStylePacks()) {
+      const candidates = [pack.tokens.typography.fontFamily, pack.tokens.typography.monoFontFamily];
+      for (const stack of candidates) {
+        if (!isSafeStyleKitCssValue(stack)) continue;
+        const cleanStack = stack.trim();
+        if (warmedFonts.has(cleanStack)) continue;
+        warmedFonts.add(cleanStack);
+        const span = document.createElement("span");
+        span.textContent = "AaBb0123模型提供商";
+        span.style.position = "absolute";
+        span.style.left = "0";
+        span.style.top = "0";
+        span.style.fontSize = "12px";
+        span.style.fontFamily = cleanStack;
+        container.appendChild(span);
+      }
+    }
+
+    const finish = (timedOut: boolean) => {
+      if (settled) return;
+      settled = true;
+      if (rafId) {
+        window.cancelAnimationFrame(rafId);
+        rafId = 0;
+      }
+      if (timerId !== null) {
+        window.clearTimeout(timerId);
+        timerId = null;
+      }
+      if (container.parentNode) {
+        container.parentNode.removeChild(container);
+      }
+      resolve({ timedOut });
+    };
+
+    document.body.appendChild(container);
+    void container.offsetHeight;
+
+    timerId = window.setTimeout(() => {
+      finish(true);
+    }, timeoutMs);
+
+    if (typeof window.requestAnimationFrame !== "function") {
+      finish(false);
+      return;
+    }
+
+    rafId = window.requestAnimationFrame(() => {
+      if (settled) return;
+      rafId = window.requestAnimationFrame(() => {
+        if (settled) return;
+        floatNode.style.transform = "translate3d(0,0,0) scale(1)";
+        floatNode.style.borderRadius = "20px";
+        void container.offsetHeight;
+        rafId = window.requestAnimationFrame(() => {
+          finish(false);
+        });
+      });
+    });
+  });
+}

@@ -1,0 +1,20 @@
+[package]
+name = "mio-prompt"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+chrono.workspace = true
+fancy-regex.workspace = true
+mio-llm.workspace = true
+mio-model.workspace = true
+rand.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

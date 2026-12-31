@@ -1,0 +1,62 @@
+{
+  "id": "vercel_gateway",
+  "displayName": "Vercel AI Gateway",
+  "entry": "main.js",
+  "permissions": [
+    "http:ai-gateway.vercel.sh"
+  ],
+  "settings": [
+    {
+      "key": "api_key",
+      "label": "API Key",
+      "type": "secret",
+      "description": "Vercel AI Gateway 的 API Key（Bearer 令牌）",
+      "required": true
+    },
+    {
+      "key": "model",
+      "label": "网关模型（可选）",
+      "type": "text",
+      "description": "用于调度 Vercel AI Gateway 检索工具的模型 ID，默认 alibaba/qwen3.7-flash，可按需修改。",
+      "default": "alibaba/qwen3.7-flash"
+    }
+  ],
+  "tools": [
+    {
+      "name": "vercel_search",
+      "description": "通过 Vercel AI Gateway 搜索公开网页，返回整理后的结果及可用来源。",
+      "access": "read",
+      "timeoutMs": 60000,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "搜索关键词（1–128 个字符）"
+          }
+        },
+        "required": ["query"]
+      }
+    },
+    {
+      "name": "vercel_fetch",
+      "description": "通过 Vercel AI Gateway 读取已知网址，返回网页内容摘要及来源。",
+      "access": "read",
+      "timeoutMs": 60000,
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 8192,
+            "description": "带主机名且无账号密码的 HTTP(S) 网址"
+          }
+        },
+        "required": ["url"]
+      }
+    }
+  ]
+}

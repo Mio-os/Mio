@@ -1,0 +1,61 @@
+{
+  "id": "parallel_review",
+  "displayName": "多路并行分析与审校",
+  "entry": "main.js",
+  "permissions": [
+    "agent.hooks",
+    "llm.complete",
+    "agent.run_task"
+  ],
+  "settings": [
+    {
+      "key": "enable_before",
+      "label": "启用前置并行提取",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "enable_after",
+      "label": "启用后置质量审校",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "use_run_task",
+      "label": "第二路使用隔离 Agent 子任务",
+      "type": "boolean",
+      "description": "开启后第二路改用 mio.agent.runTask，支持多步推理",
+      "default": "false"
+    },
+    {
+      "key": "helper_model_id",
+      "label": "辅助模型 ID（可选）",
+      "type": "text",
+      "description": "留空默认沿用当前系统默认模型"
+    },
+    {
+      "key": "min_reply_chars",
+      "label": "触发审校的最短回复字数",
+      "type": "text",
+      "default": "20"
+    }
+  ],
+  "hooks": [
+    {
+      "event": "turn.before",
+      "handler": "on_before_turn",
+      "priority": 50,
+      "attachment": "opt_in",
+      "label": "多路并行前置提取",
+      "timeoutMs": 90000
+    },
+    {
+      "event": "turn.after",
+      "handler": "on_after_turn",
+      "priority": 50,
+      "attachment": "opt_in",
+      "label": "回复质量审校",
+      "timeoutMs": 60000
+    }
+  ]
+}

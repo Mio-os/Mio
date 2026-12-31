@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "moegirl",
+  "version": "1.0.0",
+  "description": "萌娘百科官方检索插件：提供条目搜索、页面正文与目录读取、指定段落与模板提取能力。"
+}

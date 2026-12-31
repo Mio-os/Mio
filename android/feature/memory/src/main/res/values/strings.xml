@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 记忆三级同构「记忆」（全局 = 设置页入口 / 助手 = 助手详情·功能配置第三项 / 会话 = 聊天配置面板；标题都叫「记忆」） -->
+    <string name="memory_title">记忆</string>
+    <string name="memory_title_workspace">工作区记忆</string>
+    <string name="memory_title_workspace_named">工作区记忆 · %1$s</string>
+    <string name="memory_tab_add_file">新建记忆文件</string>
+    <string name="memory_create_file_title">新建记忆文件</string>
+    <string name="memory_create_file_label_profile">文件名（记入用户画像）</string>
+    <string name="memory_create_file_label_world">文件名（记入综合记忆）</string>
+    <string name="memory_create_file_confirm">创建</string>
+    <string name="memory_create_file_cancel">取消</string>
+    <string name="memory_empty">暂无</string>
+
+    <!-- 助手记忆页（三级同构：两页签「角色画像 / 综合记忆」，标题同全局页就叫「记忆」） -->
+    <string name="assistant_memory_tab_view">用户画像</string>
+    <string name="assistant_memory_tab_comprehensive">综合记忆</string>
+    <string name="assistant_memory_create_label_view">文件名（记入用户画像）</string>
+    <string name="assistant_memory_create_label_comprehensive">文件名（记入综合记忆）</string>
+
+    <!-- 会话记忆页（#55：三级同构的会话级薄壳，标题带「本会话」区分） -->
+    <string name="memory_title_session">记忆 · 本会话</string>
+
+    <!-- 记忆文件编辑页 -->
+    <string name="memory_edit_name">文件名</string>
+    <string name="memory_edit_description">描述</string>
+    <string name="memory_edit_aliases">别名（召回用，逗号分隔）</string>
+    <string name="memory_edit_aliases_hint">吃, 饮食习惯</string>
+    <string name="memory_edit_body">正文</string>
+    <string name="memory_edit_bytes">%1$d / 49152 字节</string>
+    <string name="memory_edit_save">保存</string>
+    <string name="memory_edit_saved">已保存</string>
+
+    <!-- 删除记忆文件（唯一入口 = 列表行三点 → 动作弹层 → 确认弹窗） -->
+    <string name="memory_delete">删除</string>
+    <string name="memory_delete_title">删除记忆文件</string>
+    <string name="memory_delete_message">「%1$s」将被永久删除，此操作不可恢复。</string>
+
+    <!-- 注入池（常驻开关 + 拖拽排序）：决定哪些文件进 {{memory_*}}/{{profile_*}} 六宏的池 -->
+    <string name="memory_pin_switch">常驻注入</string>
+
+    <!-- 自动提取配置（全局 / 助手 / 会话三域共用） -->
+    <string name="memory_extract_title">自动提取</string>
+    <string name="memory_extract_auto">自动提取</string>
+    <string name="memory_extract_model">提取模型</string>
+    <string name="memory_extract_model_follow">跟随聊天模型</string>
+    <string name="memory_extract_preset">提取预设</string>
+    <string name="memory_extract_preset_none">未选择</string>
+</resources>

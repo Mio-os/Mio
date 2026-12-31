@@ -1,0 +1,109 @@
+package com.mine.mio.feature.memory.component
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.CardGroupScope
+import com.mine.mio.core.designsystem.component.EntityIcon
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.MemoryCategory
+import com.mine.mio.core.model.MemoryFile
+import com.mine.mio.feature.memory.R
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import com.mine.mio.core.designsystem.component.MioSwitch
+
+// 记忆文件行集（全局/助手/会话复用）：EntityCard 行 + 行尾「常驻」开关 + 日期。
+// onTogglePin 非 null 时行尾出现常驻开关——只影响注入池归属，不改变文件与排序。
+internal fun CardGroupScope.memoryFileItems(
+    files: List<MemoryFile>,
+    onFileClick: (MemoryFile) -> Unit,
+    onTogglePin: ((MemoryFile, Boolean) -> Unit)? = null,
+) {
+    files.forEach { file ->
+        item(
+            onClick = { onFileClick(file) },
+            leadingContent = { EntityIcon(name = file.name) },
+            headlineContent = { Text(file.name) },
+            supportingContent = if (file.description.isBlank()) null else {
+                { Text(file.description) }
+            },
+            trailingContent = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(PinTrailingSpacing),
+                ) {
+                    onTogglePin?.let { toggle ->
+                        PinSwitch(file = file, onToggle = toggle)
+                    }
+                    Text(
+                        text = file.updatedAt.toDateString(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.textColors.tertiary,
+                    )
+                }
+            },
+        )
+    }
+}
+
+// 常驻开关（注入池归属）：行内 Switch 自消费点击，带无障碍描述。
+@Composable
+internal fun PinSwitch(file: MemoryFile, onToggle: (MemoryFile, Boolean) -> Unit) {
+    val desc = stringResource(R.string.memory_pin_switch)
+    MioSwitch(
+        checked = file.pinned,
+        onCheckedChange = { onToggle(file, it) },
+        modifier = Modifier.semantics { contentDescription = desc },
+    )
+}
+
+// 行尾开关与日期间距（私有尺寸）
+private val PinTrailingSpacing = 8.dp
+
+private val dateFormatter = DateTimeFormatter.ofPattern("MM-dd")
+
+private fun Long.toDateString(): String =
+    Instant.ofEpochMilli(this).atZone(ZoneId.systemDefault()).toLocalDate().format(dateFormatter)
+
+@Preview(showBackground = true)
+@Composable
+private fun MemoryFileItemsPreview() {
+    MioTheme {
+        CardGroup {
+            memoryFileItems(
+                files = listOf(
+                    MemoryFile(
+                        category = MemoryCategory.PROFILE,
+                        name = "饮食",
+                        content = "---\nname: 饮食\n---\n- 不吃香菜",
+                        description = "口味偏好",
+                        updatedAt = System.currentTimeMillis(),
+                        pinned = true,
+                    ),
+                    MemoryFile(
+                        category = MemoryCategory.PROFILE,
+                        name = "作息",
+                        content = "---\nname: 作息\n---\n- 早睡",
+                        description = "作息习惯",
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                ),
+                onFileClick = { },
+                onTogglePin = { _, _ -> },
+            )
+        }
+    }
+}

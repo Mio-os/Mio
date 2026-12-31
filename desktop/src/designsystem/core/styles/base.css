@@ -1,0 +1,348 @@
+/* Mio 桌面端全局基础重置、原生选区纪律、键盘焦点护栏与滚动条体系 */
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--mio-bg);
+  color: var(--mio-text);
+  font-family: var(--mio-font-ui);
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    background-color var(--mio-color-transition-duration) ease,
+    color var(--mio-color-transition-duration) ease;
+}
+
+/* 桌面端原生选区铁律：外壳与背景默认禁止拖选，仅对正文、思考、代码、日志与输入框放行 */
+input,
+textarea,
+pre,
+[contenteditable="true"],
+.select-text,
+.mio-markdown,
+.mio-markdown *,
+.mio-selectable,
+.mio-selectable * {
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--mio-accent) 28%, transparent);
+  color: inherit;
+}
+
+/* 桌面端按钮与表单控件焦点收口：彻底接管 WebView2 原生粗黑框，仅 Tab 键盘导航显示柔和主题光环 */
+button:focus,
+button:focus-visible,
+[role="button"]:focus,
+[role="button"]:focus-visible,
+a:focus,
+a:focus-visible,
+summary:focus,
+summary:focus-visible,
+[tabindex]:focus,
+[tabindex]:focus-visible,
+.mio-slider:focus,
+.mio-slider:focus-visible,
+input[type="checkbox"]:focus,
+input[type="checkbox"]:focus-visible {
+  outline: none;
+}
+
+:root[data-keyboard-nav="true"] button:focus-visible,
+:root[data-keyboard-nav="true"] [role="button"]:focus-visible,
+:root[data-keyboard-nav="true"] a:focus-visible,
+:root[data-keyboard-nav="true"] summary:focus-visible,
+:root[data-keyboard-nav="true"] [tabindex]:focus-visible,
+:root[data-keyboard-nav="true"] .mio-slider:focus-visible,
+:root[data-keyboard-nav="true"] input[type="checkbox"]:focus-visible {
+  --_focus-ring-w: 1.5px;
+  outline: var(--_focus-ring-w) solid color-mix(in srgb, var(--mio-accent) 48%, transparent);
+  outline-offset: var(--mio-space-2xs);
+}
+
+.font-mono {
+  font-family: var(--mio-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+code,
+kbd,
+samp,
+pre {
+  font-family: var(--mio-font-mono);
+}
+
+/* 纯 CSS 明暗响应式单色/双变体品牌图标（零 JS 订阅，React.memo 内部切换主题即刻生效） */
+:root[data-mode="dark"] img.mio-monochrome-icon {
+  filter: invert(1);
+}
+svg.mio-monochrome-icon {
+  color: var(--mio-text);
+  filter: none;
+}
+:root[data-mode="dark"] .mio-light-only {
+  display: none;
+}
+:root:not([data-mode="dark"]) .mio-dark-only {
+  display: none;
+}
+
+/* 细腻滚动条（全局基线） */
+::-webkit-scrollbar {
+  width: var(--mio-space-sm);
+  height: var(--mio-space-sm);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--mio-text-muted) 24%, transparent);
+  border-radius: var(--mio-radius-pill);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--mio-text-muted) 44%, transparent);
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* 顶栏下方内容滚动区顶部微羽化遮罩（不遮挡右侧滚动条，彻底杜绝内容穿入顶栏双凸耳与窗口三键） */
+.mio-scroll-top-fade {
+  --_fade-h: 14px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0px, black var(--_fade-h));
+  mask-image: linear-gradient(to bottom, transparent 0px, black var(--_fade-h));
+}
+
+/* 隐藏态后台标签页彻底剥离遮罩，避免离屏 DOM 残留 mask-image 合成层 */
+[aria-hidden="true"] .mio-scroll-top-fade {
+  -webkit-mask-image: none;
+  mask-image: none;
+}
+
+/* 聊天主时间线轻量顶部微羽化覆盖条（替代整容器 mask-image，消除每帧整屏 DstIn 离屏 RenderPass） */
+.mio-scroll-top-fade-overlay {
+  --_fade-h: 14px;
+  top: var(--mio-top-bar-inset);
+  right: var(--mio-space-sm);
+  height: var(--_fade-h);
+  background: linear-gradient(to bottom, var(--mio-top-fade-color, var(--mio-bg)) 0%, transparent 100%);
+}
+
+/* 单条聊天消息行安全隔离：仅启用 layout + style containment（严禁 content-visibility: auto 以防 Chromium 滚动锚点回弹） */
+.mio-message-row {
+  position: relative;
+  contain: layout style;
+}
+
+.mio-message-row:hover,
+.mio-message-row:focus-within {
+  z-index: 1;
+}
+
+/* 侧边栏/紧凑浮层无滚动条（保留滚轮与触控板顺滑滚动，零占宽、零横向抖动） */
+.mio-scroll-hidden {
+  scrollbar-width: none;
+}
+.mio-scroll-hidden::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+/* 主内容区隐身占位滚动条（恒定预留透明轨道，内容展开可滚时 0px 横移；悬停才柔和显形） */
+.mio-scroll-reserved {
+  overflow-y: scroll;
+  overflow-x: hidden;
+}
+.mio-scroll-reserved::-webkit-scrollbar {
+  width: var(--mio-space-sm);
+  height: var(--mio-space-sm);
+}
+.mio-scroll-reserved::-webkit-scrollbar-track {
+  background: transparent;
+}
+.mio-scroll-reserved::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: var(--mio-radius-pill);
+}
+.mio-scroll-reserved:hover::-webkit-scrollbar-thumb {
+  background: color-mix(in srgb, var(--mio-text-muted) 28%, transparent);
+}
+.mio-scroll-reserved::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--mio-text-muted) 48%, transparent);
+}
+
+/* 悬停显形 / 触屏常显统一原语（桌面精细指针悬停才显形且隐藏时禁止盲点，触屏粗指针默认柔和常显） */
+@media (hover: hover) and (pointer: fine) {
+  .mio-hover-reveal {
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--mio-motion-fast) ease;
+  }
+  .group:hover .mio-hover-reveal,
+  .group:focus-within .mio-hover-reveal,
+  .mio-hover-reveal:focus-within {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+@media (hover: none), (pointer: coarse) {
+  .mio-hover-reveal {
+    opacity: 0.92;
+    pointer-events: auto;
+  }
+}
+
+/* 触屏设备防 iOS Safari 自动放大、禁用隐形拖拽条（紧凑按钮触控热区扩展收口于 controls.css @layer components） */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  textarea {
+    font-size: var(--mio-text-lg);
+  }
+  .mio-chat-composer-input {
+    font-size: max(var(--mio-text-lg), var(--mio-chat-font-size));
+  }
+  .mio-col-resize-handle,
+  .mio-edge-resize-handle {
+    display: none;
+  }
+}
+
+/* 回合顶栏「流程」胶囊、运行脉冲与正文锚点跳转高亮（私有 --_* 变量收口尺寸，遵守无障碍动效降级） */
+.mio-turn-process-pill {
+  --_pill-max-w: 152px;
+  max-width: var(--_pill-max-w);
+  min-height: var(--mio-control-h-sm);
+}
+
+@media (min-width: 640px) {
+  .mio-turn-process-pill {
+    --_pill-max-w: 240px;
+  }
+}
+
+@keyframes mio-turn-pill-pulse {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.45;
+  }
+}
+
+.mio-turn-pill-pulse {
+  animation: mio-turn-pill-pulse 1.6s ease-in-out infinite;
+}
+
+.mio-turn-pill-dot {
+  display: none;
+  --_dot-size: 6px;
+  width: var(--_dot-size);
+  height: var(--_dot-size);
+  border-radius: var(--mio-radius-pill);
+  background: var(--mio-accent);
+  flex-shrink: 0;
+}
+
+@keyframes mio-prose-anchor-flash {
+  0% {
+    box-shadow: 0 0 0 var(--mio-border-strong) color-mix(in srgb, var(--mio-accent) 72%, transparent);
+    background-color: color-mix(in srgb, var(--mio-accent) 12%, transparent);
+  }
+  100% {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+.mio-prose-anchor-flash {
+  animation: mio-prose-anchor-flash 1.1s var(--mio-ease-out) 1;
+}
+
+/* 零过渡瞬态风格包（data-motion-mode="instant"）：一键归零全部动效变量并抑制全局过渡与动画 */
+:root[data-motion-mode="instant"],
+:root[data-style-kit][data-motion-mode="instant"] {
+  --mio-motion-fast: 0ms;
+  --mio-motion-normal: 0ms;
+  --mio-motion-slow: 0ms;
+  --mio-press-duration: 0ms;
+  --mio-view-fade-duration: 0ms;
+  --mio-color-transition-duration: 0ms;
+}
+
+:root[data-motion-mode="instant"],
+:root[data-motion-mode="instant"] *,
+:root[data-motion-mode="instant"] *::before,
+:root[data-motion-mode="instant"] *::after {
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+  animation-duration: 0ms !important;
+  animation-delay: 0ms !important;
+  animation-iteration-count: 1 !important;
+  scroll-behavior: auto !important;
+}
+
+:root[data-motion-mode="instant"] .mio-turn-pill-pulse {
+  display: none;
+  animation: none;
+}
+
+:root[data-motion-mode="instant"] .mio-turn-pill-dot {
+  display: inline-block;
+}
+
+:root[data-motion-mode="instant"] .mio-prose-anchor-flash {
+  animation: none;
+  outline: var(--mio-border-strong) solid color-mix(in srgb, var(--mio-accent) 60%, transparent);
+  outline-offset: var(--mio-space-2xs);
+}
+
+:root[data-motion-mode="instant"]:not([data-press-feedback="hard_offset"])
+  .mio-tactile:active:not(:disabled) {
+  transform: none;
+}
+
+/* M3 Expressive 弹性动效范式：消费风格包注入的弹簧过冲缓动曲线 */
+:root[data-motion-mode="expressive"] .mio-prose-anchor-flash {
+  animation-timing-function: var(--mio-ease-out);
+}
+
+:root[data-motion-mode="expressive"] .mio-swatch-pill,
+:root[data-motion-mode="expressive"] .mio-ink-pill {
+  transition-timing-function: var(--mio-ease-out);
+}
+
+/* 机械阶跃动效范式（data-motion-mode="stepped"）：所有微交互与过渡锁定 3 帧硬阶跃 */
+:root[data-motion-mode="stepped"] *,
+:root[data-motion-mode="stepped"] *::before,
+:root[data-motion-mode="stepped"] *::after {
+  transition-timing-function: steps(3, end);
+  animation-timing-function: steps(3, end);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mio-turn-pill-pulse {
+    display: none;
+    animation: none;
+  }
+  .mio-turn-pill-dot {
+    display: inline-block;
+  }
+  .mio-prose-anchor-flash {
+    animation: none;
+    outline: var(--mio-border-strong) solid color-mix(in srgb, var(--mio-accent) 60%, transparent);
+    outline-offset: var(--mio-space-2xs);
+  }
+}

@@ -1,0 +1,65 @@
+{
+  "id": "hanime",
+  "displayName": "Hanime1",
+  "entry": "main.js",
+  "permissions": [
+    "http:hanime1.me",
+    "http:www.hanime1.me"
+  ],
+  "settings": [
+    {
+      "key": "cookie",
+      "label": "Hanime1 Cookie",
+      "type": "secret",
+      "description": "可选：用于通过 Cloudflare 验证的浏览器 Cookie（含 cf_clearance），如遇 403/503 拦截可在此粘贴。"
+    }
+  ],
+  "tools": [
+    {
+      "name": "hanime_search",
+      "description": "Hanime 平台动漫搜索，支持按关键词、类型、排序、时长与分页筛选返回列表。",
+      "access": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "搜索关键词，留空 = 按筛选条件浏览"
+          },
+          "genre": {
+            "type": "string",
+            "description": "影片类型，默认不限"
+          },
+          "sort": {
+            "type": "string",
+            "description": "排序方式，默认站点排序"
+          },
+          "duration": {
+            "type": "string",
+            "description": "影片时长，默认不限"
+          },
+          "page": {
+            "type": "integer",
+            "description": "页码，默认 1",
+            "default": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "hanime_details",
+      "description": "按视频链接或 ID 获取 Hanime1 视频详情、播放链接及标签信息。",
+      "access": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "video": {
+            "type": "string",
+            "description": "视频链接或纯数字 ID"
+          }
+        },
+        "required": ["video"]
+      }
+    }
+  ]
+}

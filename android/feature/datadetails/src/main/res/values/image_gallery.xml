@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="image_gallery_empty">暂无</string>
+    <string name="image_gallery_error">无法读取图片列表</string>
+    <string name="image_gallery_image_loading">图片加载中</string>
+    <string name="image_gallery_image_load_failed">图片加载失败</string>
+    <string name="image_gallery_retry">重试</string>
+    <string name="image_gallery_add">导入图片</string>
+    <string name="image_gallery_select">选择</string>
+    <string name="image_gallery_select_unused">选未引用</string>
+    <string name="image_gallery_cancel">取消</string>
+    <string name="image_gallery_delete">删除</string>
+    <string name="image_gallery_delete_count">删除 %1$d 张图片</string>
+    <string name="image_gallery_delete_effect">移除图库中的图片和本机原图。%1$d 个会话仍会保留消息并显示「图片已删除」。云端副本按原存储策略保留。</string>
+    <string name="image_gallery_action_failed">有 %1$d 项图片操作未完成，请重试。</string>
+</resources>

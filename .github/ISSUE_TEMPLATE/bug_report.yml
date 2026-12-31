@@ -1,0 +1,38 @@
+name: Bug 反馈
+description: 报告程序缺陷、崩溃、协议异常或文档漂移
+labels: ["bug"]
+body:
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 影响端 / 模块
+      options:
+        - Rust 真核 (core)
+        - Android 客户端
+        - Desktop / Web 外壳
+        - 官网与分发站 (website)
+        - 文档 / 门禁工具 (docs / tools)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 简述观察到的异常现象与期望行为
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. ...
+        2. ...
+        3. 观察到 ...
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 报错信息 / 日志（注意脱敏 API Key 与令牌）
+      render: text

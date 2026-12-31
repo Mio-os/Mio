@@ -1,0 +1,109 @@
+package com.mine.mio.feature.automation.component
+
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import com.mine.mio.core.designsystem.component.CardGroup
+import com.mine.mio.core.designsystem.component.SegmentedChoiceRow
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.AutomationPosition
+import com.mine.mio.core.model.AutomationTask
+import com.mine.mio.core.model.AutomationTrigger
+import com.mine.mio.core.model.ExecutionKind
+import com.mine.mio.core.model.hasTimeTrigger
+import com.mine.mio.feature.automation.R
+import com.mine.mio.feature.automation.executionLabel
+
+private val ExecutionTypes = listOf(ExecutionKind.CHILD, ExecutionKind.INJECT)
+private val ReturnOptions = listOf(true, false)
+
+internal data class ExecutionOptions(
+    val usesTimeOnly: Boolean,
+    val position: AutomationPosition?,
+    val canChangePosition: Boolean,
+    val returnResult: Boolean,
+    val canChangeReturn: Boolean,
+    val canReturn: Boolean,
+)
+
+internal fun executionOptions(task: AutomationTask, executionSelected: Boolean): ExecutionOptions {
+    val hasTime = task.hasTimeTrigger()
+    val timeOnly = hasTime && task.triggers.none { it is AutomationTrigger.Rounds }
+    val fixedReturn = task.execution == ExecutionKind.CHILD && hasTime && task.anchorType == "GLOBAL"
+    return ExecutionOptions(
+        usesTimeOnly = timeOnly,
+        position = when {
+            timeOnly -> null
+            !executionSelected -> AutomationPosition.AFTER_REPLY
+            else -> task.position
+        },
+        canChangePosition = executionSelected && !timeOnly,
+        returnResult = executionSelected && task.returnResult,
+        canChangeReturn = executionSelected,
+        canReturn = !fixedReturn,
+    )
+}
+
+@Composable
+internal fun ExecutionSection(
+    task: AutomationTask,
+    executionSelected: Boolean,
+    onPick: (ExecutionKind) -> Unit,
+    onPosition: (AutomationPosition) -> Unit,
+    onReturn: (Boolean) -> Unit,
+) {
+    val options = executionOptions(task, executionSelected)
+    CardGroup(title = { Text(stringResource(R.string.automation_execution_label)) }) {
+        item(headlineContent = {
+            SegmentedChoiceRow(
+                options = ExecutionTypes,
+                selected = task.execution.takeIf { executionSelected },
+                onSelect = onPick,
+                label = { executionLabel(it) },
+            )
+        })
+        item(
+            headlineContent = { Text(stringResource(R.string.automation_position_label)) },
+            supportingContent = { ExecutionPosition(options, onPosition) },
+        )
+        item(
+            headlineContent = { Text(stringResource(R.string.automation_return_label)) },
+            supportingContent = {
+                SegmentedChoiceRow(
+                    options = ReturnOptions,
+                    selected = options.returnResult,
+                    onSelect = onReturn,
+                    selectable = { options.canChangeReturn && (!it || options.canReturn) },
+                    label = { stringResource(if (it) R.string.automation_return else R.string.automation_no_return) },
+                )
+            },
+        )
+    }
+}
+
+@Composable
+private fun ExecutionPosition(options: ExecutionOptions, onPosition: (AutomationPosition) -> Unit) {
+    if (options.usesTimeOnly) {
+        Text(stringResource(R.string.automation_position_timed))
+    } else {
+        SegmentedChoiceRow(
+            options = AutomationPosition.entries,
+            selected = options.position,
+            onSelect = onPosition,
+            selectable = { options.canChangePosition },
+            label = { stringResource(if (it == AutomationPosition.BEFORE_REPLY)
+                R.string.automation_before_run else R.string.automation_after_run) },
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun AutomationExecutionSectionPreview() {
+    MioTheme {
+        androidx.compose.foundation.layout.Column {
+            ExecutionSection(AutomationTask("", "", anchorType = "", anchorId = ""), false, {}, {}, {})
+        }
+    }
+}

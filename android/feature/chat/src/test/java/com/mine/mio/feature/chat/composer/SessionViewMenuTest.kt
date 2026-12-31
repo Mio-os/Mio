@@ -1,0 +1,14 @@
+package com.mine.mio.feature.chat.composer
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class SessionViewMenuTest {
+    @Test
+    fun `workspace path keeps root and first level and abbreviates deeper directories`() {
+        assertEquals("/", compactWorkspacePath("/"))
+        assertEquals("/testwork", compactWorkspacePath("/testwork"))
+        assertEquals(".../dir", compactWorkspacePath("/work/dir"))
+        assertEquals(".../dir", compactWorkspacePath("/root/mine/work/dir"))
+    }
+}

@@ -1,0 +1,43 @@
+# Mio Git 忽略清单（政策详版 = docs/guides/ops-and-build.md：主干已绑定私有远端、每任务收尾一提交）
+# 只在仓库根维护这一份；改本文件同步核对 docs/guides/ops-and-build.md。
+
+# ── Gradle / Kotlin / Rust / Tauri 构建产物与缓存（全部可重建）──────────────
+.gradle/
+.kotlin/
+.cxx/
+build/
+target/
+desktop/dist/
+desktop/src-tauri/gen/
+website/dist/
+website/.env.local
+.impeccable/
+*.tsbuildinfo
+
+# ── 本机环境配置（SDK 绝对路径等，随机器不同）────────────────────────
+local.properties
+
+# ── 运行产物与研究草稿依赖（docs-rules 口径：out/ 不进树；mining/ = 取证草稿）──
+out/
+node_modules/
+*.log
+.tmp_probe/
+.dsh-tmp/
+.dsh-asar-tmp/
+.stmp/
+.stryker-incremental.json
+desktop/reports/
+mutants.out/
+装机包/
+
+# ── 签名密钥（本地磁盘资产，绝不入库——入库后一旦将来推远端即泄露）─────────
+keystore/
+
+# ── IDE / 系统杂物（若出现）────────────────────────────────────────
+.idea/
+*.iml
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+spike_out.txt

@@ -1,0 +1,41 @@
+package com.mine.mio.core.domain.tool
+
+import kotlinx.coroutines.flow.StateFlow
+
+// 后台作业家族类型
+enum class JobKind { SHELL, MCP, MEDIA }
+
+// 提供者声明该作业实际支持的停止动作，避免把本地停止跟踪当作远端取消。
+enum class JobCancelAction { CANCEL, STOP_TRACKING, UNSUPPORTED }
+
+// 标准产物引用箱：上下游机器按结构接货，不靠正则猜自然语言文案。
+data class JobArtifact(
+    val kind: String,
+    val uri: String,
+    val label: String = "",
+)
+
+// 后台作业快照（UI 与模型侧统一只读投影；state = running/finished/failed/cancelled）
+data class BackgroundJobSnapshot(
+    val id: String,
+    val envId: String = "",
+    val command: String = "",
+    val state: String,
+    val startedAt: Long,
+    val finishedAt: Long? = null,
+    val exit: Int? = null,
+    val error: String? = null,
+    val kind: JobKind = JobKind.SHELL,
+    val title: String = command,
+    val sessionId: String? = null,
+    val summary: String = "",
+    val artifacts: List<JobArtifact> = emptyList(),
+    val cancelAction: JobCancelAction = JobCancelAction.CANCEL,
+)
+
+// 后台作业统一可见面（startedAt 降序，新作业在前）。
+interface BackgroundJobCenter {
+    val jobs: StateFlow<List<BackgroundJobSnapshot>>
+    suspend fun readOutput(id: String): String
+    fun cancel(id: String)
+}

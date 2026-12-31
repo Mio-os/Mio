@@ -1,0 +1,35 @@
+[package]
+name = "mio-ffi"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+mio-db.workspace = true
+mio-kernel.workspace = true
+mio-model.workspace = true
+mio-server.workspace = true
+mio-session.workspace = true
+mio-tools.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+mio-platform-desktop.workspace = true
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni.workspace = true
+mio-platform-android.workspace = true
+
+[dev-dependencies]
+reqwest.workspace = true
+uuid.workspace = true
+
+[lints]
+workspace = true

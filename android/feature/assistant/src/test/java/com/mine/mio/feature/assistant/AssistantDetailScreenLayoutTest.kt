@@ -1,0 +1,55 @@
+package com.mine.mio.feature.assistant
+
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.Assistant
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+// 助手详情中枢页 Compose 布局冒烟（Robolectric / JVM）：新建流 / 已落库两分支各钉一条。
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
+class AssistantDetailScreenLayoutTest {
+
+    @get:Rule
+    val compose = createComposeRule()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    private fun content(assistantId: String?, seed: Assistant?) {
+        // VM 在 setContent 之前建好（放组合里会随重组重建）
+        val viewModel = AssistantDetailViewModel(
+            assistantRepo = LayoutAssistantRepository(listOfNotNull(seed)),
+        )
+        if (assistantId != null) viewModel.load(assistantId)
+        compose.setContent {
+            MioTheme {
+                AssistantDetailScreen(assistantId = assistantId, viewModel = viewModel, onBack = {})
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    // 新建流：无 id ⇒ 头部空头像占位 + 三组只读条目。
+    @Test
+    fun `详情页新建流能完成布局`() = content(assistantId = null, seed = null)
+
+    // 已落库：头像 + 名称 + 三组条目。
+    @Test
+    fun `详情页已落库能完成布局`() = content(assistantId = "d1", seed = layoutAssistant(id = "d1"))
+}

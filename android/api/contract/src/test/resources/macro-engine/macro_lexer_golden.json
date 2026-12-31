@@ -1,0 +1,2290 @@
+[
+ {
+  "suite": "MacroLexer > General Macro",
+  "name": "should handle macro only",
+  "input": "{{user}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "user"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > General Macro",
+  "name": "should handle empty macro",
+  "input": "{{}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > General Macro",
+  "name": "should handle macro with leading and trailing whitespace inside",
+  "input": "{{   user   }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "user"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > General Macro",
+  "name": "should handle multiple sequential macros",
+  "input": "{{macro1}}{{macro2}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro1"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   },
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro2"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Nesting",
+  "name": "should handle nested macros",
+  "input": "{{outerMacro {{innerMacro}}}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "outerMacro"
+   },
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "innerMacro"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Nesting",
+  "name": "should handle macros with nested quotation marks",
+  "input": "{{doStuff \"inner {{nested}} string\"}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "doStuff"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "inner"
+   },
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "nested"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   },
+   {
+    "type": "Identifier",
+    "text": "string"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Identifier",
+  "name": "should allow one-character macro identifiers",
+  "input": "{{ a }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "a"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Identifier",
+  "name": "should only capture the first identifier as macro identifier when there are whitespaces between two valid identifiers",
+  "input": "{{ some macro }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "some"
+   },
+   {
+    "type": "Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Identifier",
+  "name": "should allow numerics inside the macro identifier",
+  "input": "{{my2cents}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "my2cents"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Identifier",
+  "name": "should allow capslock macro",
+  "input": "{{SCREAM}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "SCREAM"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Identifier",
+  "name": "should allow dashes in macro identifiers",
+  "input": "{{some-longer-macro}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "some-longer-macro"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Identifier",
+  "name": "should allow underscores as legacy in macro identifiers",
+  "input": "{{legacy_macro}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "legacy_macro"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Identifier > Error Cases (Macro Identifier)",
+  "name": "[Error] should not lex special characters as part of the macro identifier",
+  "input": "{{macro!@#%}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ],
+  "errors": [
+   {
+    "offset": 7,
+    "line": 1,
+    "column": 8,
+    "length": 4,
+    "message": "unexpected character: ->!<- at offset: 7, skipped 4 characters."
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Identifier > Error Cases (Macro Identifier)",
+  "name": "[Error] should not parse invalid chars in macro identifier as valid macro identifier",
+  "input": "{{ma!@#%ro}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "ma"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ],
+  "errors": [
+   {
+    "offset": 4,
+    "line": 1,
+    "column": 5,
+    "length": 6,
+    "message": "unexpected character: ->!<- at offset: 4, skipped 6 characters."
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should tokenize macros with double colons arguments correctly",
+  "input": "{{setvar::myVar::This is Sparta!}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "setvar"
+   },
+   {
+    "type": "Args.DoubleColon",
+    "text": "::"
+   },
+   {
+    "type": "Identifier",
+    "text": "myVar"
+   },
+   {
+    "type": "Args.DoubleColon",
+    "text": "::"
+   },
+   {
+    "type": "Identifier",
+    "text": "This"
+   },
+   {
+    "type": "Identifier",
+    "text": "is"
+   },
+   {
+    "type": "Identifier",
+    "text": "Sparta"
+   },
+   {
+    "type": "Unknown",
+    "text": "!"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle named arguments with key=value syntax",
+  "input": "{{doStuff key=MyValue another=AnotherValue}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "doStuff"
+   },
+   {
+    "type": "Identifier",
+    "text": "key"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "MyValue"
+   },
+   {
+    "type": "Identifier",
+    "text": "another"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "AnotherValue"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle named arguments with quotation marks",
+  "input": "{{getvar key=\"My variable\"}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "getvar"
+   },
+   {
+    "type": "Identifier",
+    "text": "key"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "My"
+   },
+   {
+    "type": "Identifier",
+    "text": "variable"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle capslock argument name identifiers",
+  "input": "{{getvar KEY=big}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "getvar"
+   },
+   {
+    "type": "Identifier",
+    "text": "KEY"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "big"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle argument name identifiers with dashes",
+  "input": "{{dostuff longer-key=value}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "dostuff"
+   },
+   {
+    "type": "Identifier",
+    "text": "longer-key"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "value"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle legacy argument name identifiers",
+  "input": "{{macro legacy_key=blah}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Identifier",
+    "text": "legacy_key"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "blah"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle argument with legacy one colon syntax to start the arguments",
+  "input": "{{roll:1d4}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "roll"
+   },
+   {
+    "type": "Args.Colon",
+    "text": ":"
+   },
+   {
+    "type": "Unknown",
+    "text": "1"
+   },
+   {
+    "type": "Identifier",
+    "text": "d4"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle multiple unnamed arguments in quotation marks",
+  "input": "{{random \"this\" \"and that\" \"and some more\"}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "random"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "this"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "and"
+   },
+   {
+    "type": "Identifier",
+    "text": "that"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "and"
+   },
+   {
+    "type": "Identifier",
+    "text": "some"
+   },
+   {
+    "type": "Identifier",
+    "text": "more"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle named arguments with mixed style",
+  "input": "{{doStuff key=\"My Spaced Value\" otherKey=SingleKey}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "doStuff"
+   },
+   {
+    "type": "Identifier",
+    "text": "key"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "My"
+   },
+   {
+    "type": "Identifier",
+    "text": "Spaced"
+   },
+   {
+    "type": "Identifier",
+    "text": "Value"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "otherKey"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "SingleKey"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle macros with empty named arguments",
+  "input": "{{doStuff key=}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "doStuff"
+   },
+   {
+    "type": "Identifier",
+    "text": "key"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle empty unnamed arguments if quoted",
+  "input": "{{random \"\" \"\"}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "random"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle macros with special characters in arguments",
+  "input": "{{doStuff special chars #!@&*()}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "doStuff"
+   },
+   {
+    "type": "Identifier",
+    "text": "special"
+   },
+   {
+    "type": "Identifier",
+    "text": "chars"
+   },
+   {
+    "type": "Unknown",
+    "text": "#"
+   },
+   {
+    "type": "Unknown",
+    "text": "!"
+   },
+   {
+    "type": "Unknown",
+    "text": "@"
+   },
+   {
+    "type": "Unknown",
+    "text": "&"
+   },
+   {
+    "type": "Unknown",
+    "text": "*"
+   },
+   {
+    "type": "Unknown",
+    "text": "("
+   },
+   {
+    "type": "Unknown",
+    "text": ")"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle long macros with multiple arguments",
+  "input": "{{longMacro arg1=\"value1\" arg2=\"value2\" arg3=\"value3\"}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "longMacro"
+   },
+   {
+    "type": "Identifier",
+    "text": "arg1"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "value1"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "arg2"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "value2"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "arg3"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "value3"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Arguments",
+  "name": "should handle macros with complex argument patterns",
+  "input": "{{complexMacro \"text with {{nested}} content\" key=val}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "complexMacro"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "text"
+   },
+   {
+    "type": "Identifier",
+    "text": "with"
+   },
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "nested"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   },
+   {
+    "type": "Identifier",
+    "text": "content"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "key"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "val"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should support ! flag",
+  "input": "{{!immediate}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "!"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "immediate"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should support ? flag",
+  "input": "{{?lazy}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "?"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "lazy"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should support ~ flag",
+  "input": "{{~reevaluate}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "~"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "reevaluate"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should support / flag",
+  "input": "{{/if}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "/"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "if"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should support legacy # flag",
+  "input": "{{#legacy}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "#"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "legacy"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should allow whitespaces around flags",
+  "input": "{{  !  identifier  }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "!"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "identifier"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should support multiple flags",
+  "input": "{{ ?~lateragain }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "?"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "~"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "lateragain"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should support multiple flags with whitespace",
+  "input": "{{ !#importantvariable }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "!"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "#"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "importantvariable"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should support > filter flag as separate token",
+  "input": "{{>filtered}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.FilterFlag",
+    "text": ">"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "filtered"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should support filter flag combined with other flags",
+  "input": "{{ ! > user }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "!"
+   },
+   {
+    "type": "Macro.FilterFlag",
+    "text": ">"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "user"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers",
+  "name": "should not capture single letter as flag, but as macro identifiers",
+  "input": "{{ a shaaark }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "a"
+   },
+   {
+    "type": "Identifier",
+    "text": "shaaark"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers > \"Error\" Cases (Macro Execution Modifiers)",
+  "name": "should not capture unknown special characters as flag",
+  "input": "{{ @unknown }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Plaintext",
+    "text": "@unknown }}"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "suite": "MacroLexer > Macro Execution Modifiers > \"Error\" Cases (Macro Execution Modifiers)",
+  "name": "should not capture numbers as flag - they are also invalid macro identifiers",
+  "input": "{{ 2 cents }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Plaintext",
+    "text": "2 cents }}"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize local variable shorthand",
+  "input": "{{.myvar}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "myvar"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize global variable shorthand",
+  "input": "{{$myvar}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.GlobalPrefix",
+    "text": "$"
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "myvar"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize variable with hyphen in name",
+  "input": "{{.my-var}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "my-var"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize increment operator",
+  "input": "{{.counter++}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "counter"
+   },
+   {
+    "type": "Var.Increment",
+    "text": "++"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize decrement operator",
+  "input": "{{$counter--}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.GlobalPrefix",
+    "text": "$"
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "counter"
+   },
+   {
+    "type": "Var.Decrement",
+    "text": "--"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize set operator with value",
+  "input": "{{.myvar = hello}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "myvar"
+   },
+   {
+    "type": "Var.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "hello"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize add operator with value",
+  "input": "{{.myvar += 5}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "myvar"
+   },
+   {
+    "type": "Var.PlusEquals",
+    "text": "+="
+   },
+   {
+    "type": "Unknown",
+    "text": "5"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize variable prefix after flags",
+  "input": "{{ !.importantvariable }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Flag",
+    "text": "!"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "importantvariable"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize variable with multiple hyphens",
+  "input": "{{.my-long-var-name}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "my-long-var-name"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize nested macro in variable value",
+  "input": "{{.myvar = Hello {{user}}}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "myvar"
+   },
+   {
+    "type": "Var.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "Hello"
+   },
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "user"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize variable shorthand with surrounding whitespace",
+  "input": "{{ .myvar }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "myvar"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize variable with numbers in name",
+  "input": "{{$myVar123}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.GlobalPrefix",
+    "text": "$"
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "myVar123"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize variable with underscore in name",
+  "input": "{{.my_var}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "my_var"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Variable Shorthand Syntax",
+  "name": "should tokenize increment operator with surrounding whitespace",
+  "input": "{{.counter ++ }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Var.LocalPrefix",
+    "text": "."
+   },
+   {
+    "type": "Var.Identifier",
+    "text": "counter"
+   },
+   {
+    "type": "Var.Increment",
+    "text": "++"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers",
+  "name": "should support output modifier without arguments",
+  "input": "{{macro | outputModifier}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers",
+  "name": "should support output modifier with named arguments",
+  "input": "{{macro | outputModifier arg1=val1 arg2=val2}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier"
+   },
+   {
+    "type": "Identifier",
+    "text": "arg1"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "val1"
+   },
+   {
+    "type": "Identifier",
+    "text": "arg2"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "val2"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers",
+  "name": "should support output modifier with unnamed arguments",
+  "input": "{{macro | outputModifier \"unnamed1\" \"unnamed2\"}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "unnamed1"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "unnamed2"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers",
+  "name": "should support macro arguments before output modifier",
+  "input": "{{macro arg1=val1 | outputModifier arg2=val2 \"unnamed1\"}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Identifier",
+    "text": "arg1"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "val1"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier"
+   },
+   {
+    "type": "Identifier",
+    "text": "arg2"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "val2"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Identifier",
+    "text": "unnamed1"
+   },
+   {
+    "type": "Args.Quote",
+    "text": "\""
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers",
+  "name": "should support chaining multiple output modifiers",
+  "input": "{{macro | outputModifier1 | outputModifier2}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier1"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier2"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers",
+  "name": "should support chaining multiple output modifiers with arguments",
+  "input": "{{macro | outputModifier1 arg1=val1 | outputModifier2 arg2=val2}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier1"
+   },
+   {
+    "type": "Identifier",
+    "text": "arg1"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "val1"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier2"
+   },
+   {
+    "type": "Identifier",
+    "text": "arg2"
+   },
+   {
+    "type": "Args.Equals",
+    "text": "="
+   },
+   {
+    "type": "Identifier",
+    "text": "val2"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers",
+  "name": "should support output modifiers without whitespace",
+  "input": "{{macro|outputModifier}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers",
+  "name": "should support escaped pipes, not treating them as output modifiers",
+  "input": "{{ macro test escaped \\| pipe }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Identifier",
+    "text": "test"
+   },
+   {
+    "type": "Identifier",
+    "text": "escaped"
+   },
+   {
+    "type": "Filter.EscapedPipe",
+    "text": "\\|"
+   },
+   {
+    "type": "Identifier",
+    "text": "pipe"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers > Error Cases (Macro Output Modifiers)",
+  "name": "should not capture when starting the macro with a pipe",
+  "input": "{{|macro}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Plaintext",
+    "text": "|macro}}"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers > Error Cases (Macro Output Modifiers)",
+  "name": "[Error] should not allow special characters inside output modifier identifier",
+  "input": "{{macro | Iam$peci@l}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "Iam"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ],
+  "errors": [
+   {
+    "offset": 13,
+    "line": 1,
+    "column": 14,
+    "length": 7,
+    "message": "unexpected character: ->$<- at offset: 13, skipped 7 characters."
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers > Error Cases (Macro Output Modifiers)",
+  "name": "[Error] should not allow output modifiers to have execution modifiers",
+  "input": "{{macro | !cannotBeImportant }}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "cannotBeImportant"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ],
+  "errors": [
+   {
+    "offset": 10,
+    "line": 1,
+    "column": 11,
+    "length": 1,
+    "message": "unexpected character: ->!<- at offset: 10, skipped 1 characters."
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers > Error Cases (Macro Output Modifiers)",
+  "name": "[Error] should not allow invalid identifier starting with a number",
+  "input": "{{macro | 2invalidIdentifier}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "invalidIdentifier"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ],
+  "errors": [
+   {
+    "offset": 10,
+    "line": 1,
+    "column": 11,
+    "length": 1,
+    "message": "unexpected character: ->2<- at offset: 10, skipped 1 characters."
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro Output Modifiers > Error Cases (Macro Output Modifiers)",
+  "name": "[Error] should not allow double pipe used without an identifier",
+  "input": "{{macro || outputModifier}}",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Filter.Pipe",
+    "text": "|"
+   },
+   {
+    "type": "Filter.Identifier",
+    "text": "outputModifier"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ],
+  "errors": [
+   {
+    "offset": 9,
+    "line": 1,
+    "column": 10,
+    "length": 1,
+    "message": "unexpected character: ->|<- at offset: 9, skipped 1 characters."
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro While Typing..",
+  "name": "should allow unclosed macros, but tries to parse it as a macro",
+  "input": "{{unclosed_macro word and more. Done.",
+  "tokens": [
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "unclosed_macro"
+   },
+   {
+    "type": "Identifier",
+    "text": "word"
+   },
+   {
+    "type": "Identifier",
+    "text": "and"
+   },
+   {
+    "type": "Identifier",
+    "text": "more"
+   },
+   {
+    "type": "Unknown",
+    "text": "."
+   },
+   {
+    "type": "Identifier",
+    "text": "Done"
+   },
+   {
+    "type": "Unknown",
+    "text": "."
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro and Plaintext",
+  "name": "should handle basic macro tokenization",
+  "input": "Hello, {{user}}!",
+  "tokens": [
+   {
+    "type": "Plaintext",
+    "text": "Hello, "
+   },
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "user"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   },
+   {
+    "type": "Plaintext",
+    "text": "!"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > Macro and Plaintext",
+  "name": "should tokenize plaintext only",
+  "input": "Just some text here.",
+  "tokens": [
+   {
+    "type": "Plaintext",
+    "text": "Just some text here."
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > \"Error\" Cases in Macro Lexing",
+  "name": "should treat unopened macros as simple plaintext",
+  "input": "this is an unopened_macro}} and will be done",
+  "tokens": [
+   {
+    "type": "Plaintext",
+    "text": "this is an unopened_macro}} and will be done"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > \"Error\" Cases in Macro Lexing",
+  "name": "should treat opening/closing with whitspaces between brackets not as macros",
+  "input": "{ { not a macro } }",
+  "tokens": [
+   {
+    "type": "Plaintext",
+    "text": "{ { not a macro } }"
+   }
+  ]
+ },
+ {
+  "suite": "MacroLexer > \"Error\" Cases in Macro Lexing",
+  "name": "should handle valid macro correctly after an invalid macro",
+  "input": "invalid {{ 000 }} followed by correct {{ macro }}",
+  "tokens": [
+   {
+    "type": "Plaintext",
+    "text": "invalid "
+   },
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Plaintext",
+    "text": "000 }} followed by correct "
+   },
+   {
+    "type": "Macro.Start",
+    "text": "{{"
+   },
+   {
+    "type": "Macro.Identifier",
+    "text": "macro"
+   },
+   {
+    "type": "Macro.End",
+    "text": "}}"
+   }
+  ],
+  "errors": []
+ }
+]

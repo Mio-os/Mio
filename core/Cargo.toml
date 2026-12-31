@@ -1,0 +1,123 @@
+[workspace]
+resolver = "2"
+members = [
+    # 公共无头核心 Crate（零平台分支）
+    "crates/mio-model",
+    "crates/mio-http",
+    "crates/mio-db",
+    "crates/mio-session",
+    "crates/mio-prompt",
+    "crates/mio-llm",
+    "crates/mio-tools",
+    "crates/mio-knowledge",
+    "crates/mio-plugin",
+    "crates/mio-agent",
+    "crates/mio-kernel",
+    "crates/mio-server",
+    "crates/mio-ffi",
+    # 各平台私有适配插头（启动时经 PlatformAdapters 注入核心）
+    "platforms/android",
+    "platforms/desktop",
+    "platforms/desktop-host",
+    "platforms/windows",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.lints.clippy]
+cognitive_complexity = "warn"
+await_holding_lock = "deny"
+await_holding_refcell_ref = "deny"
+
+[workspace.dependencies]
+aes-gcm = "0.10"
+anyhow = "1"
+argon2 = "0.5"
+async-trait = "0.1"
+axum = "0.8"
+base64 = "0.23"
+chrono = { version = "0.4", features = ["clock"] }
+chrono-tz = "0.10"
+data-encoding = "2"
+eventsource-stream = "0.2"
+fancy-regex = "0.14"
+flate2 = "1"
+futures-util = "0.3"
+getrandom = "0.3"
+globset = "0.4"
+hmac = "0.12"
+ignore = "0.4"
+jni = "0.21"
+proptest = "1"
+rand = "0.9"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "multipart", "rustls-tls", "stream"] }
+rquickjs = { version = "0.15", features = ["futures", "parallel"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha1 = "0.10"
+sha2 = "0.10"
+subtle = "2"
+thiserror = "2"
+tokio = { version = "1", features = ["fs", "io-util", "macros", "net", "process", "rt", "rt-multi-thread", "signal", "sync", "time"] }
+tokio-tungstenite = { version = "0.26", features = ["rustls-tls-webpki-roots"] }
+tokio-util = { version = "0.7", features = ["rt"] }
+tower = "0.5"
+tower-http = { version = "0.6", features = ["cors", "trace"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+uuid = { version = "1", features = ["v4"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+mio-model = { path = "crates/mio-model" }
+mio-http = { path = "crates/mio-http" }
+mio-db = { path = "crates/mio-db" }
+mio-session = { path = "crates/mio-session" }
+mio-llm = { path = "crates/mio-llm" }
+mio-prompt = { path = "crates/mio-prompt" }
+mio-tools = { path = "crates/mio-tools" }
+mio-knowledge = { path = "crates/mio-knowledge" }
+mio-plugin = { path = "crates/mio-plugin" }
+mio-platform-android = { path = "platforms/android" }
+mio-platform-desktop = { path = "platforms/desktop" }
+mio-platform-windows = { path = "platforms/windows" }
+mio-agent = { path = "crates/mio-agent" }
+mio-kernel = { path = "crates/mio-kernel" }
+mio-server = { path = "crates/mio-server" }
+
+# 开发/测试防爆盘配置：Windows MSVC 下即便 `debug = "line-tables-only"` 也会给每个测试二进制生成
+# ~170 MB `.pdb`，叠加上不自动回收的 `incremental/` 切片会把 `target/debug` 撑到上百 GB。
+# 统一关闭 dev/test 调试符号与增量切片（panic/assert 的文件名与行号由编译期宏保留），
+# 临时需要符号调试时用 `--config 'profile.dev.debug="line-tables-only"'` 按需开启。
+[profile.dev]
+debug = 0
+incremental = false
+
+[profile.dev.package."*"]
+debug = 0
+
+# QuickJS C 内核（quickjs.c::JS_CallInternal）在 -O0 下不复用 240 个字节码分支的栈槽，
+# 单帧膨胀至 ~36 KiB（比 -O2 大 ~18 倍），会令 9~14 层正常异步 JS 插件调用在 dev/test 下误报栈溢出；
+# 仅对 rquickjs-sys 开启 opt-level = 2，与 release 栈帧密度和执行行为对齐，且不影响 Rust 业务 crate 编译速度。
+[profile.dev.package.rquickjs-sys]
+opt-level = 2
+
+[profile.test]
+debug = 0
+incremental = false
+
+[profile.test.package."*"]
+debug = 0
+
+[profile.test.package.rquickjs-sys]
+opt-level = 2
+
+[profile.release]
+opt-level = "z"
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

@@ -1,0 +1,250 @@
+/* Markdown、Streamdown 代码块/表格与 KaTeX 精排（就近归属 shared/render/） */
+
+.mio-markdown {
+  font-family: var(--mio-chat-font-family);
+  font-size: var(--mio-chat-font-size);
+  font-weight: var(--mio-chat-font-weight);
+  line-height: 1.72;
+  color: var(--mio-text);
+  word-break: break-word;
+}
+
+.mio-markdown h1,
+.mio-markdown h2,
+.mio-markdown h3,
+.mio-markdown h4 {
+  font-weight: 650;
+  letter-spacing: -0.015em;
+  margin-top: 1.15em;
+  margin-bottom: 0.45em;
+}
+.mio-markdown h1:first-child,
+.mio-markdown h2:first-child,
+.mio-markdown h3:first-child {
+  margin-top: 0;
+}
+
+.mio-markdown p {
+  margin: 0.55em 0;
+}
+.mio-markdown p:first-child {
+  margin-top: 0;
+}
+.mio-markdown p:last-child {
+  margin-bottom: 0;
+}
+
+.mio-markdown blockquote {
+  margin: 0.8em 0;
+  padding: 0.35em 0.9em;
+  border-left: max(var(--mio-border-strong), calc(var(--mio-border-hairline) * 3)) solid var(--mio-accent);
+  background: color-mix(in srgb, var(--mio-surface-elevated) 55%, transparent);
+  border-radius: 0 var(--mio-radius-sm) var(--mio-radius-sm) 0;
+  color: var(--mio-text-muted);
+}
+
+.mio-markdown hr {
+  margin: 1em 0;
+  border: none;
+  border-top: var(--mio-border-hairline) solid var(--mio-border);
+}
+
+.mio-markdown code:not(pre code) {
+  padding: 0.14em 0.42em;
+  border-radius: var(--mio-radius-xs);
+  font-size: 0.88em;
+  background: var(--mio-surface-elevated);
+  color: var(--mio-accent);
+  font-family: var(--mio-font-mono);
+}
+
+/* Streamdown 代码块与表格单层极简收口（彻底消除外框/内框/操作栏三层嵌套高对比描边） */
+.mio-markdown [data-streamdown="code-block"] {
+  --_code-header-h: 34px;
+  --_code-body-pad-x: 14px;
+  margin: 0.85em 0;
+  padding: 0;
+  gap: 0;
+  border-radius: var(--mio-radius-md);
+  border: var(--mio-border-hairline) solid var(--mio-slot-code-block-border);
+  background-color: var(--mio-slot-code-block-bg);
+  background-image: var(--mio-slot-code-block-bg-image);
+  background-repeat: var(--mio-slot-code-block-bg-repeat);
+  background-size: var(--mio-slot-code-block-bg-size);
+  background-origin: var(--mio-slot-code-block-bg-origin);
+  background-clip: var(--mio-slot-code-block-bg-clip);
+  box-shadow: var(--mio-slot-code-block-shadow);
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.mio-markdown [data-streamdown="code-block-header"] {
+  height: var(--_code-header-h);
+  padding: 0 var(--mio-space-base);
+  border-bottom: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-border) 62%, transparent);
+  background: color-mix(in srgb, var(--mio-surface-container) 45%, transparent);
+  color: var(--mio-text-muted);
+}
+
+.mio-markdown [data-streamdown="code-block-actions"] {
+  border: none;
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  padding: 0;
+}
+
+.mio-markdown [data-streamdown="code-block-body"] {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  padding: var(--mio-space-base) var(--_code-body-pad-x);
+}
+
+.mio-markdown pre {
+  border-radius: var(--mio-radius-md);
+  border: var(--mio-border-hairline) solid var(--mio-slot-code-block-border);
+  background-color: var(--mio-slot-code-block-bg);
+  background-image: var(--mio-slot-code-block-bg-image);
+  background-repeat: var(--mio-slot-code-block-bg-repeat);
+  background-size: var(--mio-slot-code-block-bg-size);
+  background-origin: var(--mio-slot-code-block-bg-origin);
+  background-clip: var(--mio-slot-code-block-bg-clip);
+  box-shadow: var(--mio-slot-code-block-shadow);
+  overflow-x: auto;
+}
+
+.mio-markdown [data-streamdown="code-block"] pre {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  background: transparent !important;
+  color: var(--mio-code-fallback);
+}
+
+.mio-markdown [data-streamdown="code-block"] code {
+  color: var(--mio-code-fallback);
+}
+
+.mio-markdown [data-streamdown="code-block"] code span[style*="--shiki-light-font-style"] {
+  font-style: var(--shiki-light-font-style);
+}
+
+.mio-markdown [data-streamdown="code-block"] code span[style*="--shiki-light-font-weight"] {
+  font-weight: var(--shiki-light-font-weight);
+}
+
+.mio-markdown [data-streamdown="code-block"] code span[style*="--shiki-light-text-decoration"] {
+  text-decoration: var(--shiki-light-text-decoration);
+}
+
+.mio-markdown .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: var(--mio-space-md) 0;
+  contain: layout style;
+}
+
+.mio-markdown details {
+  margin: 0.75em 0;
+  padding: var(--mio-space-sm) var(--mio-space-base);
+  border-radius: var(--mio-radius-md);
+  border: var(--mio-border-hairline) solid var(--mio-slot-details-border);
+  background-color: var(--mio-slot-details-bg);
+  background-image: var(--mio-slot-details-bg-image);
+  background-repeat: var(--mio-slot-details-bg-repeat);
+  background-size: var(--mio-slot-details-bg-size);
+  background-origin: var(--mio-slot-details-bg-origin);
+  background-clip: var(--mio-slot-details-bg-clip);
+  box-shadow: var(--mio-slot-details-shadow);
+}
+
+.mio-markdown details summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--mio-text);
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] {
+  --_table-inner-radius: calc(var(--mio-radius-md) - var(--mio-border-hairline));
+  margin: 0.85em 0;
+  padding: 0;
+  gap: 0;
+  border-radius: var(--mio-radius-md);
+  border: var(--mio-border-hairline) solid var(--mio-slot-details-border);
+  background-color: var(--mio-slot-details-bg);
+  background-image: var(--mio-slot-details-bg-image);
+  background-repeat: var(--mio-slot-details-bg-repeat);
+  background-size: var(--mio-slot-details-bg-size);
+  background-origin: var(--mio-slot-details-bg-origin);
+  background-clip: var(--mio-slot-details-bg-clip);
+  box-shadow: var(--mio-slot-details-shadow);
+  isolation: isolate;
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] > div {
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] > div:first-child:not(:last-child) {
+  padding: var(--mio-space-sm) var(--mio-space-compact);
+  border-top-left-radius: var(--_table-inner-radius);
+  border-top-right-radius: var(--_table-inner-radius);
+  border-bottom: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-border) 55%, transparent);
+  background: color-mix(in srgb, var(--mio-surface-container) 36%, transparent);
+}
+
+/* 对齐安卓整表直排展开：取消 Streamdown 表格容器默认纵向限高与内嵌竖滚，仅宽表横向滚动 */
+.mio-markdown [data-streamdown="table-wrapper"] > div:last-child {
+  max-height: none !important;
+  overflow-y: visible !important;
+  overflow-x: auto;
+  border-bottom-left-radius: var(--_table-inner-radius);
+  border-bottom-right-radius: var(--_table-inner-radius);
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] > div:only-child {
+  border-radius: var(--_table-inner-radius);
+}
+
+.mio-markdown table {
+  --_cell-pad-y: 7px;
+  --_cell-pad-x: 11px;
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  margin: var(--mio-space-compact) 0;
+  font-size: var(--mio-text-base);
+  border: var(--mio-border-hairline) solid var(--mio-border);
+  border-radius: var(--mio-radius-sm);
+  overflow: hidden;
+}
+
+.mio-markdown [data-streamdown="table-wrapper"] table {
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+
+.mio-markdown th,
+.mio-markdown td {
+  border-bottom: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-border) 72%, transparent);
+  border-right: var(--mio-border-hairline) solid color-mix(in srgb, var(--mio-border) 55%, transparent);
+  padding: var(--_cell-pad-y) var(--_cell-pad-x);
+  text-align: left;
+}
+.mio-markdown tr:last-child td {
+  border-bottom: none;
+}
+.mio-markdown th:last-child,
+.mio-markdown td:last-child {
+  border-right: none;
+}
+
+.mio-markdown th {
+  background: color-mix(in srgb, var(--mio-surface-container) 78%, transparent);
+  font-weight: 600;
+}

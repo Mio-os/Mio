@@ -1,0 +1,177 @@
+package com.mine.mio.feature.settings
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.component.TopLevelPage
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.model.ColorMode
+import com.mine.mio.feature.settings.component.SettingsDataGroup
+import com.mine.mio.feature.settings.component.SettingsDebugGroup
+import com.mine.mio.feature.settings.component.SettingsFeatureGroup
+import com.mine.mio.feature.settings.component.SettingsGeneralGroup
+import com.mine.mio.feature.settings.component.SettingsServiceGroup
+import com.mine.mio.feature.settings.component.SettingsUserHeader
+import org.koin.androidx.compose.koinViewModel
+
+// 设置主页内容：home 家族的「设置」页签，由 app 壳注入；顶栏钉死标题，内容全出血滚过悬浮底栏
+@Composable
+fun SettingsScreen(
+    viewModel: SettingsViewModel = koinViewModel(),
+    // 悬浮底栏总高；0 = 无悬浮栏场景/预览
+    bottomOverlayInset: Dp = 0.dp,
+    onUserProfileClick: () -> Unit = {},
+    onPreferencesClick: () -> Unit = {},
+    onGlobalConfigClick: () -> Unit = {},
+    onProviderClick: () -> Unit = {},
+    onAssistantClick: () -> Unit = {},
+    onPresetClick: () -> Unit = {},
+    onServerNodesClick: () -> Unit = {},
+    onNodeSecurityClick: () -> Unit = {},
+    onDataUsageClick: () -> Unit = {},
+    onDataManageClick: () -> Unit = {},
+    onMediaClick: () -> Unit = {},
+    onToolsClick: () -> Unit = {},
+    onKnowledgeClick: () -> Unit = {},
+    onSkillClick: () -> Unit = {},
+    onMemoryClick: () -> Unit = {},
+    onContainerClick: () -> Unit = {},
+    onAutomationClick: () -> Unit = {},
+    onPermissionsClick: () -> Unit = {},
+    onNetcaptureClick: () -> Unit = {},
+    onLogcatClick: () -> Unit = {},
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    SettingsScreenContent(
+        uiState = uiState,
+        bottomOverlayInset = bottomOverlayInset,
+        onColorModeSelect = viewModel::onColorModeSelect,
+        onUserProfileClick = onUserProfileClick,
+        onPreferencesClick = onPreferencesClick,
+        onGlobalConfigClick = onGlobalConfigClick,
+        onProviderClick = onProviderClick,
+        onAssistantClick = onAssistantClick,
+        // 三件套合并为「提示注入」聚合页，统一由 onPresetClick 进入
+        onPresetClick = onPresetClick,
+        onServerNodesClick = onServerNodesClick,
+        onNodeSecurityClick = onNodeSecurityClick,
+        onDataUsageClick = onDataUsageClick,
+        onDataManageClick = onDataManageClick,
+        onMediaClick = onMediaClick,
+        onToolsClick = onToolsClick,
+        onKnowledgeClick = onKnowledgeClick,
+        onSkillClick = onSkillClick,
+        onMemoryClick = onMemoryClick,
+        onContainerClick = onContainerClick,
+        onAutomationClick = onAutomationClick,
+        onPermissionsClick = onPermissionsClick,
+        onNetcaptureClick = onNetcaptureClick,
+        onLogcatClick = onLogcatClick,
+    )
+}
+
+// 页面主体：顶栏 + 滚动骨架 + 用户头 + 各分区气泡（分区子件住 component/）
+@Composable
+private fun SettingsScreenContent(
+    uiState: SettingsUiState,
+    bottomOverlayInset: Dp,
+    onColorModeSelect: (ColorMode) -> Unit,
+    onUserProfileClick: () -> Unit,
+    onPreferencesClick: () -> Unit,
+    onGlobalConfigClick: () -> Unit,
+    onProviderClick: () -> Unit,
+    onAssistantClick: () -> Unit,
+    onPresetClick: () -> Unit,
+    onServerNodesClick: () -> Unit = {},
+    onNodeSecurityClick: () -> Unit = {},
+    onDataUsageClick: () -> Unit,
+    onDataManageClick: () -> Unit,
+    onMediaClick: () -> Unit = {},
+    onToolsClick: () -> Unit,
+    onKnowledgeClick: () -> Unit,
+    onSkillClick: () -> Unit,
+    onMemoryClick: () -> Unit,
+    onContainerClick: () -> Unit,
+    onAutomationClick: () -> Unit,
+    onPermissionsClick: () -> Unit = {},
+    onNetcaptureClick: () -> Unit,
+    onLogcatClick: () -> Unit,
+) {
+    TopLevelPage(
+        title = stringResource(R.string.settings_title),
+        bottomOverlayInset = bottomOverlayInset,
+    ) { _, _ ->
+        // 用户头：无分区裸行，整行进用户资料页
+        SettingsUserHeader(onClick = onUserProfileClick)
+        SettingsGeneralGroup(
+            colorMode = uiState.colorMode,
+            onColorModeSelect = onColorModeSelect,
+            onPreferencesClick = onPreferencesClick,
+            onGlobalConfigClick = onGlobalConfigClick,
+        )
+        // 服务配置：服务器节点 / 安全中心 / 助手 / 提供商 / 提示注入聚合页
+        SettingsServiceGroup(
+            onAssistantClick = onAssistantClick,
+            onProviderClick = onProviderClick,
+            onPresetClick = onPresetClick,
+            onServerNodesClick = onServerNodesClick,
+            onNodeSecurityClick = onNodeSecurityClick,
+            showNodeSecurity = uiState.showNodeSecurity,
+        )
+        SettingsFeatureGroup(
+            onToolsClick = onToolsClick,
+            onKnowledgeClick = onKnowledgeClick,
+            onSkillClick = onSkillClick,
+            onMemoryClick = onMemoryClick,
+            onContainerClick = onContainerClick,
+            onAutomationClick = onAutomationClick,
+            onPermissionsClick = onPermissionsClick,
+            showKnowledge = uiState.showKnowledge,
+            showSkills = uiState.showSkills,
+            showMemory = uiState.showMemory,
+            showAutomation = uiState.showAutomation,
+            showContainer = uiState.showContainer,
+        )
+        SettingsDataGroup(
+            onDataUsageClick = onDataUsageClick,
+            onDataManageClick = onDataManageClick,
+            onMediaClick = onMediaClick,
+        )
+        SettingsDebugGroup(
+            onNetcaptureClick = onNetcaptureClick,
+            onLogcatClick = onLogcatClick,
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun SettingsScreenPreview() {
+    MioTheme {
+        SettingsScreenContent(
+            uiState = SettingsUiState(),
+            bottomOverlayInset = 0.dp,
+            onColorModeSelect = {},
+            onUserProfileClick = {},
+            onPreferencesClick = {},
+            onGlobalConfigClick = {},
+            onProviderClick = {},
+            onAssistantClick = {},
+            onPresetClick = {},
+            onDataUsageClick = {},
+            onDataManageClick = {},
+            onToolsClick = {},
+            onKnowledgeClick = {},
+            onSkillClick = {},
+            onMemoryClick = {},
+            onContainerClick = {},
+            onAutomationClick = {},
+            onNetcaptureClick = {},
+            onLogcatClick = {},
+        )
+    }
+}

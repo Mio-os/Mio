@@ -1,0 +1,363 @@
+import { useId, useState } from "react";
+import type { Modality, ModelInfo, ModelType, Provider } from "@/api/types";
+import {
+  AppIcons,
+  Button,
+  CardGroup,
+  ChoiceChip,
+  FieldLabel,
+  IconButton,
+  ModelBrandIcon,
+  SegmentedPill,
+  TactileSwitch,
+  TextInput,
+  type SegmentedOption,
+} from "@/designsystem";
+import { copyTextToClipboard } from "@/shared";
+import { ModelThinkingEditor } from "./ModelThinkingEditor";
+import {
+  availableVideoInputFormat,
+  DEFAULT_CONTEXT_TOKENS,
+  GENERAL_MODEL_TYPES,
+  getNativeWebSearchEnabled,
+  getVideoInputMode,
+  INPUT_MODALITY_OPTIONS,
+  isAutoVideoSupported,
+  MODEL_TYPE_LABELS,
+  resolveNativeWebSearchLabel,
+  SAMPLING_TEMPERATURE_MAX,
+  SAMPLING_TEMPERATURE_MIN,
+  SAMPLING_TOP_P_MAX,
+  SAMPLING_TOP_P_MIN,
+  type VideoInputMode,
+  withNativeWebSearchEnabled,
+  withVideoInputMode,
+} from "./providerModelHelpers";
+
+type EditorTab = "basic" | "thinking";
+
+const EDITOR_TABS: readonly SegmentedOption<EditorTab>[] = [
+  { value: "basic", label: "基本配置" },
+  { value: "thinking", label: "思考字段" },
+];
+
+const GENERAL_TYPE_OPTS: readonly SegmentedOption<ModelType>[] = GENERAL_MODEL_TYPES.map((t) => ({
+  value: t,
+  label: MODEL_TYPE_LABELS[t],
+}));
+
+interface ModelEditorPanelProps {
+  provider: Provider;
+  model: ModelInfo;
+  isNew?: boolean;
+  busy?: boolean;
+  onBack: () => void;
+  onSave: (next: ModelInfo) => Promise<void>;
+}
+
+/**
+ * 完整模型编辑面板（1:1 对齐安卓 `ModelEditSections.kt` + `ModelThinkingContent.kt`）：
+ * 支持基础信息、4 类通用模型类型、上下文/温度/Top P/最大输出、输入模态、视频输入、原生联网搜索与思考映射编辑。
+ */
+export function ModelEditorPanel({
+  provider,
+  model,
+  isNew = false,
+  busy = false,
+  onBack,
+  onSave,
+}: ModelEditorPanelProps) {
+  const wireIdInputId = useId();
+  const [draft, setDraft] = useState<ModelInfo>(() => ({
+    ...model,
+    inputModalities:
+      model.inputModalities && model.inputModalities.length > 0
+        ? [...model.inputModalities]
+        : ["TEXT"],
+  }));
+  const [tab, setTab] = useState<EditorTab>("basic");
+  const [tempText, setTempText] = useState(
+    model.temperature !== null && model.temperature !== undefined ? String(model.temperature) : "",
+  );
+  const [topPText, setTopPText] = useState(
+    model.topP !== null && model.topP !== undefined ? String(model.topP) : "",
+  );
+  const [copiedId, setCopiedId] = useState(false);
+
+  const parsedTemp = parseOptionalNumber(tempText);
+  const parsedTopP = parseOptionalNumber(topPText);
+  const tempError =
+    parsedTemp.invalid ||
+    (parsedTemp.value !== null &&
+      (parsedTemp.value < SAMPLING_TEMPERATURE_MIN || parsedTemp.value > SAMPLING_TEMPERATURE_MAX))
+      ? `需在 ${SAMPLING_TEMPERATURE_MIN} ~ ${SAMPLING_TEMPERATURE_MAX} 之间`
+      : null;
+  const topPError =
+    parsedTopP.invalid ||
+    (parsedTopP.value !== null &&
+      (parsedTopP.value < SAMPLING_TOP_P_MIN || parsedTopP.value > SAMPLING_TOP_P_MAX))
+      ? `需在 ${SAMPLING_TOP_P_MIN} ~ ${SAMPLING_TOP_P_MAX} 之间`
+      : null;
+
+  const isChat = draft.type === "CHAT";
+  const currentModalities: Modality[] =
+    draft.inputModalities && draft.inputModalities.length > 0 ? draft.inputModalities : ["TEXT"];
+  const videoFormat = availableVideoInputFormat(provider);
+  const videoMode = getVideoInputMode(draft, provider);
+  const nativeSearchLabel = resolveNativeWebSearchLabel(provider, draft.wireId);
+
+  const videoOptions: readonly SegmentedOption<VideoInputMode>[] = [
+    { value: "Auto", label: "自动" },
+    { value: "Disabled", label: "关闭" },
+    {
+      value: "Enabled",
+      label: videoFormat === "GeminiInline" ? "开启（内联）" : "开启（视频 URL）",
+    },
+  ];
+
+  function toggleModality(mod: Modality) {
+    const has = currentModalities.includes(mod);
+    const next = has
+      ? currentModalities.filter((m) => m !== mod)
+      : [...currentModalities, mod];
+    setDraft((d) => ({ ...d, inputModalities: next.length > 0 ? next : ["TEXT"] }));
+  }
+
+  async function handleCopyId() {
+    if (!draft.wireId) return;
+    const ok = await copyTextToClipboard(draft.wireId);
+    if (ok) {
+      setCopiedId(true);
+      setTimeout(() => setCopiedId(false), 1200);
+    }
+  }
+
+  async function handleSubmit() {
+    if (tempError || topPError || !draft.wireId.trim()) return;
+    await onSave({
+      ...draft,
+      wireId: draft.wireId.trim(),
+      name: draft.name.trim() || draft.wireId.trim(),
+      temperature: isChat ? parsedTemp.value : null,
+      topP: isChat ? parsedTopP.value : null,
+      maxOutputTokens: isChat ? (draft.maxOutputTokens ?? null) : null,
+      inputModalities: currentModalities,
+    });
+  }
+
+  return (
+    <div className="flex flex-col gap-3.5">
+      {/* 顶部返回与子页签 */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <IconButton label="返回模型列表" size="sm" onClick={onBack}>
+            <AppIcons.ChevronLeft className="h-4 w-4" />
+          </IconButton>
+          {draft.wireId.trim() || draft.name.trim() ? (
+            <ModelBrandIcon wireId={draft.wireId} name={draft.name} className="h-4 w-4 shrink-0" />
+          ) : (
+            <AppIcons.Model className="h-4 w-4 shrink-0 text-[var(--mio-text-muted)]" />
+          )}
+          <span className="truncate text-mio-base font-semibold text-[var(--mio-text)]">
+            {draft.name || draft.wireId || "编辑模型"}
+          </span>
+        </div>
+        <SegmentedPill value={tab} options={EDITOR_TABS} onChange={setTab} size="sm" />
+      </div>
+
+      {tab === "basic" ? (
+        <div className="flex flex-col gap-4">
+          <CardGroup title="基本信息" bodyClassName="flex flex-col gap-3.5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <FieldLabel label="模型 ID" htmlFor={wireIdInputId}>
+                <div className="flex items-center gap-1.5">
+                  <TextInput
+                    id={wireIdInputId}
+                    value={draft.wireId}
+                    readOnly={!isNew}
+                    onChange={(e) => setDraft({ ...draft, wireId: e.target.value })}
+                    className={`flex-1 font-mono ${!isNew ? "opacity-75" : ""}`}
+                  />
+                  {!isNew && draft.wireId && (
+                    <IconButton label="复制模型 ID" size="sm" onClick={() => void handleCopyId()}>
+                      {copiedId ? (
+                        <AppIcons.Copied className="h-3.5 w-3.5 text-[var(--mio-accent)]" />
+                      ) : (
+                        <AppIcons.Copy className="h-3.5 w-3.5" />
+                      )}
+                    </IconButton>
+                  )}
+                </div>
+              </FieldLabel>
+
+              <FieldLabel label="显示名称">
+                <TextInput
+                  value={draft.name}
+                  onChange={(e) => setDraft({ ...draft, name: e.target.value })}
+                />
+              </FieldLabel>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t-mio-hairline border-[var(--mio-hairline)] pt-3">
+              <span className="text-mio-sm font-medium text-[var(--mio-text-muted)]">模型类型</span>
+              <SegmentedPill
+                value={(GENERAL_MODEL_TYPES.includes(draft.type as ModelType) ? draft.type : "CHAT") as ModelType}
+                options={GENERAL_TYPE_OPTS}
+                onChange={(type) => setDraft({ ...draft, type })}
+                size="sm"
+              />
+            </div>
+          </CardGroup>
+
+          {isChat && (
+            <>
+              <CardGroup title="对话参数" bodyClassName="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <FieldLabel label="上下文窗口">
+                  <TextInput
+                    type="number"
+                    min={0}
+                    step={1024}
+                    value={draft.contextTokens && draft.contextTokens > 0 ? draft.contextTokens : ""}
+                    placeholder={`默认 ${DEFAULT_CONTEXT_TOKENS}`}
+                    onChange={(e) => {
+                      const v = e.target.value.replace(/\D/g, "");
+                      setDraft({ ...draft, contextTokens: v ? Number(v) : 0 });
+                    }}
+                    mono
+                  />
+                </FieldLabel>
+
+                <FieldLabel label="最大输出">
+                  <TextInput
+                    type="number"
+                    min={1}
+                    step={256}
+                    value={draft.maxOutputTokens ?? ""}
+                    placeholder="留空关闭"
+                    onChange={(e) => {
+                      const raw = e.target.value.trim();
+                      if (!raw) setDraft({ ...draft, maxOutputTokens: null });
+                      else {
+                        const n = Number.parseInt(raw, 10);
+                        if (Number.isFinite(n) && n > 0) setDraft({ ...draft, maxOutputTokens: n });
+                      }
+                    }}
+                    mono
+                  />
+                </FieldLabel>
+
+                <FieldLabel label="温度">
+                  <TextInput
+                    value={tempText}
+                    placeholder="0 ~ 2，留空关闭"
+                    onChange={(e) => setTempText(e.target.value)}
+                    className={`font-mono ${tempError ? "border-[var(--mio-danger)]" : ""}`}
+                  />
+                  {tempError && (
+                    <span className="text-mio-xs text-[var(--mio-danger)]">{tempError}</span>
+                  )}
+                </FieldLabel>
+
+                <FieldLabel label="Top-p">
+                  <TextInput
+                    value={topPText}
+                    placeholder="0 ~ 1，留空关闭"
+                    onChange={(e) => setTopPText(e.target.value)}
+                    className={`font-mono ${topPError ? "border-[var(--mio-danger)]" : ""}`}
+                  />
+                  {topPError && (
+                    <span className="text-mio-xs text-[var(--mio-danger)]">{topPError}</span>
+                  )}
+                </FieldLabel>
+              </CardGroup>
+
+              <CardGroup title="多模态与能力" divided bodyClassName="flex flex-col">
+                <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+                  <span className="text-mio-sm font-medium text-[var(--mio-text)]">输入模态</span>
+                  <div className="flex flex-wrap gap-2">
+                    {INPUT_MODALITY_OPTIONS.map((opt) => {
+                      const active = currentModalities.includes(opt.value);
+                      return (
+                        <ChoiceChip
+                          key={opt.value}
+                          selected={active}
+                          showCheck
+                          onClick={() => toggleModality(opt.value)}
+                        >
+                          <span>{opt.label}</span>
+                        </ChoiceChip>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {videoFormat && (
+                  <div className="flex flex-col gap-1.5 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-mio-sm font-medium text-[var(--mio-text)]">视频输入</span>
+                      <SegmentedPill
+                        value={videoMode}
+                        options={videoOptions}
+                        onChange={(mode) => setDraft((d) => withVideoInputMode(d, provider, mode))}
+                        size="sm"
+                      />
+                    </div>
+                    {videoMode === "Auto" && (
+                      <span className="text-mio-xs text-[var(--mio-text-muted)]">
+                        {isAutoVideoSupported(provider, draft)
+                          ? "默认开启"
+                          : "未匹配预设，需手动开启"}
+                      </span>
+                    )}
+                  </div>
+                )}
+
+                {nativeSearchLabel && (
+                  <div className="flex items-center justify-between pt-3">
+                    <span className="text-mio-sm font-medium text-[var(--mio-text)]">
+                      {nativeSearchLabel} 内置搜索
+                    </span>
+                    <TactileSwitch
+                      checked={getNativeWebSearchEnabled(draft)}
+                      onChange={(enabled) => setDraft((d) => withNativeWebSearchEnabled(d, enabled))}
+                      label="原生联网搜索"
+                    />
+                  </div>
+                )}
+              </CardGroup>
+            </>
+          )}
+        </div>
+      ) : (
+        <ModelThinkingEditor
+          providerType={provider.type}
+          isChatModel={isChat}
+          thinking={draft.thinking}
+          onChange={(nextThinking) => setDraft((d) => ({ ...d, thinking: nextThinking }))}
+        />
+      )}
+
+      <div className="flex justify-end gap-2 pt-1">
+        <Button onClick={onBack} variant="secondary">
+          取消
+        </Button>
+        <Button
+          disabled={busy || Boolean(tempError) || Boolean(topPError) || !draft.wireId.trim()}
+          onClick={() => void handleSubmit()}
+          variant="primary"
+        >
+          <AppIcons.Save className="h-3.5 w-3.5" />
+          <span>{busy ? "保存中…" : "保存模型"}</span>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function parseOptionalNumber(raw: string): { value: number | null; invalid: boolean } {
+  const trimmed = raw.trim();
+  if (!trimmed) return { value: null, invalid: false };
+  const n = Number(trimmed);
+  if (!Number.isFinite(n)) return { value: null, invalid: true };
+  return { value: n, invalid: false };
+}

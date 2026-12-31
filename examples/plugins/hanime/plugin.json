@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "hanime",
+  "version": "1.0.0",
+  "description": "Hanime1 官方检索插件：支持关键词/类型/排序/时长筛选搜索与视频详情、播放直链解析，并支持在插件设置中配置浏览器 Cookie。"
+}

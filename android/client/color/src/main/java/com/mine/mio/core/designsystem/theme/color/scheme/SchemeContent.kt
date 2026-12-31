@@ -1,0 +1,90 @@
+/*
+ * Copyright 2025 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+package com.mine.mio.core.designsystem.theme.color.scheme
+
+import com.mine.mio.core.designsystem.theme.color.dynamiccolor.ColorSpec.SpecVersion
+import com.mine.mio.core.designsystem.theme.color.dynamiccolor.ColorSpecs
+import com.mine.mio.core.designsystem.theme.color.dynamiccolor.DynamicScheme
+import com.mine.mio.core.designsystem.theme.color.dynamiccolor.Variant
+import com.mine.mio.core.designsystem.theme.color.hct.Hct
+
+// 内容主题：源色直接放在 primaryContainer（明暗模式各偏移约 ±5 tone 保持观感一致），
+// tertiaryContainer 取源色的类似色
+class SchemeContent(
+  sourceColorHctList: List<Hct>,
+  isDark: Boolean,
+  contrastLevel: Double,
+  specVersion: SpecVersion = DEFAULT_SPEC_VERSION,
+  platform: Platform = DEFAULT_PLATFORM,
+) :
+  DynamicScheme(
+    sourceColorHctList,
+    Variant.CONTENT,
+    isDark,
+    contrastLevel,
+    platform,
+    specVersion,
+    ColorSpecs.get(specVersion)
+      .getPrimaryPalette(
+        Variant.CONTENT,
+        sourceColorHctList.first(),
+        isDark,
+        platform,
+        contrastLevel,
+      ),
+    ColorSpecs.get(specVersion)
+      .getSecondaryPalette(
+        Variant.CONTENT,
+        sourceColorHctList.first(),
+        isDark,
+        platform,
+        contrastLevel,
+      ),
+    ColorSpecs.get(specVersion)
+      .getTertiaryPalette(
+        Variant.CONTENT,
+        sourceColorHctList.first(),
+        isDark,
+        platform,
+        contrastLevel,
+      ),
+    ColorSpecs.get(specVersion)
+      .getNeutralPalette(
+        Variant.CONTENT,
+        sourceColorHctList.first(),
+        isDark,
+        platform,
+        contrastLevel,
+      ),
+    ColorSpecs.get(specVersion)
+      .getNeutralVariantPalette(
+        Variant.CONTENT,
+        sourceColorHctList.first(),
+        isDark,
+        platform,
+        contrastLevel,
+      ),
+    ColorSpecs.get(specVersion)
+      .getErrorPalette(Variant.CONTENT, sourceColorHctList.first(), isDark, platform, contrastLevel),
+  ) {
+  constructor(
+    sourceColorHct: Hct,
+    isDark: Boolean,
+    contrastLevel: Double,
+    specVersion: SpecVersion = DEFAULT_SPEC_VERSION,
+    platform: Platform = DEFAULT_PLATFORM,
+  ) : this(listOf(sourceColorHct), isDark, contrastLevel, specVersion, platform)
+}

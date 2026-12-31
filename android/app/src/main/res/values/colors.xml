@@ -1,0 +1,9 @@
+<resources>
+    <color name="ic_launcher_background">#161515</color>
+    <!-- 静态系统启动屏（Theme.Mio.Starting）：纯白背景 + 纯黑文字标 + 标题倒影渐变两色（30%→透明）；暗色变体见 values-night/colors.xml -->
+    <color name="splash_bg_solid">#FFFFFF</color>
+    <color name="splash_wordmark_title">#000000</color>
+    <color name="splash_wordmark_subtitle">#80000000</color>
+    <color name="splash_reflect_top">#4D000000</color>
+    <color name="splash_reflect_bottom">#00000000</color>
+</resources>

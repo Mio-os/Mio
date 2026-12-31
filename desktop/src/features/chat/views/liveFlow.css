@@ -1,0 +1,85 @@
+/* 可观测性实况拓扑专属样式（就近归属 features/chat/views/） */
+
+@keyframes mio-flow-dash {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.mio-flow-dash {
+  stroke-dasharray: 7 5;
+  animation: mio-flow-dash 0.9s linear infinite;
+}
+
+.mio-flow-dash-fast {
+  stroke-dasharray: 8 5;
+  animation: mio-flow-dash 0.52s linear infinite;
+}
+
+.mio-flow-dot-grid {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in srgb, var(--mio-text) 13%, transparent) 1px,
+    transparent 1px
+  );
+  background-repeat: repeat;
+  background-size: 20px 20px;
+}
+
+@keyframes mio-flow-wait-pulse {
+  0%,
+  100% {
+    opacity: 0.48;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.mio-flow-wait-pulse {
+  stroke-dasharray: 5 4;
+  animation: mio-flow-wait-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes mio-flow-trail-fade {
+  0% {
+    opacity: 0.95;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.mio-flow-trail-fade {
+  animation: mio-flow-trail-fade calc(var(--mio-motion-slow) * 2) var(--mio-ease-out) forwards;
+}
+
+:root[data-motion-mode="instant"] .mio-flow-dash,
+:root[data-motion-mode="instant"] .mio-flow-dash-fast,
+:root[data-motion-mode="instant"] .mio-flow-wait-pulse,
+:root[data-motion-mode="instant"] .mio-flow-trail-fade {
+  animation: none !important;
+  animation-duration: 0ms !important;
+  animation-iteration-count: 1 !important;
+}
+
+:root[data-motion-mode="instant"] .mio-flow-motion-particle {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mio-flow-dash,
+  .mio-flow-dash-fast,
+  .mio-flow-wait-pulse,
+  .mio-flow-trail-fade {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .mio-flow-motion-particle {
+    display: none;
+  }
+}

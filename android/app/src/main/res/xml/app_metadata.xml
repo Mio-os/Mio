@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppFunctionAppMetadata xmlns:appfn="http://schemas.android.com/apk/androidx.appfunctions"
+    appfn:instructions="This app is an AI chat agent with a powerful kernel that manages conversations, tool execution, and autonomous task completion.
+    Operational Patterns:
+    - Use create_chat_session to start a new conversation with a specific assistant.
+    - Use send_message to send a text message and trigger AI generation in an existing session.
+    - Use cancel_generation to stop an ongoing generation.
+    Constraints:
+    - sessionId must be obtained from create_chat_session before calling send_message.
+    - One generation per session at a time; use cancel_generation before sending a new message if one is running." />

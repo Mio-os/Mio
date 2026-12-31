@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 正则·列表 -->
+    <string name="regex_title">正则表达式</string>
+    <string name="regex_title_assistant">助手正则表达式</string>
+    <string name="regex_title_preset">预设正则脚本</string>
+    <string name="regex_create">新建脚本</string>
+    <string name="regex_create_title">添加脚本</string>
+    <string name="regex_name_label">脚本名称</string>
+    <string name="regex_import">导入脚本文件</string>
+    <string name="regex_empty">暂无</string>
+    <string name="regex_empty_assistant">暂无</string>
+    <string name="regex_empty_preset">暂无</string>
+    <string name="regex_state_enabled">启用</string>
+    <string name="regex_state_disabled">已停用</string>
+    <string name="regex_summary_macro">宏替换</string>
+    <string name="regex_summary_no_placement">未选位置</string>
+
+    <!-- 正则·全局组（组制仅全局级；助手级/预设级跟宿主走保持扁平列表） -->
+    <string name="regex_group_title">全局正则</string>
+    <string name="regex_group_create_title">添加正则组</string>
+    <string name="regex_group_name_label">正则组名称</string>
+    <string name="regex_group_create">新建正则组</string>
+    <string name="regex_group_import">导入正则文件</string>
+    <string name="regex_group_export">导出</string>
+    <string name="regex_group_export_success">导出成功</string>
+    <string name="regex_group_export_failed">导出失败，请重试</string>
+    <string name="regex_group_count">%1$d 个条目</string>
+    <string name="regex_group_empty">暂无</string>
+    <string name="regex_group_rename">重命名</string>
+    <string name="regex_group_rename_confirm">保存</string>
+    <string name="regex_group_delete">删除</string>
+    <string name="regex_group_delete_title">删除正则组</string>
+    <string name="regex_group_delete_message">删除「%1$s」将同时删除组内 %2$d 条脚本，且不可恢复。</string>
+    <string name="regex_group_import_result">已导入 %1$d 条脚本</string>
+    <string name="regex_group_import_result_failed">已导入 %1$d 条脚本，%2$d 个文件导入失败</string>
+    <string name="regex_group_import_empty">导入失败：未导入任何脚本</string>
+
+    <!-- 正则·编辑器 -->
+    <string name="regex_detail_title">脚本详情</string>
+    <string name="regex_detail_new_title">新建脚本</string>
+    <string name="regex_missing">脚本不存在或已删除</string>
+    <string name="regex_section_basic">基本信息</string>
+    <string name="regex_field_name">脚本名称</string>
+    <string name="regex_field_find">查找正则</string>
+    <string name="regex_field_find_placeholder">例如：&lt;think&gt;.*?&lt;/think&gt; 或 /pattern/gi</string>
+    <string name="regex_field_replace">替换为</string>
+    <string name="regex_field_trim">修剪字符串</string>
+    <string name="regex_field_trim_placeholder">每行一个，仅对捕获组生效</string>
+    <string name="regex_section_placement">影响范围</string>
+    <string name="regex_placement_user_input">用户输入</string>
+    <string name="regex_placement_ai_output">AI 输出</string>
+    <string name="regex_placement_slash">斜杠命令</string>
+    <string name="regex_placement_reasoning">推理</string>
+    <string name="regex_section_depth">深度过滤</string>
+    <string name="regex_field_min_depth">最小深度</string>
+    <string name="regex_field_max_depth">最大深度</string>
+    <string name="regex_section_options">选项</string>
+    <string name="regex_option_run_on_edit">编辑时运行</string>
+    <string name="regex_option_markdown_only">仅格式显示</string>
+    <string name="regex_option_prompt_only">仅格式提示</string>
+    <string name="regex_option_substitute_regex">替换串中的宏</string>
+    <string name="regex_save">保存</string>
+    <string name="regex_discard">放弃</string>
+</resources>

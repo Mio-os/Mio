@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="datamanage_title">导入和导出</string>
+
+    <string name="datamanage_export">导出备份</string>
+    <string name="datamanage_export_desc">导出聊天记录、设置与附件为 ZIP 压缩包</string>
+    <string name="datamanage_import">导入恢复</string>
+    <string name="datamanage_import_desc">从 ZIP 备份替换当前数据。</string>
+
+    <string name="datamanage_export_confirm_title">导出备份</string>
+    <string name="datamanage_export_confirm_message">将备份四库、设置与附件为 ZIP 压缩包，原始数据约 %1$s。</string>
+    <string name="datamanage_api_key_notice">备份包含提供商 API Key，请妥善保管。</string>
+    <string name="datamanage_export_action">选择保存位置</string>
+
+    <string name="datamanage_import_preview_title">备份预览</string>
+    <string name="datamanage_import_preview_message">导出时间：%1$s\n设备：%2$s\n原始大小：%3$s</string>
+    <string name="datamanage_import_red">将清空当前全部数据，且恢复成功后不可撤销</string>
+
+    <string name="datamanage_restart_title">恢复完成</string>
+    <string name="datamanage_restart_message">需要重启应用才能使用恢复后的数据。点击后应用会自动重启。</string>
+    <string name="datamanage_restart_action">立即重启</string>
+    <string name="datamanage_restarting">正在重启应用…</string>
+
+    <string name="datamanage_cancel">取消</string>
+    <string name="datamanage_confirm">确认</string>
+    <string name="datamanage_progress_export">正在导出…</string>
+    <string name="datamanage_progress_import">正在恢复…</string>
+    <string name="datamanage_progress_preparing">正在准备…</string>
+    <string name="datamanage_progress_freezing">正在冻结数据…</string>
+    <string name="datamanage_progress_snapshot">正在快照 %1$s…</string>
+    <string name="datamanage_progress_packing">正在打包…</string>
+    <string name="datamanage_maintenance_desc">正在读写备份，请勿退出应用</string>
+
+    <string name="datamanage_success_export">备份已导出（%1$s）</string>
+</resources>

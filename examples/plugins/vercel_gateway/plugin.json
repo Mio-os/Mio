@@ -1,0 +1,6 @@
+{
+  "$schema": "https://agent-plugins.org/schemas/1.0.0/plugin.schema.json",
+  "name": "vercel-gateway",
+  "version": "1.0.0",
+  "description": "Vercel AI Gateway 官方联网检索插件：通过 Vercel AI Gateway 服务端工具执行公开网页搜索（vercel_search）与网址正文摘要抓取（vercel_fetch），支持自定义网关模型。"
+}

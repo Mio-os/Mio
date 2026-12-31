@@ -1,0 +1,6 @@
+# Rust Clippy complexity guardrail for Mio core.
+# Activated via `[workspace.lints.clippy] cognitive_complexity = "warn"` in `core/Cargo.toml`
+# (inherited via `[lints] workspace = true` in every workspace crate) and enforced as hard error
+# under `cargo clippy --workspace --all-targets -- -D warnings`.
+# Built-in defaults for `too_many_arguments` (7) and `type_complexity` (250) remain intact (not loosened).
+cognitive-complexity-threshold = 65

@@ -1,0 +1,17 @@
+[package]
+name = "mio-platform-android"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+base64.workspace = true
+mio-db.workspace = true
+mio-model.workspace = true
+mio-tools.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[lints]
+workspace = true

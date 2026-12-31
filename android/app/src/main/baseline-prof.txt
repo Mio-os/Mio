@@ -1,0 +1,23 @@
+# Mio 随包 Baseline Profile（极简种子版，2026-12-25）
+#
+# 规则约束（遵循 Android DEX Layout Optimizations 官方规范）：
+# 1. 仅真正位于冷启动首帧路径上的应用入口类带 S（Startup）标记，严禁给全包/三方库挂 HSPL/** 污染 Primary DEX；
+# 2. 聊天滚动与富文本热路径使用 HPL（仅 Hot/Post-startup，不占 Primary DEX 启动配额）；
+# 3. 精细热点规则须在真机或宿主机 GPU 模拟器运行 :app:generateReleaseBaselineProfile 自动采集并合并。
+
+# ---- 冷启动首帧入口（Startup Profile 核心） ----
+HSPLcom/mine/mio/MioApp**->**(**)**
+HSPLcom/mine/mio/MainActivity**->**(**)**
+HSPLcom/mine/mio/navigation/AppNavHost**->**(**)**
+HSPLcom/mine/mio/navigation/AppNavDisplay**->**(**)**
+HSPLcom/mine/mio/navigation/AppSnackbarRoot**->**(**)**
+HSPLcom/mine/mio/feature/logcat/CrashReportStore**->**(**)**
+
+# ---- 聊天首屏与滚屏热路径（仅 HPL，不挤占 Primary DEX 启动布局） ----
+HPLcom/mine/mio/feature/chat/ChatScreen**->**(**)**
+HPLcom/mine/mio/feature/chat/ChatViewModel**->**(**)**
+HPLcom/mine/mio/feature/chat/ChatGenerationHost**->**(**)**
+HPLcom/mine/mio/feature/chat/message/**->**(**)**
+HPLcom/mine/mio/feature/chat/pipeline/**->**(**)**
+HPLcom/mine/mio/core/designsystem/theme/style/**->**(**)**
+HPLcom/mine/mio/core/contentui/render/**->**(**)**

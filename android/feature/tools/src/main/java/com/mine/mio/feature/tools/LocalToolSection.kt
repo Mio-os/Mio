@@ -1,0 +1,105 @@
+package com.mine.mio.feature.tools
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.mine.mio.core.domain.tool.AGENT_TOOL_ID
+import com.mine.mio.core.domain.tool.BROWSER_TOOL_ID
+import com.mine.mio.core.domain.tool.CONFIG_TOOL_ID
+import com.mine.mio.core.domain.tool.CONTEXT_TOOL_ID
+import com.mine.mio.core.domain.tool.DEVICE_TOOL_ID
+import com.mine.mio.core.domain.tool.GOAL_TOOL_ID
+import com.mine.mio.core.domain.tool.GOOGLE_TOOL_ID
+import com.mine.mio.core.domain.tool.INTERACTION_TOOL_ID
+import com.mine.mio.core.domain.tool.JOB_TOOL_ID
+import com.mine.mio.core.domain.tool.KNOWLEDGE_TOOL_ID
+import com.mine.mio.core.domain.tool.MEDIA_TOOL_ID
+import com.mine.mio.core.domain.tool.MEMORY_TOOL_ID
+import com.mine.mio.core.domain.tool.SCHEDULE_TOOL_ID
+import com.mine.mio.core.domain.tool.SESSION_TOOL_ID
+import com.mine.mio.core.domain.tool.SKILL_TOOL_ID
+import com.mine.mio.core.domain.tool.TODO_TOOL_ID
+import com.mine.mio.core.domain.tool.TOOL_SEARCH_TOOL_ID
+import com.mine.mio.core.domain.tool.WEB_FETCH_TOOL_ID
+import com.mine.mio.core.domain.tool.WEB_SEARCH_TOOL_ID
+import com.mine.mio.core.domain.tool.WORKSPACE_TOOL_ID
+
+// 工具集合与各工具配置入口共用的分区和组内顺序（精确覆盖全部 20 个标准本地工具组）。
+internal enum class LocalToolSection(val title: Int, vararg val groupIds: String) {
+    SEARCH(
+        R.string.tools_local_section_search,
+        WEB_SEARCH_TOOL_ID,
+        GOOGLE_TOOL_ID,
+        WEB_FETCH_TOOL_ID,
+    ),
+    KNOWLEDGE(R.string.tools_local_section_knowledge, KNOWLEDGE_TOOL_ID),
+    WORKSPACE(R.string.tools_local_section_workspace, WORKSPACE_TOOL_ID),
+    MEDIA(R.string.tools_local_section_media, MEDIA_TOOL_ID),
+    MEMORY(R.string.tools_local_section_memory, MEMORY_TOOL_ID),
+    SKILL(R.string.tools_local_section_skill, SKILL_TOOL_ID),
+    AGENT(
+        R.string.tools_local_section_agent,
+        AGENT_TOOL_ID,
+        SESSION_TOOL_ID,
+        CONTEXT_TOOL_ID,
+        JOB_TOOL_ID,
+        INTERACTION_TOOL_ID,
+        GOAL_TOOL_ID,
+        TODO_TOOL_ID,
+        SCHEDULE_TOOL_ID,
+        TOOL_SEARCH_TOOL_ID,
+    ),
+    AUTO_USE(R.string.tools_local_section_auto_use, DEVICE_TOOL_ID, BROWSER_TOOL_ID),
+    CONFIG(R.string.tools_local_section_config, CONFIG_TOOL_ID),
+}
+
+// 工具集副标题：组 id → 一行简介；未知组返回 null（行不显副题）。
+@Composable
+internal fun toolSetSubtitle(id: String): String? = when (id) {
+    WEB_SEARCH_TOOL_ID -> stringResource(R.string.tools_web_search_desc)
+    GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google_desc)
+    WEB_FETCH_TOOL_ID -> stringResource(R.string.tools_local_group_web_fetch_desc)
+    KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge_desc)
+    WORKSPACE_TOOL_ID -> stringResource(R.string.tools_local_group_workspace_desc)
+    MEDIA_TOOL_ID -> stringResource(R.string.tools_local_group_media_desc)
+    MEMORY_TOOL_ID -> stringResource(R.string.tools_local_group_memory_desc)
+    SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill_desc)
+    AGENT_TOOL_ID -> stringResource(R.string.tools_local_group_agent_desc)
+    SESSION_TOOL_ID -> stringResource(R.string.tools_local_group_session_desc)
+    CONTEXT_TOOL_ID -> stringResource(R.string.tools_local_group_context_desc)
+    JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job_desc)
+    INTERACTION_TOOL_ID -> stringResource(R.string.tools_local_group_interaction_desc)
+    GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal_desc)
+    TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo_desc)
+    SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule_desc)
+    TOOL_SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_tool_search_desc)
+    DEVICE_TOOL_ID -> stringResource(R.string.tools_local_group_device_desc)
+    BROWSER_TOOL_ID -> stringResource(R.string.tools_local_group_browser_desc)
+    CONFIG_TOOL_ID -> stringResource(R.string.tools_local_group_config_desc)
+    else -> null
+}
+
+// 工具集显示名：group id → 中文名，未知组兜底回 id。列表页与详情页共用（internal）。
+@Composable
+internal fun toolSetDisplayName(id: String): String = when (id) {
+    WEB_SEARCH_TOOL_ID -> stringResource(R.string.tools_web_search)
+    GOOGLE_TOOL_ID -> stringResource(R.string.tools_local_group_google)
+    WEB_FETCH_TOOL_ID -> stringResource(R.string.tools_local_group_web_fetch)
+    KNOWLEDGE_TOOL_ID -> stringResource(R.string.tools_local_group_knowledge)
+    WORKSPACE_TOOL_ID -> stringResource(R.string.tools_local_group_workspace)
+    MEDIA_TOOL_ID -> stringResource(R.string.tools_local_group_media)
+    MEMORY_TOOL_ID -> stringResource(R.string.tools_local_group_memory)
+    SKILL_TOOL_ID -> stringResource(R.string.tools_local_group_skill)
+    AGENT_TOOL_ID -> stringResource(R.string.tools_local_group_agent)
+    SESSION_TOOL_ID -> stringResource(R.string.tools_local_group_session)
+    CONTEXT_TOOL_ID -> stringResource(R.string.tools_local_group_context)
+    JOB_TOOL_ID -> stringResource(R.string.tools_local_group_job)
+    INTERACTION_TOOL_ID -> stringResource(R.string.tools_local_group_interaction)
+    GOAL_TOOL_ID -> stringResource(R.string.tools_local_group_goal)
+    TODO_TOOL_ID -> stringResource(R.string.tools_local_group_todo)
+    SCHEDULE_TOOL_ID -> stringResource(R.string.tools_local_group_schedule)
+    TOOL_SEARCH_TOOL_ID -> stringResource(R.string.tools_local_group_tool_search)
+    DEVICE_TOOL_ID -> stringResource(R.string.tools_local_group_device)
+    BROWSER_TOOL_ID -> stringResource(R.string.tools_local_group_browser)
+    CONFIG_TOOL_ID -> stringResource(R.string.tools_local_group_config)
+    else -> id
+}

@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- 暖黑曜石主底面 -->
+    <path
+        android:pathData="M0,0 H108 V108 H0 Z"
+        android:fillColor="@color/ic_launcher_background" />
+
+    <!-- 中央微弱陶土琥珀环境微光 -->
+    <path android:pathData="M0,0 H108 V108 H0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="radial"
+                android:centerX="58"
+                android:centerY="46"
+                android:gradientRadius="56">
+                <item android:offset="0.0" android:color="#1CE48D66" />
+                <item android:offset="0.52" android:color="#0AE48D66" />
+                <item android:offset="1.0" android:color="#00161515" />
+            </gradient>
+        </aapt:attr>
+    </path>
+</vector>

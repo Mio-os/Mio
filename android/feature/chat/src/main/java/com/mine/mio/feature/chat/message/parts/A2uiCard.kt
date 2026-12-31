@@ -1,0 +1,221 @@
+package com.mine.mio.feature.chat.message.parts
+
+import com.mine.mio.core.contentui.render.LocalBodyStreaming
+import com.mine.mio.core.contentui.render.respectMessageSurface
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.a2ui.A2uiSurface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.mine.mio.core.designsystem.theme.styleColors
+import com.mine.mio.feature.chat.message.parts.a2ui.A2uiEnvelopeReader
+import com.mine.mio.core.designsystem.component.MioTextButton
+import com.mine.mio.core.designsystem.theme.style.LocalSurfaceEngine
+import com.mine.mio.core.designsystem.theme.style.SurfaceSlot
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.style.mioShapes
+import com.mine.mio.core.designsystem.theme.style.mioSpring
+import com.mine.mio.core.designsystem.theme.style.mioTween
+import com.mine.mio.core.designsystem.theme.style.surface
+import com.mine.mio.core.model.A2uiProtocol
+import com.mine.mio.core.model.ChatMessagePart
+import com.mine.mio.feature.chat.A2uiActionBus
+import com.mine.mio.feature.chat.R
+import com.mine.mio.feature.chat.message.LocalListAnchor
+import dev.chrisbanes.haze.HazeState
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+private const val A2uiFallbackResizeMillis = 320
+private val A2uiPlaceholderVerticalPadding = 6.dp
+private val A2uiSurfaceSpacing = 6.dp
+
+// A2UI 卡片渲染（方案档案 D4 + M2 跨块编排）：
+// - 占位：块开且尚无已闭合信封 → 小占位行；
+// - 渐进：信封逐个闭合逐个投喂（宿主 fed 游标只喂新到者——createSurface 重复投喂会被拒），
+//   卡片原地长出（animateContentSize 同正文刀路，§3.9 高度纪律）；
+// - 归属：消息级共享 processor（A2uiCardHost，M2）——后块可编排前块的面；各卡只画自己块建的面；
+// - 降级：流结束仍未闭合 / 信封解析或投喂被拒 → 简短提示，原文由用户展开。
+@Composable
+internal fun A2uiCard(
+    part: ChatMessagePart.A2ui,
+    partIndex: Int,
+    ordinal: Int,
+    host: A2uiCardHost,
+    hazeState: HazeState?,
+) {
+    val streaming = LocalBodyStreaming.current
+    // 统一 SWR 准备：冷启动预热或同块复查经 syncGet 第 0 帧直接同步命中，零占位条闪烁；
+    // 流式 part.raw 增量更新时持有上一帧有效解析产物，避免卡片被卸载闪回占位行。
+    val prepared = com.mine.mio.core.contentui.rememberStablePrepared<PreparedA2ui>(
+        ownerKey = host to ordinal,
+        part.raw,
+        syncGet = { host.preparation(ordinal).peek(part.raw) },
+        prepare = { host.preparation(ordinal).prepare(part.raw) },
+    )
+    val envelopes = prepared?.result?.envelopes.orEmpty()
+    val invalidBody = prepared != null && part.closed && (prepared.result.complete != true || envelopes.isEmpty())
+
+    val warning = when {
+        host.rejected[ordinal] == true || invalidBody -> R.string.chat_a2ui_rejected
+        !streaming && !part.closed -> R.string.chat_a2ui_incomplete
+        else -> null
+    }
+    // 流式增长及降级展开沿用壳内的同一个尺寸节点；已完成的正常卡回屏时直接测量。
+    val growth = when {
+        warning != null -> Modifier.animateContentSize(mioTween(A2uiFallbackResizeMillis, easing = LinearEasing))
+        streaming -> Modifier.animateContentSize(mioSpring())
+        else -> Modifier
+    }
+    A2uiShell(hazeState) {
+        Box(Modifier.fillMaxWidth().then(growth)) {
+            when {
+                warning != null -> A2uiFallback(part.raw, stringResource(warning))
+                envelopes.isEmpty() -> A2uiPlaceholder()
+                else -> A2uiSurfaceHost(prepared!!, partIndex, ordinal, host)
+            }
+        }
+    }
+}
+
+// A2UI 卡壳（M2.6 用户裁定：与代码块完全同款 = CodeBlock 槽表面——颗粒/发丝描边/毛玻璃；
+// 顶层 MioA2uiCard 通过 LocalA2uiCardDepth 自动透出外层 CodeBlock 壳，不再篡改 colorScheme.surface/outline，
+// 确保卡内 EditorTextField、MioButton、MioA2uiModal（DialogSurface）等全部控件获得真实不透明色槽）。
+@Composable
+private fun A2uiShell(hazeState: HazeState?, content: @Composable () -> Unit) {
+    val contour = MaterialTheme.mioShapes.container
+    val style = LocalSurfaceEngine.current.surface(SurfaceSlot.CodeBlock, hazeState).respectMessageSurface()
+    Box(modifier = Modifier.fillMaxWidth().surface(style, contour, hazeState)) {
+        content()
+    }
+}
+
+@Composable
+private fun A2uiPlaceholder() {
+    Text(
+        text = stringResource(R.string.chat_a2ui_loading),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = MaterialTheme.mioSpacing.m, vertical = A2uiPlaceholderVerticalPadding),
+    )
+}
+
+// 渲染宿主：信封增量投喂进消息级 processor；只画本卡序号 ordinal 建的面（跨块更新经共享 activeSurfaces 自然生效）。
+// 投喂逻辑复用 host.feed，进屏前预热已完成时首帧同步即有完整 SurfaceModel、零二次重组。
+@Composable
+private fun A2uiSurfaceHost(
+    prepared: PreparedA2ui,
+    partIndex: Int,
+    ordinal: Int,
+    host: A2uiCardHost,
+) {
+    val restartEpoch = host.restartEpoch.intValue
+    LaunchedEffect(prepared, ordinal, restartEpoch) {
+        host.feed(ordinal, prepared)
+    }
+    val surfaces by host.processor.activeSurfaces.collectAsStateWithLifecycle()
+    val mine by remember(host, ordinal) {
+        androidx.compose.runtime.derivedStateOf { surfaces.filter { host.owner[it.id] == ordinal } }
+    }
+    // ⚠ 不限高（用户令 2026-11-12：写多高渲染多高）——List 纵向滚动件的无限高崩溃由
+    // A2uiEnvelopeMapper 在映射层把纵向 List 改写为 Column 解决（M2.3），容器不再设界。
+    Column(
+        verticalArrangement = Arrangement.spacedBy(A2uiSurfaceSpacing),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        mine.forEach { surface -> key(surface.id) { A2uiSurface(surfaceModel = surface) } }
+    }
+}
+
+@Composable
+private fun A2uiFallback(raw: String, caption: String) {
+    var expanded by rememberSaveable(raw) { mutableStateOf(false) }
+    val anchor = LocalListAnchor.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = MaterialTheme.mioSpacing.m)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                caption, modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.styleColors.colorScheme.error,
+            )
+            MioTextButton(onClick = { if (!expanded) anchor?.enterReading(); expanded = !expanded }) {
+                Text(stringResource(if (expanded) R.string.chat_a2ui_hide_source else R.string.chat_a2ui_show_source))
+            }
+        }
+        if (expanded) {
+            Text(
+                text = raw,
+                modifier = Modifier.padding(bottom = MaterialTheme.mioSpacing.m),
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = MaterialTheme.mioCodeFontFamily,
+                color = MaterialTheme.styleColors.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun A2uiPlaceholderPreview() {
+    MaterialTheme { A2uiShell(null) { A2uiPlaceholder() } }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun A2uiSourceBlockPreview() {
+    MaterialTheme {
+        A2uiShell(null) {
+            A2uiFallback("<a2ui-json>[{\"version\":\"v0.9.1\",", stringResource(R.string.chat_a2ui_incomplete))
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun A2uiCardStreamingPreview() {
+    MaterialTheme {
+        A2uiCard(
+            ChatMessagePart.A2ui(A2uiProtocol.OPEN_TAG),
+            partIndex = 0,
+            ordinal = 0,
+            host = A2uiCardHost(LocalContext.current, A2uiActionBus()),
+            hazeState = null,
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun A2uiCardClosedPreview() {
+    MaterialTheme {
+        A2uiCard(
+            ChatMessagePart.A2ui(
+                "<a2ui-json>[{\"version\":\"v0.9.1\",\"createSurface\":{\"surfaceId\":\"s\",\"catalogId\":\"" +
+                    "https://a2ui.org/specification/v0_9/catalogs/basic/catalog.json\"}}]</a2ui-json>",
+            ),
+            partIndex = 0,
+            ordinal = 0,
+            host = A2uiCardHost(LocalContext.current, A2uiActionBus()),
+            hazeState = null,
+        )
+    }
+}

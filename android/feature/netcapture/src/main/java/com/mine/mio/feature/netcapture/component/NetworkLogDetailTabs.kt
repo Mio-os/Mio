@@ -1,0 +1,167 @@
+package com.mine.mio.feature.netcapture.component
+
+import com.mine.mio.core.designsystem.component.LocalSettingsTabsTopInset
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
+import com.mine.mio.core.designsystem.component.EmptyStateHint
+import com.mine.mio.core.designsystem.component.SheetDetailSection
+import com.mine.mio.core.designsystem.theme.MioTheme
+import com.mine.mio.core.designsystem.theme.style.mioCodeFontFamily
+import com.mine.mio.core.designsystem.theme.textColors
+import com.mine.mio.core.model.NetworkLogEntry
+import com.mine.mio.feature.netcapture.R
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import com.mine.mio.core.designsystem.theme.mioBaselines
+import com.mine.mio.core.designsystem.theme.mioSpacing
+
+// 请求详情子页：概览 / 请求头+响应头两页的内容子件（响应体页在 NetworkLogResponseTab.kt）
+
+// ── 页签内容私有尺寸 ──
+private val SheetContentSideInset = 16.dp
+private val SheetContentTopInset = 0.dp
+private val SheetHeaderItemVertical = 2.dp
+
+// 概览：时间 / URL / 方法 / 状态码 / 耗时 / 错误——一区一卡（小标题 + 圆角卡内一行值）
+@Composable
+internal fun OverviewContent(entry: NetworkLogEntry) {
+    val dateFormat = remember { SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.getDefault()) }
+    SelectionContainer {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = SheetContentSideInset,
+                    end = SheetContentSideInset,
+                    top = LocalSettingsTabsTopInset.current + SheetContentTopInset,
+                    bottom = MaterialTheme.mioBaselines.segmentTabClearance,
+                ),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.l),
+        ) {
+            OverviewSection(stringResource(R.string.netcapture_label_time), dateFormat.format(Date(entry.timestamp)))
+            OverviewSection(stringResource(R.string.netcapture_label_url), entry.url)
+            OverviewSection(stringResource(R.string.netcapture_label_method), entry.method)
+            entry.responseCode?.let {
+                OverviewSection(stringResource(R.string.netcapture_label_status), it.toString())
+            }
+            entry.durationMs?.let {
+                OverviewSection(stringResource(R.string.netcapture_label_duration), stringResource(R.string.netcapture_duration, it))
+            }
+            entry.error?.let { OverviewSection(stringResource(R.string.netcapture_label_error), it) }
+        }
+    }
+}
+
+// 概览一区：分区标题 + 卡内一行值
+@Composable
+private fun OverviewSection(title: String, value: String) {
+    SheetDetailSection(title = title) {
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium,
+            fontFamily = MaterialTheme.mioCodeFontFamily,
+        )
+    }
+}
+
+// 请求头 / 响应头两分区（各一张卡，条目缩进对齐）；敏感头已在采集端打码；两侧都空时占位提示
+@Composable
+internal fun HeadersContent(requestHeaders: Map<String, String>, responseHeaders: Map<String, String>) {
+    val hasRequest = requestHeaders.isNotEmpty()
+    val hasResponse = responseHeaders.isNotEmpty()
+    if (!hasRequest && !hasResponse) {
+        SheetEmptyHint(hint = stringResource(R.string.netcapture_empty_headers))
+        return
+    }
+    SelectionContainer {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(
+                    start = SheetContentSideInset,
+                    end = SheetContentSideInset,
+                    top = LocalSettingsTabsTopInset.current + SheetContentTopInset,
+                    bottom = MaterialTheme.mioBaselines.segmentTabClearance,
+                ),
+            verticalArrangement = Arrangement.spacedBy(MaterialTheme.mioSpacing.l),
+        ) {
+            if (hasRequest) {
+                SheetDetailSection(title = stringResource(R.string.netcapture_request_headers)) {
+                    requestHeaders.forEach { (key, value) -> HeaderItem(key = key, value = value) }
+                }
+            }
+            if (hasResponse) {
+                SheetDetailSection(title = stringResource(R.string.netcapture_response_headers)) {
+                    responseHeaders.forEach { (key, value) -> HeaderItem(key = key, value = value) }
+                }
+            }
+        }
+    }
+}
+
+// 空态：委托公共 EmptyStateHint（双轴居中 + 定高嵌套滚动推收大标题）
+@Composable
+internal fun SheetEmptyHint(hint: String, modifier: Modifier = Modifier.fillMaxSize()) {
+    EmptyStateHint(text = hint, modifier = modifier)
+}
+
+// 头部一条：缩进的 primary 色 key + 等宽 value（左缘对齐）
+@Composable
+private fun HeaderItem(key: String, value: String) {
+    Column(
+        modifier = Modifier.padding(
+            start = MaterialTheme.mioSpacing.m,
+            top = SheetHeaderItemVertical,
+            bottom = SheetHeaderItemVertical,
+        ),
+    ) {
+        Text(
+            text = key,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.textColors.link,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = MaterialTheme.mioCodeFontFamily,
+        )
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun NetworkLogDetailTabsPreview() {
+    MioTheme {
+        OverviewContent(
+            entry = NetworkLogEntry(
+                id = "1",
+                timestamp = System.currentTimeMillis(),
+                method = "POST",
+                url = "https://api.deepseek.com/chat/completions",
+                requestHeaders = mapOf(
+                    "Authorization" to "Bearer ••••cdef",
+                    "Content-Type" to "application/json",
+                ),
+                responseCode = 200,
+                responseHeaders = mapOf("Content-Type" to "text/event-stream"),
+                durationMs = 1234,
+            ),
+        )
+    }
+}

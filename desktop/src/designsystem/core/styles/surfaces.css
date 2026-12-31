@@ -1,0 +1,499 @@
+/* Mio 物理材质表面槽（跨端同构 21 语义槽位，由开放式 StylePack 管线实时注入，零静态 var() 兜底）与全局文字墨水槽 */
+
+.mio-bg-canvas {
+  background: var(--mio-canvas-bg);
+}
+
+:root[data-surface-canvas="solid"] .mio-bg-canvas {
+  background: var(--mio-bg);
+}
+
+/* 细颗粒纸纹叠层：仅在画布模式为 grain 时启用，锁定在被剪裁的 Layer 0 画布内部 */
+:root[data-surface-canvas="grain"] .mio-bg-canvas::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  opacity: 0.022;
+  background-repeat: repeat;
+  background-size: 160px 160px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23g)'/%3E%3C/svg%3E");
+}
+
+:root[data-mode="dark"][data-surface-canvas="grain"] .mio-bg-canvas::before {
+  opacity: 0.03;
+}
+
+/* 严禁在此处写 position: relative，以免在 Tailwind v4 中覆盖 fixed/absolute 浮层 */
+@layer components {
+  :is(
+    .mio-slot-assistant-bubble,
+    .mio-slot-user-bubble,
+    .mio-slot-composer,
+    .mio-slot-thinking,
+    .mio-slot-summary,
+    .mio-slot-code-block,
+    .mio-slot-details,
+    .mio-slot-image-block,
+    .mio-slot-snackbar-success,
+    .mio-slot-snackbar-error,
+    .mio-slot-bottom-bar,
+    .mio-slot-folded-box,
+    .mio-slot-folded-box-dialog,
+    .mio-slot-pill,
+    .mio-slot-card,
+    .mio-slot-card-selected,
+    .mio-slot-control-raised,
+    .mio-slot-control-inset,
+    .mio-slot-dialog-surface,
+    .mio-slot-dialog-inset,
+    .mio-slot-badge
+  ) {
+    background-color: var(--_slot-bg);
+    background-image: var(--_slot-bg-image);
+    background-repeat: var(--_slot-bg-repeat);
+    background-size: var(--_slot-bg-size);
+    background-origin: var(--_slot-bg-origin);
+    background-clip: var(--_slot-bg-clip);
+    backdrop-filter: var(--_slot-backdrop);
+    -webkit-backdrop-filter: var(--_slot-backdrop);
+    border: var(--mio-border-hairline) solid var(--_slot-border);
+    box-shadow: var(--_slot-shadow);
+  }
+
+  :is(
+    .mio-slot-assistant-bubble,
+    .mio-slot-user-bubble,
+    .mio-slot-composer,
+    .mio-slot-snackbar-success,
+    .mio-slot-snackbar-error,
+    .mio-slot-bottom-bar,
+    .mio-slot-folded-box-dialog,
+    .mio-slot-card,
+    .mio-slot-card-selected,
+    .mio-slot-control-raised,
+    .mio-slot-dialog-surface
+  ) {
+    transition:
+      background-color var(--mio-motion-normal) ease,
+      border-color var(--mio-motion-normal) ease,
+      box-shadow var(--mio-motion-normal) ease;
+  }
+
+  .mio-slot-assistant-bubble {
+    --_slot-bg: var(--mio-slot-assistant-bubble-bg); --_slot-opaque-bg: var(--mio-slot-assistant-bubble-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-assistant-bubble-bg-image); --_slot-bg-repeat: var(--mio-slot-assistant-bubble-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-assistant-bubble-bg-size); --_slot-bg-origin: var(--mio-slot-assistant-bubble-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-assistant-bubble-bg-clip); --_slot-backdrop: var(--mio-slot-assistant-bubble-backdrop);
+    --_slot-border: var(--mio-slot-assistant-bubble-border); --_slot-shadow: var(--mio-slot-assistant-bubble-shadow);
+  }
+
+  .mio-slot-user-bubble {
+    --_slot-bg: var(--mio-slot-user-bubble-bg); --_slot-opaque-bg: var(--mio-slot-user-bubble-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-user-bubble-bg-image); --_slot-bg-repeat: var(--mio-slot-user-bubble-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-user-bubble-bg-size); --_slot-bg-origin: var(--mio-slot-user-bubble-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-user-bubble-bg-clip); --_slot-backdrop: var(--mio-slot-user-bubble-backdrop);
+    --_slot-border: var(--mio-slot-user-bubble-border); --_slot-shadow: var(--mio-slot-user-bubble-shadow);
+  }
+
+  .mio-slot-composer {
+    --_slot-bg: var(--mio-slot-composer-bg); --_slot-opaque-bg: var(--mio-slot-composer-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-composer-bg-image); --_slot-bg-repeat: var(--mio-slot-composer-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-composer-bg-size); --_slot-bg-origin: var(--mio-slot-composer-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-composer-bg-clip); --_slot-backdrop: var(--mio-slot-composer-backdrop);
+    --_slot-border: var(--mio-slot-composer-border); --_slot-shadow: var(--mio-slot-composer-shadow);
+  }
+
+  .mio-slot-thinking {
+    --_slot-bg: var(--mio-slot-thinking-bg); --_slot-bg-image: var(--mio-slot-thinking-bg-image);
+    --_slot-bg-repeat: var(--mio-slot-thinking-bg-repeat); --_slot-bg-size: var(--mio-slot-thinking-bg-size);
+    --_slot-bg-origin: var(--mio-slot-thinking-bg-origin); --_slot-bg-clip: var(--mio-slot-thinking-bg-clip);
+    --_slot-backdrop: var(--mio-slot-thinking-backdrop); --_slot-border: var(--mio-slot-thinking-border);
+    --_slot-shadow: var(--mio-slot-thinking-shadow);
+  }
+
+  .mio-slot-summary {
+    --_slot-bg: var(--mio-slot-summary-bg); --_slot-bg-image: var(--mio-slot-summary-bg-image);
+    --_slot-bg-repeat: var(--mio-slot-summary-bg-repeat); --_slot-bg-size: var(--mio-slot-summary-bg-size);
+    --_slot-bg-origin: var(--mio-slot-summary-bg-origin); --_slot-bg-clip: var(--mio-slot-summary-bg-clip);
+    --_slot-backdrop: var(--mio-slot-summary-backdrop); --_slot-border: var(--mio-slot-summary-border);
+    --_slot-shadow: var(--mio-slot-summary-shadow);
+  }
+
+  .mio-slot-code-block {
+    --_slot-bg: var(--mio-slot-code-block-bg); --_slot-bg-image: var(--mio-slot-code-block-bg-image);
+    --_slot-bg-repeat: var(--mio-slot-code-block-bg-repeat); --_slot-bg-size: var(--mio-slot-code-block-bg-size);
+    --_slot-bg-origin: var(--mio-slot-code-block-bg-origin); --_slot-bg-clip: var(--mio-slot-code-block-bg-clip);
+    --_slot-backdrop: var(--mio-slot-code-block-backdrop); --_slot-border: var(--mio-slot-code-block-border);
+    --_slot-shadow: var(--mio-slot-code-block-shadow);
+  }
+
+  .mio-slot-details {
+    --_slot-bg: var(--mio-slot-details-bg); --_slot-bg-image: var(--mio-slot-details-bg-image);
+    --_slot-bg-repeat: var(--mio-slot-details-bg-repeat); --_slot-bg-size: var(--mio-slot-details-bg-size);
+    --_slot-bg-origin: var(--mio-slot-details-bg-origin); --_slot-bg-clip: var(--mio-slot-details-bg-clip);
+    --_slot-backdrop: var(--mio-slot-details-backdrop); --_slot-border: var(--mio-slot-details-border);
+    --_slot-shadow: var(--mio-slot-details-shadow);
+  }
+
+  .mio-slot-image-block {
+    --_slot-bg: var(--mio-slot-image-block-bg); --_slot-bg-image: var(--mio-slot-image-block-bg-image);
+    --_slot-bg-repeat: var(--mio-slot-image-block-bg-repeat); --_slot-bg-size: var(--mio-slot-image-block-bg-size);
+    --_slot-bg-origin: var(--mio-slot-image-block-bg-origin); --_slot-bg-clip: var(--mio-slot-image-block-bg-clip);
+    --_slot-backdrop: var(--mio-slot-image-block-backdrop); --_slot-border: var(--mio-slot-image-block-border);
+    --_slot-shadow: var(--mio-slot-image-block-shadow);
+  }
+
+  .mio-slot-snackbar-success {
+    --_slot-bg: var(--mio-slot-snackbar-success-bg); --_slot-opaque-bg: var(--mio-slot-snackbar-success-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-snackbar-success-bg-image); --_slot-bg-repeat: var(--mio-slot-snackbar-success-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-snackbar-success-bg-size); --_slot-bg-origin: var(--mio-slot-snackbar-success-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-snackbar-success-bg-clip); --_slot-backdrop: var(--mio-slot-snackbar-success-backdrop);
+    --_slot-border: var(--mio-slot-snackbar-success-border); --_slot-shadow: var(--mio-slot-snackbar-success-shadow);
+  }
+
+  .mio-slot-snackbar-error {
+    --_slot-bg: var(--mio-slot-snackbar-error-bg); --_slot-opaque-bg: var(--mio-slot-snackbar-error-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-snackbar-error-bg-image); --_slot-bg-repeat: var(--mio-slot-snackbar-error-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-snackbar-error-bg-size); --_slot-bg-origin: var(--mio-slot-snackbar-error-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-snackbar-error-bg-clip); --_slot-backdrop: var(--mio-slot-snackbar-error-backdrop);
+    --_slot-border: var(--mio-slot-snackbar-error-border); --_slot-shadow: var(--mio-slot-snackbar-error-shadow);
+  }
+
+  .mio-slot-bottom-bar {
+    --_slot-bg: var(--mio-slot-bottom-bar-bg); --_slot-opaque-bg: var(--mio-slot-bottom-bar-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-bottom-bar-bg-image); --_slot-bg-repeat: var(--mio-slot-bottom-bar-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-bottom-bar-bg-size); --_slot-bg-origin: var(--mio-slot-bottom-bar-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-bottom-bar-bg-clip); --_slot-backdrop: var(--mio-slot-bottom-bar-backdrop);
+    --_slot-border: var(--mio-slot-bottom-bar-border); --_slot-shadow: var(--mio-slot-bottom-bar-shadow);
+  }
+
+  .mio-slot-folded-box {
+    --_slot-bg: var(--mio-slot-folded-box-bg); --_slot-bg-image: var(--mio-slot-folded-box-bg-image);
+    --_slot-bg-repeat: var(--mio-slot-folded-box-bg-repeat); --_slot-bg-size: var(--mio-slot-folded-box-bg-size);
+    --_slot-bg-origin: var(--mio-slot-folded-box-bg-origin); --_slot-bg-clip: var(--mio-slot-folded-box-bg-clip);
+    --_slot-backdrop: var(--mio-slot-folded-box-backdrop); --_slot-border: var(--mio-slot-folded-box-border);
+    --_slot-shadow: var(--mio-slot-folded-box-shadow);
+  }
+
+  .mio-slot-folded-box-dialog {
+    --_slot-bg: var(--mio-slot-folded-box-dialog-bg); --_slot-opaque-bg: var(--mio-slot-folded-box-dialog-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-folded-box-dialog-bg-image); --_slot-bg-repeat: var(--mio-slot-folded-box-dialog-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-folded-box-dialog-bg-size); --_slot-bg-origin: var(--mio-slot-folded-box-dialog-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-folded-box-dialog-bg-clip); --_slot-backdrop: var(--mio-slot-folded-box-dialog-backdrop);
+    --_slot-border: var(--mio-slot-folded-box-dialog-border); --_slot-shadow: var(--mio-slot-folded-box-dialog-shadow);
+  }
+
+  .mio-slot-pill {
+    --_slot-bg: var(--mio-slot-pill-bg); --_slot-opaque-bg: var(--mio-slot-pill-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-pill-bg-image); --_slot-bg-repeat: var(--mio-slot-pill-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-pill-bg-size); --_slot-bg-origin: var(--mio-slot-pill-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-pill-bg-clip); --_slot-backdrop: var(--mio-slot-pill-backdrop);
+    --_slot-border: var(--mio-slot-pill-border); --_slot-shadow: var(--mio-slot-pill-shadow);
+  }
+
+  .mio-slot-card {
+    --_slot-bg: var(--mio-slot-card-bg); --_slot-opaque-bg: var(--mio-slot-card-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-card-bg-image); --_slot-bg-repeat: var(--mio-slot-card-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-card-bg-size); --_slot-bg-origin: var(--mio-slot-card-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-card-bg-clip); --_slot-backdrop: var(--mio-slot-card-backdrop);
+    --_slot-border: var(--mio-slot-card-border); --_slot-shadow: var(--mio-slot-card-shadow);
+  }
+
+  .mio-slot-card-selected {
+    --_slot-bg: var(--mio-slot-card-selected-bg); --_slot-opaque-bg: var(--mio-slot-card-selected-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-card-selected-bg-image); --_slot-bg-repeat: var(--mio-slot-card-selected-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-card-selected-bg-size); --_slot-bg-origin: var(--mio-slot-card-selected-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-card-selected-bg-clip); --_slot-backdrop: var(--mio-slot-card-selected-backdrop);
+    --_slot-border: var(--mio-slot-card-selected-border); --_slot-shadow: var(--mio-slot-card-selected-shadow);
+  }
+
+  .mio-slot-control-raised {
+    --_slot-bg: var(--mio-slot-control-raised-bg); --_slot-opaque-bg: var(--mio-slot-control-raised-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-control-raised-bg-image); --_slot-bg-repeat: var(--mio-slot-control-raised-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-control-raised-bg-size); --_slot-bg-origin: var(--mio-slot-control-raised-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-control-raised-bg-clip); --_slot-backdrop: var(--mio-slot-control-raised-backdrop);
+    --_slot-border: var(--mio-slot-control-raised-border); --_slot-shadow: var(--mio-slot-control-raised-shadow);
+  }
+
+  .mio-slot-control-inset {
+    --_slot-bg: var(--mio-slot-control-inset-bg); --_slot-bg-image: var(--mio-slot-control-inset-bg-image);
+    --_slot-bg-repeat: var(--mio-slot-control-inset-bg-repeat); --_slot-bg-size: var(--mio-slot-control-inset-bg-size);
+    --_slot-bg-origin: var(--mio-slot-control-inset-bg-origin); --_slot-bg-clip: var(--mio-slot-control-inset-bg-clip);
+    --_slot-backdrop: var(--mio-slot-control-inset-backdrop); --_slot-border: var(--mio-slot-control-inset-border);
+    --_slot-shadow: var(--mio-slot-control-inset-shadow);
+  }
+
+  .mio-slot-dialog-surface {
+    --_slot-bg: var(--mio-slot-dialog-surface-bg); --_slot-opaque-bg: var(--mio-slot-dialog-surface-opaque-bg);
+    --_slot-bg-image: var(--mio-slot-dialog-surface-bg-image); --_slot-bg-repeat: var(--mio-slot-dialog-surface-bg-repeat);
+    --_slot-bg-size: var(--mio-slot-dialog-surface-bg-size); --_slot-bg-origin: var(--mio-slot-dialog-surface-bg-origin);
+    --_slot-bg-clip: var(--mio-slot-dialog-surface-bg-clip); --_slot-backdrop: var(--mio-slot-dialog-surface-backdrop);
+    --_slot-border: var(--mio-slot-dialog-surface-border); --_slot-shadow: var(--mio-slot-dialog-surface-shadow);
+  }
+
+  .mio-slot-dialog-inset {
+    --_slot-bg: var(--mio-slot-dialog-inset-bg); --_slot-bg-image: var(--mio-slot-dialog-inset-bg-image);
+    --_slot-bg-repeat: var(--mio-slot-dialog-inset-bg-repeat); --_slot-bg-size: var(--mio-slot-dialog-inset-bg-size);
+    --_slot-bg-origin: var(--mio-slot-dialog-inset-bg-origin); --_slot-bg-clip: var(--mio-slot-dialog-inset-bg-clip);
+    --_slot-backdrop: var(--mio-slot-dialog-inset-backdrop); --_slot-border: var(--mio-slot-dialog-inset-border);
+    --_slot-shadow: var(--mio-slot-dialog-inset-shadow);
+  }
+
+  .mio-slot-badge {
+    --_slot-bg: var(--mio-slot-badge-bg); --_slot-bg-image: var(--mio-slot-badge-bg-image);
+    --_slot-bg-repeat: var(--mio-slot-badge-bg-repeat); --_slot-bg-size: var(--mio-slot-badge-bg-size);
+    --_slot-bg-origin: var(--mio-slot-badge-bg-origin); --_slot-bg-clip: var(--mio-slot-badge-bg-clip);
+    --_slot-backdrop: var(--mio-slot-badge-backdrop); --_slot-border: var(--mio-slot-badge-border);
+    --_slot-shadow: var(--mio-slot-badge-shadow);
+  }
+
+  /* 实底不透明高可读覆盖表面：统一消费标准引脚，零具体风格硬编码，关闭半透模糊彻底阻断底文透字 */
+  .mio-surface-opaque {
+    background-color: var(--mio-surface-opaque-bg);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  :root:not([data-rich-bg="true"]) :is(.mio-slot-card, .mio-slot-card-selected, .mio-slot-assistant-bubble, .mio-slot-user-bubble):not(:where([data-style-pack-preview] *)),
+  .mio-no-backdrop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  /* Route B（background_only）：无自定义壁纸/渐变画布时关闭 12 个透光槽实时模糊，并在 ambient 毛玻璃基底切换实底+静态细颗粒兜底（排除预览卡子树） */
+  :root[data-chrome-blur="background_only"]:not([data-rich-bg="true"]) :is(
+    .mio-slot-control-raised, .mio-slot-card, .mio-slot-card-selected, .mio-slot-dialog-surface,
+    .mio-slot-composer, .mio-slot-bottom-bar, .mio-slot-folded-box-dialog, .mio-slot-snackbar-success,
+    .mio-slot-snackbar-error, .mio-slot-assistant-bubble, .mio-slot-user-bubble, .mio-slot-pill
+  ):not(:where([data-style-pack-preview] *)) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+
+  :root[data-chrome-blur="background_only"][data-surface-canvas="ambient"]:not([data-rich-bg="true"]) :is(
+    .mio-slot-control-raised, .mio-slot-card, .mio-slot-card-selected, .mio-slot-dialog-surface,
+    .mio-slot-composer, .mio-slot-bottom-bar, .mio-slot-folded-box-dialog, .mio-slot-snackbar-success,
+    .mio-slot-snackbar-error, .mio-slot-assistant-bubble, .mio-slot-user-bubble, .mio-slot-pill
+  ):not(:where([data-style-pack-preview] *)) {
+    background-image: var(--mio-fallback-grain-img);
+    background-color: var(--_slot-opaque-bg);
+  }
+
+  /* 非 ambient 预览卡高特异度自包含还原，防止全局 Route B 实底覆盖透光/压模预览卡 */
+  :root [data-style-pack-preview][data-style-pack-preview]:not([data-preview-canvas="ambient"]) :is(
+    .mio-slot-control-raised, .mio-slot-card, .mio-slot-card-selected, .mio-slot-dialog-surface,
+    .mio-slot-composer, .mio-slot-bottom-bar, .mio-slot-folded-box-dialog, .mio-slot-snackbar-success,
+    .mio-slot-snackbar-error, .mio-slot-assistant-bubble, .mio-slot-user-bubble, .mio-slot-pill
+  ) {
+    background-color: var(--_slot-bg);
+  }
+
+  /* 自包含预览卡通用能力规则（独立于当前 :root 激活风格包） */
+  :root [data-style-pack-preview][data-style-pack-preview][data-preview-canvas="ambient"] :is(
+    .mio-slot-control-raised, .mio-slot-card, .mio-slot-card-selected, .mio-slot-dialog-surface,
+    .mio-slot-composer, .mio-slot-bottom-bar, .mio-slot-folded-box-dialog, .mio-slot-snackbar-success,
+    .mio-slot-snackbar-error, .mio-slot-assistant-bubble, .mio-slot-user-bubble, .mio-slot-pill
+  ),
+  [data-style-pack-preview][data-preview-canvas="ambient"] :is(
+    .mio-slot-control-raised, .mio-slot-card, .mio-slot-card-selected, .mio-slot-dialog-surface,
+    .mio-slot-composer, .mio-slot-bottom-bar, .mio-slot-folded-box-dialog, .mio-slot-snackbar-success,
+    .mio-slot-snackbar-error, .mio-slot-assistant-bubble, .mio-slot-user-bubble, .mio-slot-pill
+  ) {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background-image: var(--mio-fallback-grain-img);
+    background-color: var(--_slot-opaque-bg);
+  }
+
+  .mio-slot-dialog-surface.mio-surface-opaque,
+  .mio-slot-folded-box-dialog.mio-surface-opaque {
+    background-color: var(--mio-surface-opaque-bg);
+    border-color: var(--mio-surface-opaque-border);
+    box-shadow: var(--mio-surface-opaque-float-shadow);
+  }
+
+  .mio-slot-pill.mio-surface-opaque {
+    background-color: var(--mio-surface-opaque-bg);
+    border-color: var(--mio-surface-opaque-border);
+    box-shadow: var(--mio-surface-opaque-pill-shadow);
+  }
+}
+
+/* ─── 全局文字墨水与字体渐变槽（由 StylePack 统一派发，支持纯色与多段渐变无缝切换）─── */
+
+.mio-ink-heading {
+  color: var(--mio-ink-heading-color);
+}
+
+.mio-ink-metric {
+  color: var(--mio-ink-metric-color);
+}
+
+.mio-ink-assistant {
+  color: var(--mio-ink-assistant-color);
+}
+
+.mio-ink-thinking {
+  color: var(--mio-ink-thinking-color);
+}
+
+:root[data-ink-heading-mode="gradient"] .mio-ink-heading {
+  background-image: var(--mio-ink-heading-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-ink-metric-mode="gradient"] .mio-ink-metric {
+  background-image: var(--mio-ink-metric-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant:not(.mio-markdown),
+:root[data-ink-assistant-mode="gradient"]
+  .mio-markdown.mio-ink-assistant
+  :is(p, h1, h2, h3, h4, h5, h6, li):not(
+    :where(
+        table,
+        pre,
+        blockquote,
+        .katex,
+        [data-streamdown="table-wrapper"],
+        [data-streamdown="code-block"]
+      )
+      *
+  ):not(:has(table, pre, [data-streamdown="table-wrapper"], [data-streamdown="code-block"])) {
+  background-image: var(--mio-ink-assistant-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant :is(code, kbd, a, button),
+:root[data-ink-assistant-mode="gradient"] .mio-ink-assistant :is(code, kbd, a, button) * {
+  background-clip: border-box;
+  -webkit-background-clip: border-box;
+  -webkit-text-fill-color: currentColor;
+}
+
+:root[data-ink-thinking-mode="gradient"] .mio-ink-thinking {
+  background-image: var(--mio-ink-thinking-bg);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.mio-ink-heading::selection,
+.mio-ink-metric::selection,
+.mio-ink-assistant::selection,
+.mio-ink-assistant *::selection,
+.mio-ink-thinking::selection,
+.mio-ink-thinking *::selection {
+  -webkit-text-fill-color: var(--mio-text);
+  background: color-mix(in srgb, var(--mio-accent) 28%, transparent);
+}
+
+/* 用户气泡高亮与选区语义插槽（置于无层区以稳压 base.css ::selection 与 markdown.css 常规高亮） */
+.mio-slot-user-bubble::selection,
+.mio-slot-user-bubble *::selection {
+  background: var(--mio-user-bubble-selection-bg);
+  color: var(--mio-user-bubble-selection-fg);
+}
+
+.mio-slot-user-bubble .mio-slot-code-block::selection,
+.mio-slot-user-bubble .mio-slot-code-block *::selection {
+  background: color-mix(in srgb, var(--mio-accent) 28%, transparent);
+  color: inherit;
+}
+
+.mio-slot-user-bubble a,
+.mio-slot-user-bubble .mio-markdown a {
+  color: var(--mio-user-bubble-link);
+  text-decoration: underline;
+  text-underline-offset: var(--mio-space-2xs);
+}
+
+.mio-slot-user-bubble code:not(pre code),
+.mio-slot-user-bubble .mio-markdown code:not(pre code) {
+  background: var(--mio-user-bubble-code-bg);
+  color: var(--mio-user-bubble-code-fg);
+}
+
+.mio-slot-user-bubble blockquote,
+.mio-slot-user-bubble .mio-markdown blockquote {
+  border-left-color: var(--mio-user-bubble-quote-border);
+  background: var(--mio-user-bubble-quote-bg);
+  color: var(--mio-user-bubble-quote-fg);
+}
+
+.mio-slot-user-bubble hr,
+.mio-slot-user-bubble .mio-markdown hr {
+  border-color: var(--mio-user-bubble-quote-border);
+}
+
+/* ─── 声明式圆角曲率与分组卡片拓扑规则（按能力属性 [data-corner-curve] / [data-group-card] 派发，所有内置及自定义 StyleKit 自动复用） ─── */
+
+@supports (corner-shape: squircle) {
+  :root[data-corner-curve="squircle"] :is(
+    .mio-slot-assistant-bubble, .mio-slot-user-bubble, .mio-slot-composer, .mio-slot-thinking,
+    .mio-slot-summary, .mio-slot-code-block, .mio-slot-details, .mio-slot-image-block,
+    .mio-slot-snackbar-success, .mio-slot-snackbar-error, .mio-slot-bottom-bar, .mio-slot-folded-box,
+    .mio-slot-folded-box-dialog, .mio-slot-pill, .mio-slot-card, .mio-slot-card-selected,
+    .mio-slot-control-raised, .mio-slot-control-inset, .mio-slot-dialog-surface, .mio-slot-dialog-inset,
+    .mio-slot-badge, .mio-field, .mio-btn-primary, .mio-btn-secondary, .mio-choice-chip, .mio-select-field
+  ):not(:where([data-style-pack-preview] *)),
+  [data-style-pack-preview][data-preview-corner-curve="squircle"] :is(
+    .mio-slot-assistant-bubble, .mio-slot-user-bubble, .mio-slot-composer, .mio-slot-thinking,
+    .mio-slot-summary, .mio-slot-code-block, .mio-slot-details, .mio-slot-image-block,
+    .mio-slot-snackbar-success, .mio-slot-snackbar-error, .mio-slot-bottom-bar, .mio-slot-folded-box,
+    .mio-slot-folded-box-dialog, .mio-slot-pill, .mio-slot-card, .mio-slot-card-selected,
+    .mio-slot-control-raised, .mio-slot-control-inset, .mio-slot-dialog-surface, .mio-slot-dialog-inset,
+    .mio-slot-badge
+  ) {
+    corner-shape: squircle;
+  }
+}
+
+:root[data-group-card="single_etched"] .mio-group-divided > :not(:last-child) {
+  border-bottom: 0;
+}
+
+:root[data-group-card="single_etched"] .mio-group-divided > * + * {
+  border-top: var(--mio-border-strong) solid transparent;
+  border-image: linear-gradient(
+      to bottom,
+      var(--mio-group-etch-dark) 50%,
+      var(--mio-group-etch-light) 50%
+    )
+    1 0 0 0;
+}
+
+:root[data-group-card="single_hairline_inset"] .mio-group-divided > :not(:last-child) {
+  border-bottom: 0;
+}
+
+:root[data-group-card="single_hairline_inset"] .mio-group-divided > * + * {
+  border-top: 0;
+  background-image: linear-gradient(
+    to right,
+    transparent var(--mio-space-lg),
+    var(--mio-hairline) var(--mio-space-lg)
+  );
+  background-size: 100% 0.5px;
+  background-repeat: no-repeat;
+  background-position: top left;
+}
+
+.mio-group-divided > .mio-setting-row {
+  border-bottom-width: 0;
+}
+
+:root:not([data-group-card="single_etched"]):not([data-group-card="single_hairline_inset"])
+  .mio-group-divided
+  > .mio-setting-row:not(:last-child) {
+  border-bottom: var(--mio-border-hairline) solid var(--mio-hairline);
+}

@@ -1,0 +1,43 @@
+/* Mio 桌面端物理与布局不变量（零静态色板、零风格兜底、零无条件 :root 引脚）
+ * 所有语义色、流色、墨水、21 槽材质、OS 度量底线与控件引脚均由激活的 StylePack 经 styleKitCssCompiler / stylePackApplier 单源注入。
+ */
+
+:root {
+  color-scheme: light dark;
+
+  /* G0. 全局 Z-Index 层级刻度（与 layers.ts Z_LAYER 1:1 对齐，供 CSS 消费零魔法数） */
+  --mio-z-canvas: 0;
+  --mio-z-content: 10;
+  --mio-z-floating: 20;
+  --mio-z-frame: 30;
+  --mio-z-drawer: 30;
+  --mio-z-header: 40;
+  --mio-z-pet: 42;
+  --mio-z-popover: 45;
+  --mio-z-modal: 50;
+  --mio-z-modal-popover: 55;
+  --mio-z-toast: 60;
+
+  /* 系统不可破坏硬底线（Fixed Invariants：安全区与弹层防爆屏流体护栏；触控热区与视口留白由各 OS baselines 自治编译） */
+  --mio-safe-top: max(var(--mio-space-base), env(safe-area-inset-top));
+  --mio-safe-bottom: max(var(--mio-space-base), env(safe-area-inset-bottom));
+  --mio-safe-left: max(var(--mio-space-base), env(safe-area-inset-left));
+  --mio-safe-right: max(var(--mio-space-base), env(safe-area-inset-right));
+  --mio-dialog-w-sm: min(calc(100vw - var(--mio-space-2xl)), var(--mio-dialog-ideal-sm));
+  --mio-dialog-w-md: min(calc(100vw - var(--mio-space-2xl)), var(--mio-dialog-ideal-md));
+  --mio-dialog-w-lg: min(calc(100vw - var(--mio-space-2xl)), var(--mio-dialog-ideal-lg));
+  --mio-dialog-max-h: min(85dvh, var(--mio-dialog-ideal-max-h));
+  --mio-popover-w-sm: min(var(--mio-popover-ideal-sm), calc(100vw - var(--mio-viewport-edge-gap) * 2));
+  --mio-popover-w-md: min(var(--mio-popover-ideal-md), calc(100vw - var(--mio-viewport-edge-gap) * 2));
+  --mio-popover-w-lg: min(var(--mio-popover-ideal-lg), calc(100vw - var(--mio-viewport-edge-gap) * 2));
+  --mio-popover-max-h: min(68dvh, var(--mio-popover-ideal-max-h));
+
+  /* 流体内容列宽（窄窗 100% 自适应不硬切，宽屏舒展并支持边缘自由拖拽调节） */
+  --mio-chat-column: min(100%, clamp(600px, 82%, 1120px));
+  --mio-page-column: min(100%, clamp(640px, 95%, 1520px));
+
+  /* 聊天正文阅读排版基线（字体家族跟随激活 StylePack 的 --mio-font-ui） */
+  --mio-chat-font-family: var(--mio-font-ui);
+  --mio-chat-font-size: 14.5px;
+  --mio-chat-font-weight: 400;
+}

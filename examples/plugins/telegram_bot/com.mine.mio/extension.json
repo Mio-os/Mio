@@ -1,0 +1,147 @@
+{
+  "id": "telegram_bot",
+  "displayName": "Telegram Bot",
+  "entry": "main.js",
+  "permissions": [
+    "http",
+    "runtime",
+    "agent.send",
+    "sessions.read",
+    "sessions.write",
+    "messages.read",
+    "assistants.read",
+    "models.read",
+    "media.read",
+    "voice"
+  ],
+  "settings": [
+    {
+      "key": "bot_token",
+      "label": "Bot Token",
+      "type": "secret",
+      "description": "在 Telegram 找 @BotFather 创建机器人后获取的 Token",
+      "required": true
+    },
+    {
+      "key": "api_base",
+      "label": "API 地址",
+      "type": "text",
+      "description": "默认官方地址，可替换为自建反向代理地址",
+      "default": "https://api.telegram.org"
+    },
+    {
+      "key": "assistant_id",
+      "label": "默认助手",
+      "type": "assistant",
+      "description": "新会话绑定的 Mio 助手（/start 或首次发消息时自动创建真实会话）",
+      "required": true
+    },
+    {
+      "key": "allowed_chat_ids",
+      "label": "允许的 Chat ID 白名单（可选）",
+      "type": "text",
+      "description": "逗号分隔；留空放行全部，建议先发 /id 获取后填入以防陌生人调用"
+    },
+    {
+      "key": "sync_external_replies",
+      "label": "同步转发自动化/App 内回复",
+      "type": "boolean",
+      "description": "当定时自动化任务或在 App 内向已绑定的 Telegram 会话产出回复时，自动同步推送到对应聊天",
+      "default": "true"
+    },
+    {
+      "key": "send_simple_images",
+      "label": "回发普通生图",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "send_advanced_images",
+      "label": "回发高级生图",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "send_videos",
+      "label": "回发高级生视频",
+      "type": "boolean",
+      "default": "true"
+    },
+    {
+      "key": "send_voice_replies",
+      "label": "附带语音条回复（TTS）",
+      "type": "boolean",
+      "description": "开启且已配置就绪 TTS 服务时，同步将正文合成语音条发送",
+      "default": "false"
+    }
+  ],
+  "runtime": {
+    "onStart": "on_start",
+    "onPoll": "on_poll",
+    "pollIntervalMs": 1000,
+    "onEvent": "on_event",
+    "events": [
+      "output.ready",
+      "turn.before",
+      "tool.before",
+      "turn.committed",
+      "turn.error",
+      "session.deleted"
+    ]
+  },
+  "tools": [
+    {
+      "name": "telegram_list_chats",
+      "description": "列出已与 Mio 建立绑定的 Telegram 私聊、群聊与话题列表（含 chat_id、thread_id、标题与绑定会话 ID）",
+      "access": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "telegram_send_message",
+      "description": "主动向指定（或最近活跃的）Telegram 聊天发送文本消息，适合跨会话提醒或通知",
+      "access": "change",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_id": { "type": "string", "description": "目标 Chat ID；留空默认发往最近活跃的绑定聊天" },
+          "thread_id": { "type": "string", "description": "可选：论坛群组的话题 Thread ID" },
+          "text": { "type": "string", "description": "要发送的文本正文" }
+        },
+        "required": ["text"]
+      }
+    },
+    {
+      "name": "telegram_send_media",
+      "description": "主动将 Mio 图库图片（mio-image://...）、视频（mio-video://...）或公网图片/视频链接发送到 Telegram 聊天",
+      "access": "change",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_id": { "type": "string", "description": "目标 Chat ID；留空默认发往最近活跃的绑定聊天" },
+          "thread_id": { "type": "string", "description": "可选：论坛群组的话题 Thread ID" },
+          "reference": { "type": "string", "description": "媒体引用（mio-image://v1/...、mio-video://v1/... 或 https://...）" },
+          "kind": { "type": "string", "enum": ["image", "video"], "description": "媒体类型，默认按引用自动推断" }
+        },
+        "required": ["reference"]
+      }
+    },
+    {
+      "name": "telegram_send_voice",
+      "description": "使用 Mio 已配置的 TTS 语音合成服务将文本合成语音条并发送到指定 Telegram 聊天",
+      "access": "change",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "chat_id": { "type": "string", "description": "目标 Chat ID；留空默认发往最近活跃的绑定聊天" },
+          "thread_id": { "type": "string", "description": "可选：论坛群组的话题 Thread ID" },
+          "text": { "type": "string", "description": "要合成为语音条的文本内容" },
+          "profile_id": { "type": "string", "description": "可选：指定 TTS 语音配置 ID" }
+        },
+        "required": ["text"]
+      }
+    }
+  ]
+}

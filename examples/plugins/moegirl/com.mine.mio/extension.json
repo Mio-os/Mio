@@ -1,0 +1,92 @@
+{
+  "id": "moegirl",
+  "displayName": "萌娘百科",
+  "entry": "main.js",
+  "permissions": [
+    "http:moegirl.icu",
+    "http:zh.moegirl.org.cn",
+    "http:mzh.moegirl.org.cn"
+  ],
+  "tools": [
+    {
+      "name": "moegirl_search",
+      "description": "搜索萌娘百科条目，返回标题、链接和摘要。",
+      "access": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "keyword": {
+            "type": "string",
+            "description": "搜索关键词"
+          },
+          "limit": {
+            "type": "integer",
+            "description": "返回结果数量，默认 5",
+            "default": 5
+          }
+        },
+        "required": ["keyword"]
+      }
+    },
+    {
+      "name": "moegirl_page",
+      "description": "读取萌娘百科页面内容和目录，按 max_length 限制正文长度。",
+      "access": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pageid": {
+            "type": "integer",
+            "description": "页面ID（与 title 二选一）"
+          },
+          "title": {
+            "type": "string",
+            "description": "页面标题（与 pageid 二选一）"
+          },
+          "max_length": {
+            "type": "integer",
+            "description": "最大返回字符数，默认 2000",
+            "default": 2000
+          }
+        }
+      }
+    },
+    {
+      "name": "moegirl_sections",
+      "description": "读取萌娘百科页面中指定段落或模板的内容。",
+      "access": "read",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "pageid": {
+            "type": "integer",
+            "description": "页面ID"
+          },
+          "title": {
+            "type": "string",
+            "description": "页面标题"
+          },
+          "section_titles": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "要提取的段落标题列表"
+          },
+          "template_names": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "要提取的模板名称列表"
+          },
+          "max_length": {
+            "type": "integer",
+            "description": "最大返回字符数，默认 5000",
+            "default": 5000
+          }
+        }
+      }
+    }
+  ]
+}

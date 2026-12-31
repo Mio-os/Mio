@@ -1,0 +1,396 @@
+import { fireEvent, render, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import {
+  applyResolvedStylePackToDocument,
+  defaultTuningValues,
+  getColorCatalogFacade,
+  getPrimaryStylePackId,
+  resolveStylePack,
+  Surface,
+  SURFACE_SLOTS,
+} from "@/designsystem";
+import { getHexLuminance } from "@/designsystem/color/swatchDeck";
+import { ModelEditorPanel } from "@/features/provider/ModelEditorPanel";
+import { PreferenceGeneralLayoutPanel } from "@/features/settings/PreferenceOtherPanels";
+import { PreferenceVisualPanel } from "@/features/settings/PreferenceVisualPanel";
+import { ShellFrameHost } from "@/shell/ShellFrameHost";
+import { useEffectiveBackground, usePreferencesStore } from "@/store/preferencesStore";
+import { useThemeStore } from "@/store/themeStore";
+
+describe("桌面端三层正交 UI 架构（骨相 StyleKit × 面料 SurfacePack × 色彩）", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    useThemeStore.getState().reloadFromStorage();
+  });
+
+  it("fluidPack 单基调 9 槽表面编译：透光槽消费毛玻璃模糊与投影，内嵌槽焊死零模糊且零阴影", () => {
+    const fluid = resolveStylePack(getPrimaryStylePackId());
+    const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+    const colors = fluid.resolveColors(lightInput, {});
+    const compiled = fluid.compileSurfaces(colors, false, defaultTuningValues(fluid.tuningSchema));
+
+    expect(fluid.id).toBe("mio_fluid");
+    expect(compiled.canvasMode).toBe("ambient");
+
+    expect(compiled.slots.controlRaised.blurPx).toBe(24);
+    expect(compiled.slots.controlRaised.shadow).toBe("var(--mio-highlight-top)");
+    expect(compiled.slots.card.blurPx).toBe(20);
+    expect(compiled.slots.card.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-card)");
+    expect(compiled.slots.dialogSurface.blurPx).toBe(26);
+    expect(compiled.slots.dialogSurface.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-float)");
+    expect(compiled.slots.pill.shadow).toBe("var(--mio-highlight-top), var(--mio-shadow-pill)");
+
+    for (const slot of ["controlInset", "thinking", "codeBlock"] as const) {
+      expect(compiled.slots[slot].blurPx).toBe(0);
+      expect(compiled.slots[slot].saturatePct).toBeUndefined();
+      expect(compiled.slots[slot].shadow).toBe("none");
+    }
+  });
+
+  it("原风锁定单基调不接受跨基底切换，且纯新拟态全部 9 槽零模糊", () => {
+    for (const key of Object.keys(document.documentElement.dataset)) {
+      delete document.documentElement.dataset[key];
+    }
+    const facade = getColorCatalogFacade();
+    const lightInput = facade.resolveBaseColorInput("claude", false, null, "tonal_spot", "standard");
+    const darkInput = facade.resolveBaseColorInput("claude", true, null, "tonal_spot", "standard");
+    const fluid = resolveStylePack("mio_fluid");
+    const neu = resolveStylePack("mio_neumorphism");
+
+    applyResolvedStylePackToDocument(fluid, lightInput, null);
+    const root = document.documentElement;
+
+    expect(root.dataset.styleKit).toBe("mio_fluid");
+    expect(root.dataset.shellVariant).toBeUndefined();
+    expect(root.dataset.surfacePack).toBeUndefined();
+    expect(root.dataset.surfaceCanvas).toBe("ambient");
+    expect(root.style.getPropertyValue("--mio-radius-lg")).toBe("");
+    expect(root.style.getPropertyValue("--mio-slot-card-backdrop")).toContain("blur(20px)");
+    expect(root.style.getPropertyValue("--mio-slot-control-inset-backdrop")).toBe("none");
+
+    applyResolvedStylePackToDocument(fluid, darkInput, { baseKind: "clean" });
+    expect(root.dataset.styleKit).toBe("mio_fluid");
+    expect(root.dataset.surfaceCanvas).toBe("ambient");
+
+    const neuColors = neu.resolveColors(darkInput, {});
+    const neuCompiled = neu.compileSurfaces(neuColors, true, {});
+    for (const slot of SURFACE_SLOTS) {
+      expect(neuCompiled.slots[slot].blurPx).toBe(0);
+    }
+  });
+
+  it("4 层正交独立：外观页不含重复颜色模式与表面材质，颜色模式收口至通用与布局，模型基本配置三卡精排", () => {
+    useThemeStore.getState().setColorMode("dark");
+    useThemeStore.getState().selectPresetColor("pine_ink");
+    useThemeStore.getState().setInkPackId("jade_ink");
+
+    const { unmount } = render(<PreferenceVisualPanel />);
+    expect(screen.getByText("UI 风格")).toBeTruthy();
+    expect(screen.getByText("Mio 流体画框")).toBeTruthy();
+    expect(screen.getByText("主题配色")).toBeTruthy();
+    // 反例守门：外观页严禁回流颜色模式与表面材质/微调面板
+    expect(screen.queryByText("颜色模式")).toBeNull();
+    expect(screen.queryByText("跟随系统")).toBeNull();
+    expect(screen.queryByText("表面材质")).toBeNull();
+    expect(screen.queryByText("微调")).toBeNull();
+    expect(screen.queryByText("玻璃")).toBeNull();
+    unmount();
+
+    // 颜色模式位于「通用与布局」首项，切换明暗不覆写配色与 UI 风格
+    const { unmount: unmountGeneral } = render(<PreferenceGeneralLayoutPanel />);
+    expect(screen.getByText("颜色模式")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "浅色" }));
+    let state = useThemeStore.getState();
+    expect(state.colorMode).toBe("light");
+    expect(state.presetId).toBe("pine_ink");
+    expect(state.inkPackId).toBe("jade_ink");
+    expect(state.styleKitId).toBe("mio_fluid");
+    unmountGeneral();
+
+    // Store 底层四层正交与 v4 声明式微调持久化完整可用
+    useThemeStore.getState().setStyleTuningValue("surface_blur", 28);
+    state = useThemeStore.getState();
+    expect(state.activeTuning.surface_blur).toBe(28);
+    expect(state.isTuningCustomized).toBe(true);
+    expect(state.presetId).toBe("pine_ink");
+    useThemeStore.getState().reloadFromStorage();
+    expect(useThemeStore.getState().activeTuning.surface_blur).toBe(28);
+    useThemeStore.getState().resetStyleTuning();
+    expect(useThemeStore.getState().isTuningCustomized).toBe(false);
+    expect(useThemeStore.getState().activeTuning.surface_blur).toBe(20);
+
+    // 模型编辑「基本配置」三卡精排且不回流旧 max_tokens 提示
+    render(
+      <ModelEditorPanel
+        provider={{
+          id: "p1",
+          name: "OpenAI",
+          type: "OpenAI",
+          baseUrl: "https://api.openai.com/v1",
+          apiKey: "sk-test",
+          path: "",
+          enabled: true,
+          thinkingPassback: true,
+          protocolConfig: "",
+        }}
+        model={{
+          id: "m1",
+          wireId: "gpt-5",
+          name: "GPT-5",
+          providerId: "p1",
+          type: "CHAT",
+          contextTokens: 128000,
+          inputModalities: ["TEXT", "IMAGE"],
+        }}
+        onBack={() => {}}
+        onSave={async () => {}}
+      />,
+    );
+    expect(screen.getByText("基本信息")).toBeTruthy();
+    expect(screen.getByText("对话参数")).toBeTruthy();
+    expect(screen.getByText("多模态与能力")).toBeTruthy();
+    expect(screen.queryByText(/max_tokens/)).toBeNull();
+  });
+
+  it("ShellFrameHost 按当前骨相 shellVariant 真实派发 3 套外壳并渲染子舞台，纯新拟态暂挂壁纸但不破坏存档", () => {
+    const view = render(
+      <ShellFrameHost activePage="chat" onSelectPage={() => {}}>
+        <div data-testid="shell-stage-child">主舞台内容</div>
+      </ShellFrameHost>,
+    );
+    expect(screen.getByTestId("shell-stage-child").textContent).toBe("主舞台内容");
+
+    // 切换至纯新拟态：派发 DesktopMonolithFrame，已保存壁纸配置完好保留
+    usePreferencesStore.getState().update("bgMode", "image");
+    usePreferencesStore.getState().update("bgImageUrl", "https://example.com/keep.webp");
+    useThemeStore.getState().setStyleKitId("mio_neumorphism");
+    view.rerender(
+      <ShellFrameHost activePage="chat" onSelectPage={() => {}}>
+        <div data-testid="shell-stage-child">新拟态舞台</div>
+      </ShellFrameHost>,
+    );
+    expect(screen.getByTestId("desktop-monolith-frame")).toBeTruthy();
+    expect(screen.getByTestId("shell-stage-child").textContent).toBe("新拟态舞台");
+    expect(usePreferencesStore.getState().bgMode).toBe("image");
+    expect(usePreferencesStore.getState().bgImageUrl).toBe("https://example.com/keep.webp");
+
+    // 切换至液态玻璃：派发 DesktopFloatingIslandsFrame，壁纸无缝恢复
+    useThemeStore.getState().setStyleKitId("mio_liquid_glass");
+    view.rerender(
+      <ShellFrameHost activePage="chat" onSelectPage={() => {}}>
+        <div data-testid="shell-stage-child">液态玻璃舞台</div>
+      </ShellFrameHost>,
+    );
+    expect(screen.getByTestId("desktop-floating-islands-frame")).toBeTruthy();
+    expect(screen.getByTestId("shell-stage-child").textContent).toBe("液态玻璃舞台");
+    expect(usePreferencesStore.getState().bgImageUrl).toBe("https://example.com/keep.webp");
+    view.unmount();
+
+    // 外观设置展示全部 UI 风格，纯新拟态无 wallpaper 能力直接收起聊天背景入口且零暂挂横幅
+    useThemeStore.getState().setStyleKitId("mio_neumorphism");
+    const visual = render(<PreferenceVisualPanel />);
+    expect(screen.getByText("Mio 流体画框")).toBeTruthy();
+    expect(screen.getByText("纯新拟态")).toBeTruthy();
+    expect(screen.getByText("液态玻璃")).toBeTruthy();
+    expect(screen.queryByText("聊天背景")).toBeNull();
+    expect(screen.queryByText(/已暂挂/)).toBeNull();
+    visual.unmount();
+
+    useThemeStore.getState().setStyleKitId("mio_fluid");
+    usePreferencesStore.getState().resetDefaults();
+  });
+
+  it("光学微调边界锁定内嵌零模糊，且外置「我的配色」支持原位新建/持久化/删除（零弹窗）", () => {
+    const fluid = resolveStylePack(getPrimaryStylePackId());
+    const lightInput = getColorCatalogFacade().resolveBaseColorInput(
+      "claude",
+      false,
+      null,
+      "tonal_spot",
+      "standard",
+    );
+    const colors = fluid.resolveColors(lightInput, {});
+    const compiled = fluid.compileSurfaces(colors, false, {
+      surface_opacity: 0.62,
+      surface_blur: 30,
+      border_strength: 0.5,
+    });
+
+    expect(compiled.slots.card.blurPx).toBe(30);
+    expect(compiled.slots.card.grainOpacity).toBe(0);
+    for (const slot of ["controlInset", "thinking", "codeBlock"] as const) {
+      expect(compiled.slots[slot].blurPx).toBe(0);
+      expect(compiled.slots[slot].shadow).toBe("none");
+    }
+
+    // 外置主题配色原位新建 M3 自定义配色（零弹窗）
+    render(<PreferenceVisualPanel />);
+    fireEvent.click(screen.getByRole("button", { name: "新建配色" }));
+    expect(screen.getByText("种子颜色（Google M3 HCT）")).toBeTruthy();
+    expect(document.querySelector(".mio-modal-backdrop")).toBeNull();
+
+    const nameInput = screen.getByPlaceholderText("如：Holst / 海盐蓝（可选）");
+    fireEvent.change(nameInput, { target: { value: "海盐蓝" } });
+    fireEvent.click(screen.getByRole("button", { name: "创建并应用" }));
+
+    const state = useThemeStore.getState();
+    expect(state.savedColorThemes).toHaveLength(1);
+    expect(state.savedColorThemes[0].name).toBe("海盐蓝");
+    expect(state.activeCustomColorId).toBe(state.savedColorThemes[0].id);
+
+    // 刷新存储重载后仍选中同一自定义配色
+    useThemeStore.getState().reloadFromStorage();
+    expect(useThemeStore.getState().activeCustomColorId).toBe(state.savedColorThemes[0].id);
+
+    // 删除当前激活的自定义配色后自动回退至外置默认预设色板
+    useThemeStore.getState().deleteCustomColor(state.savedColorThemes[0].id);
+    expect(useThemeStore.getState().savedColorThemes).toHaveLength(0);
+    expect(useThemeStore.getState().activeCustomColorId).toBeNull();
+  });
+
+  it("外置主题配色 7 层实体层叠色卡具备反向渐变底、自动反色色号与底部主色高亮选中态", () => {
+    const facade = getColorCatalogFacade();
+    for (const preset of facade.presets()) {
+      const deck = facade.buildPresetSwatchDeck(preset.id);
+      expect(deck.layers).toHaveLength(7);
+      expect(deck.scriptName).toBe(preset.scriptName);
+      expect(deck.activeWordmarkHex).toBe(preset.dark.primary.toUpperCase());
+      expect(getHexLuminance(deck.backdropTop)).toBeGreaterThan(
+        getHexLuminance(deck.backdropBottom),
+      );
+      expect(getHexLuminance(deck.layers[0].inkHex)).toBeGreaterThan(0.8);
+      expect(getHexLuminance(deck.layers[6].inkHex)).toBeLessThan(0.45);
+    }
+
+    const holstDeck = facade.buildM3SwatchDeck("#6D5284", "tonal_spot", "Holst");
+    expect(holstDeck.layers).toHaveLength(7);
+    expect(holstDeck.scriptName).toBe("Holst");
+    expect(getHexLuminance(holstDeck.backdropTop)).toBeGreaterThan(
+      getHexLuminance(holstDeck.backdropBottom),
+    );
+
+    expect(facade.presets().map((p) => p.id)).toEqual([
+      "claude",
+      "holst",
+      "pine_ink",
+      "inkstone",
+      "indigo",
+    ]);
+
+    // 兼容旧本地存档：历史 macaron 静默迁移至 holst
+    localStorage.setItem("mio.desktop.theme.colorPreset.v3", "macaron");
+    useThemeStore.getState().reloadFromStorage();
+    expect(useThemeStore.getState().presetId).toBe("holst");
+    useThemeStore.getState().selectPresetColor("claude");
+
+    useThemeStore.getState().setStyleTuningValue("surface_blur", 26);
+    render(<PreferenceVisualPanel />);
+    const claudeBtn = screen.getByRole("button", { name: "Claude" });
+    const holstBtn = screen.getByRole("button", { name: "Holst（暮紫）" });
+    const indigoBtn = screen.getByRole("button", { name: "Indigo（靛蓝）" });
+
+    expect(claudeBtn.getAttribute("data-active")).toBe("true");
+    expect(holstBtn.getAttribute("data-active")).toBe("false");
+    expect(within(holstBtn).getAllByText(/^#[0-9A-F]{6}$/)).toHaveLength(7);
+    expect(within(indigoBtn).getAllByText(/^#[0-9A-F]{6}$/)).toHaveLength(7);
+
+    fireEvent.click(holstBtn);
+    expect(useThemeStore.getState().presetId).toBe("holst");
+    expect(useThemeStore.getState().activeTuning.surface_blur).toBe(26);
+    expect(holstBtn.getAttribute("data-active")).toBe("true");
+    expect(claudeBtn.getAttribute("data-active")).toBe("false");
+
+    fireEvent.click(indigoBtn);
+    expect(useThemeStore.getState().presetId).toBe("indigo");
+    expect(indigoBtn.getAttribute("data-active")).toBe("true");
+    expect(holstBtn.getAttribute("data-active")).toBe("false");
+
+    // 文字墨水迷你单渐变色卡：渐变墨水均提供 3 色标与反向底板，点击可切换激活态
+    for (const pack of facade.inkPacks()) {
+      if (pack.id === "standard") {
+        expect(pack.stops).toHaveLength(0);
+      } else {
+        expect(pack.stops).toHaveLength(3);
+        expect(pack.backdrop).not.toBeNull();
+        expect(getHexLuminance(pack.backdrop!.top)).toBeGreaterThan(
+          getHexLuminance(pack.backdrop!.bottom),
+        );
+      }
+    }
+    const sunsetBtn = screen.getByRole("button", { name: "Sunset Silk（落日绯金）" });
+    expect(sunsetBtn.getAttribute("data-active")).toBe("false");
+    expect(within(sunsetBtn).getAllByText(/^#[0-9A-F]{6}$/)).toHaveLength(3);
+
+    fireEvent.click(sunsetBtn);
+    expect(useThemeStore.getState().inkPackId).toBe("sunset_silk");
+    expect(sunsetBtn.getAttribute("data-active")).toBe("true");
+  });
+
+  it("冷启动首滚防护：无壁纸时标记 data-rich-bg=false 屏蔽高频卡片实时模糊，Surface.noBackdrop 显式生效", () => {
+    const prefs = usePreferencesStore.getState();
+    prefs.resetDefaults();
+    expect(document.documentElement.dataset.richBg).toBe("false");
+
+    prefs.update("bgMode", "gradient");
+    expect(document.documentElement.dataset.richBg).toBe("true");
+
+    prefs.update("bgMode", "image");
+    prefs.update("bgImageUrl", "");
+    expect(document.documentElement.dataset.richBg).toBe("false");
+
+    prefs.update("bgImageUrl", "https://example.com/bg.webp");
+    expect(document.documentElement.dataset.richBg).toBe("true");
+
+    prefs.resetDefaults();
+    expect(document.documentElement.dataset.richBg).toBe("false");
+
+    const { container } = render(
+      <Surface slot="card" noBackdrop>
+        <span>node</span>
+      </Surface>,
+    );
+    const el = container.firstElementChild;
+    expect(el?.className).toContain("mio-slot-card");
+    expect(el?.className).toContain("mio-no-backdrop");
+  });
+
+  it("useEffectiveBackground 在 suspendsWallpaper=true 时统一收口回落 default 画布且保留持久化偏好", () => {
+    function Probe() {
+      const bg = useEffectiveBackground();
+      return (
+        <div
+          data-testid="effective-bg-probe"
+          data-mode={bg.bgMode}
+          data-url={bg.activeImageUrl}
+        />
+      );
+    }
+
+    usePreferencesStore.getState().update("bgMode", "image");
+    usePreferencesStore.getState().update("bgImageUrl", "https://example.com/wall.webp");
+    useThemeStore.getState().setStyleKitId("mio_liquid_glass");
+
+    const view = render(<Probe />);
+    expect(screen.getByTestId("effective-bg-probe").getAttribute("data-mode")).toBe("image");
+    expect(screen.getByTestId("effective-bg-probe").getAttribute("data-url")).toBe(
+      "https://example.com/wall.webp",
+    );
+
+    useThemeStore.getState().setStyleKitId("mio_neumorphism");
+    view.rerender(<Probe />);
+    expect(screen.getByTestId("effective-bg-probe").getAttribute("data-mode")).toBe("default");
+    expect(screen.getByTestId("effective-bg-probe").getAttribute("data-url")).toBe("");
+    expect(usePreferencesStore.getState().bgMode).toBe("image");
+    expect(usePreferencesStore.getState().bgImageUrl).toBe("https://example.com/wall.webp");
+
+    useThemeStore.getState().setStyleKitId("mio_fluid");
+    usePreferencesStore.getState().resetDefaults();
+    view.unmount();
+  });
+});

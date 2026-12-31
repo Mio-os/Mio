@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="user_profile_title">用户资料</string>
+    <string name="user_profile_avatar_hint">点击更换头像</string>
+    <string name="user_profile_name_label">用户名</string>
+    <string name="user_profile_persona_label">用户设定</string>
+    <string name="user_profile_persona_hint">描述你自己：人设、称呼、说话方式</string>
+    <string name="user_profile_discard">放弃</string>
+</resources>

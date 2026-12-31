@@ -1,0 +1,242 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 通用 -->
+    <string name="settings_back">返回</string>
+
+    <!-- 本地工具 -->
+    <string name="tools_local_title">本地工具</string>
+    <!-- 会话版（#54）：读写本会话 config 快照，与助手版（出厂值）同款分区、不同数据面 -->
+    <string name="tools_local_group_google">谷歌搜索</string>
+    <string name="tools_local_group_google_desc">网页/新闻/图片搜索与识图</string>
+    <string name="tools_local_group_web_fetch">网页抓取</string>
+    <string name="tools_local_group_web_fetch_desc">抓取网页正文</string>
+    <string name="tools_local_group_knowledge">知识库检索</string>
+    <string name="tools_local_group_knowledge_desc">检索本地知识库文档</string>
+    <string name="tools_local_group_workspace">文件与终端</string>
+    <string name="tools_local_group_workspace_desc">读写工作区文件、搜索代码与执行终端命令</string>
+    <string name="tools_local_section_search">搜索</string>
+    <string name="tools_local_section_knowledge">知识</string>
+    <string name="tools_local_section_workspace">文件与终端</string>
+    <string name="tools_local_tool_description_label">描述</string>
+    <string name="tools_hub_tab_plugin">插件</string>
+    <string name="tools_plugin_import">导入插件</string>
+    <string name="tools_plugin_import_zip">导入 zip 包</string>
+    <string name="tools_plugin_install_dev">从工作区安装</string>
+    <string name="tools_plugin_dev_empty">暂无</string>
+    <string name="tools_plugin_empty">暂无</string>
+    <string name="tools_plugin_uninstall">卸载</string>
+    <string name="tools_plugin_uninstall_confirm">卸载后「%1$s」的程序目录与配置数据将被彻底删除。确定卸载？</string>
+    <string name="tools_plugin_broken_subtitle">已失效 · %1$s（点击卸载清理）</string>
+    <string name="tools_plugin_enabled">启用插件</string>
+    <string name="tools_plugin_version_label">版本</string>
+    <string name="tools_plugin_skills_label">随包技能</string>
+    <string name="tools_plugin_secret_show">显示</string>
+    <string name="tools_plugin_secret_hide">隐藏</string>
+    <string name="tools_plugin_install_permissions_label">权限</string>
+    <string name="tools_plugin_install_title">安装插件「%1$s」？</string>
+    <string name="tools_plugin_install_version">版本：%1$s</string>
+    <string name="tools_plugin_install_permissions">权限：%1$s</string>
+    <string name="tools_plugin_install_settings">配置项：%1$d 项</string>
+    <string name="tools_plugin_install_skills">随包技能：%1$s</string>
+    <string name="tools_plugin_install_runtime">后台运行：支持持续轮询、事件监听与后台保活</string>
+    <string name="tools_plugin_perm_tier_high_risk">高敏与写入权限（需二次确认）</string>
+    <string name="tools_plugin_perm_tier_privacy">注意 · 隐私读取权限</string>
+    <string name="tools_plugin_perm_tier_standard">基础权限</string>
+    <string name="tools_plugin_high_risk_confirm_title">高敏权限二次确认</string>
+    <string name="tools_plugin_high_risk_confirm_intro">「%1$s」申请了以下高敏数据或写入控制权限，确认后运行期将直接放行：</string>
+    <string name="tools_plugin_high_risk_confirm_action">确认授权并安装</string>
+    <string name="tools_plugin_section_runtime">运行与开关</string>
+    <string name="tools_plugin_section_ui">插件页面</string>
+    <string name="tools_plugin_ui_enable">启用页面</string>
+    <string name="tools_plugin_ui_open">打开页面</string>
+    <string name="tools_plugin_ui_disabled">请先启用插件与页面</string>
+    <string name="tools_plugin_ui_reload">刷新</string>
+    <string name="tools_plugin_section_config">配置</string>
+    <string name="tools_plugin_section_tools">工具</string>
+    <string name="tools_plugin_section_info">信息</string>
+    <string name="tools_plugin_system_permissions">系统权限</string>
+    <string name="tools_plugin_runtime_status_label">运行状态</string>
+    <string name="tools_plugin_runtime_running">运行中</string>
+    <string name="tools_plugin_runtime_idle">未运行</string>
+    <string name="tools_plugin_runtime_missing">缺少必填配置</string>
+    <string name="tools_plugin_runtime_error">运行异常</string>
+    <string name="tools_plugin_daemon_label">后台保活服务</string>
+    <string name="tools_plugin_daemon_running">运行中</string>
+    <string name="tools_plugin_daemon_idle">未启动</string>
+    <string name="tools_plugin_no_permission">无</string>
+    <string name="tools_plugin_install_tools">将注册以下工具：</string>
+    <string name="tools_plugin_install_confirm">安装</string>
+    <string name="tools_plugin_cancel">取消</string>
+    <string name="tools_plugin_error_title">导入失败</string>
+    <string name="tools_local_settings">设置</string>
+    <string name="tools_local_group_tool_search">工具搜索</string>
+    <string name="tools_local_group_tool_search_desc">搜索池内工具并按需揭示</string>
+
+    <!-- 知识库绑定 -->
+    <string name="tools_assistant_knowledge_bind">绑定知识库</string>
+
+    <!-- Linux 容器绑定 -->
+    <string name="tools_assistant_container_bind">选择 Linux 容器</string>
+    <string name="tools_assistant_container_bind_cancel">取消</string>
+
+    <string name="tools_binding_unset">未绑定</string>
+
+    <!-- 媒体创作分区 -->
+    <string name="tools_local_section_media">媒体创作</string>
+    <string name="tools_local_group_media">图像与视频</string>
+    <string name="tools_local_group_media_desc">生成图片、高级生图工作流与视频作品</string>
+
+    <!-- 本地工具列表页（记忆分区） -->
+    <string name="tools_local_section_memory">记忆</string>
+    <string name="tools_local_group_memory">记忆</string>
+    <string name="tools_local_group_memory_desc">跨对话的长期记忆</string>
+    <string name="tools_local_section_skill">技能</string>
+    <string name="tools_local_group_skill">技能</string>
+    <string name="tools_local_group_skill_desc">以工具显式加载 Skill</string>
+
+    <!-- 本地工具列表页（Agent 分区，2026-10-22 合并：子代理 / 任务清单 / 定时唤醒均属 Agent） -->
+    <string name="tools_local_section_agent">Agent</string>
+    <string name="tools_local_group_agent">子代理</string>
+    <string name="tools_local_group_agent_desc">派发子代理独立执行，并支持 code_exec 代码编排</string>
+
+    <!-- 任务清单（工具异步 T2：列表页分区 + 助手开关页） -->
+    <string name="tools_local_group_todo">任务清单</string>
+    <string name="tools_local_group_todo_desc">多步任务的进度清单</string>
+
+    <!-- 定时唤醒（工具异步 T3：列表页分区 + 助手开关页） -->
+    <string name="tools_local_group_schedule">定时唤醒</string>
+    <string name="tools_local_group_schedule_desc">到点自动发起一轮对话</string>
+
+    <!-- 目标（P5 自主推进，2026-11-03 补 UI 暴露面：列表页归 Agent 分区 + 助手/会话开关页第四开关） -->
+    <string name="tools_local_group_goal">目标</string>
+    <string name="tools_local_group_goal_desc">设目标后自动连跑多轮直到完成</string>
+    <string name="tools_local_group_session">会话检索</string>
+    <string name="tools_local_group_session_desc">搜索其他消息、会话日志并分段回查超长输出</string>
+    <string name="tools_local_group_context">无损上下文</string>
+    <string name="tools_local_group_context_desc">折叠、钉选上下文与导出</string>
+    <string name="tools_local_group_interaction">提问与交付</string>
+    <string name="tools_local_group_interaction_desc">向用户提问并且交付文件</string>
+    <string name="tools_local_group_job">后台作业</string>
+    <string name="tools_local_group_job_desc">列出后台命令等作业及状态</string>
+
+    <!-- MCP 服务器 -->
+    <string name="tools_mcp_title">MCP</string>
+    <string name="tools_mcp_empty">暂无</string>
+    <string name="tools_mcp_support_with_count">%1$s · %2$d个工具</string>
+    <string name="tools_mcp_state_disabled">已禁用</string>
+    <string name="tools_mcp_state_auth_required">需授权</string>
+    <string name="tools_mcp_add">添加</string>
+    <string name="tools_mcp_create_title">添加服务器</string>
+    <string name="tools_mcp_editor_title">编辑服务器</string>
+    <string name="tools_mcp_name">名称</string>
+    <string name="tools_mcp_url">服务器地址</string>
+    <string name="tools_mcp_enabled">启用</string>
+    <string name="tools_mcp_long_task">长时任务运行</string>
+    <string name="tools_mcp_save">保存</string>
+    <string name="tools_mcp_refresh">刷新</string>
+    <string name="tools_mcp_delete">删除服务器</string>
+    <string name="tools_mcp_cancel">取消</string>
+    <string name="tools_mcp_section_connection">连接</string>
+    <string name="tools_mcp_section_runtime">运行与授权</string>
+    <string name="tools_mcp_tab_config">配置</string>
+    <string name="tools_mcp_tab_tools">工具</string>
+    <string name="tools_mcp_headers">请求头</string>
+    <string name="tools_mcp_header_add">添加</string>
+    <string name="tools_mcp_header_key_hint">键</string>
+    <string name="tools_mcp_header_value_hint">值</string>
+    <string name="tools_mcp_header_delete">删除请求头</string>
+    <string name="tools_mcp_headers_empty">暂无</string>
+    <string name="tools_mcp_tools_empty">暂无</string>
+    <string name="tools_mcp_tools_disabled">服务器未启用</string>
+    <string name="tools_mcp_tools_failed">连接失败，请检查服务器地址</string>
+    <string name="tools_mcp_delete_confirm">删除后其工具将不可用，确定删除？</string>
+    <string name="tools_mcp_protocol_stateless">无状态 HTTP</string>
+    <string name="tools_mcp_protocol_streamable">Streamable HTTP</string>
+    <string name="tools_mcp_protocol_sse">SSE</string>
+    <string name="tools_mcp_protocol_tasks">异步任务</string>
+    <string name="tools_mcp_oauth_label">OAuth 授权</string>
+    <string name="tools_mcp_oauth_authorized">已授权</string>
+    <string name="tools_mcp_oauth_required">服务器需要 OAuth 授权</string>
+    <string name="tools_mcp_oauth_action">去授权</string>
+    <string name="tools_mcp_oauth_reauth">重新授权</string>
+    <string name="tools_mcp_oauth_clear">清除</string>
+    <string name="tools_mcp_oauth_opening">正在发起…</string>
+<!-- 工具集合（本地工具 + MCP 合并页） -->
+    <string name="tools_hub_title">工具集合</string>
+    <string name="tools_hub_tab_local">本地工具</string>
+    <string name="tools_hub_tab_mcp">MCP</string>
+
+    <!-- 本地工具列表页（Device use 分区：跨平台设备操控，Android=无障碍/截屏/ADB，Windows=桌面操控） -->
+    <string name="tools_local_section_auto_use">Auto use</string>
+    <string name="tools_local_group_device">Device use 工具</string>
+    <string name="tools_local_group_device_desc">自动化操控设备</string>
+    <string name="tools_local_group_browser">Browser use 工具</string>
+    <string name="tools_local_group_browser_desc">自动操纵浏览器</string>
+    <string name="tools_local_section_config">配置管理</string>
+    <string name="tools_local_group_config">配置管理工具</string>
+    <string name="tools_local_group_config_desc">统一查询与修改系统配置</string>
+
+    <!-- Device use 设置页（精简概览，权限配置统一收口至「设置 → 权限」） -->
+    <string name="tools_mobile_settings_title">Device use 设置</string>
+    <string name="tools_mobile_settings_status_section">通道状态</string>
+    <string name="tools_mobile_settings_accessibility_row">无障碍服务</string>
+    <string name="tools_mobile_settings_accessibility_desc">界面读取与点击操控</string>
+    <string name="tools_mobile_settings_accessibility_state_on">已开启</string>
+    <string name="tools_mobile_settings_accessibility_state_off">未开启</string>
+    <string name="tools_mobile_settings_capture_row">屏幕截图</string>
+    <string name="tools_mobile_settings_capture_desc">屏幕视觉读取</string>
+    <string name="tools_mobile_settings_capture_state_on">已就绪</string>
+    <string name="tools_mobile_settings_capture_state_off">未授权</string>
+    <string name="tools_mobile_settings_adb_row">ADB（Shizuku）</string>
+    <string name="tools_mobile_settings_adb_desc">系统命令与兜底操控</string>
+    <string name="tools_mobile_settings_adb_state_ready">已就绪</string>
+    <string name="tools_mobile_settings_adb_state_unauthorized">未授权</string>
+    <string name="tools_mobile_settings_adb_state_unavailable">未启动</string>
+    <string name="tools_mobile_settings_privilege_row">特权档位</string>
+    <string name="tools_mobile_settings_privilege_desc">决定免弹窗截屏与系统执行上限</string>
+    <string name="tools_mobile_settings_privilege_standard">标准</string>
+    <string name="tools_mobile_settings_privilege_adb">ADB</string>
+    <string name="tools_mobile_settings_privilege_root">Root · %1$s</string>
+    <string name="tools_mobile_settings_privilege_adb_unready">ADB · 未就绪</string>
+    <string name="tools_mobile_settings_privilege_root_unready">Root · 未就绪</string>
+    <string name="tools_mobile_settings_open_permissions">前往系统权限设置</string>
+    <string name="tools_mobile_settings_open_permissions_desc">管理无障碍、截图、ADB、Root 与执行轨</string>
+    <string name="tools_web_search">网络搜索</string>
+    <string name="tools_web_search_desc">配置独立的搜索工具</string>
+    <string name="tools_web_search_add">添加搜索服务</string>
+    <string name="tools_web_search_save">保存</string>
+    <string name="tools_web_search_config">搜索服务配置</string>
+    <string name="tools_web_search_service_enabled">启用服务</string>
+    <string name="tools_web_search_enable_error">服务启用状态保存失败，请重试</string>
+    <string name="tools_web_search_no_tools">暂无</string>
+    <string name="tools_web_search_delete">删除服务</string>
+    <string name="tools_web_search_delete_title">删除搜索服务</string>
+    <string name="tools_web_search_delete_message">删除「%1$s」？</string>
+    <string name="tools_web_search_empty">暂无</string>
+    <string name="tools_web_search_available">可用</string>
+    <string name="tools_web_search_off">已关闭</string>
+    <string name="tools_web_search_unconfigured">待配置</string>
+    <string name="tools_workspace_invalid">容器不可用</string>
+    <string name="tools_workspace_locked_desc">已锁定为会话所属工作区（不可中途换绑；切换子目录请用顶栏目录菜单）</string>
+    <string name="tools_workspace_locked_daily_desc">日常会话（未绑定工作区；如需工作区请从侧边栏切换并新建会话）</string>
+    <string name="tools_workspace_context">允许预设宏与 Skill 工具加载项目内容</string>
+    <string name="tools_workspace_rebind_hint">切换工作区会结束当前运行。聊天历史保留。</string>
+    <string name="tools_workspace_changing">正在停止并切换…</string>
+    <string name="tools_workspace_apply">应用</string>
+    <string name="tools_workspace_sources">项目来源</string>
+    <string name="tools_workspace_directory">工作目录</string>
+    <string name="tools_workspace_directory_invalid">目录不存在、无法访问或绑定已变更。</string>
+    <string name="tools_workspace_directory_select_here">选择此目录</string>
+    <string name="tools_workspace_directory_reset">恢复默认</string>
+    <string name="tools_workspace_directory_new_folder">新建文件夹</string>
+    <string name="tools_workspace_directory_new_folder_label">文件夹名称</string>
+    <string name="tools_workspace_directory_grant_storage">去授权</string>
+    <string name="tools_workspace_directory_project_badge">项目</string>
+    <string name="tools_workspace_directory_empty">暂无</string>
+    <string name="tools_workspace_directory_refresh">刷新</string>
+    <string name="tools_workspace_source_inactive">%1$s（当前预设未启用）</string>
+    <string name="tools_workspace_sources_empty">暂无</string>
+    <string name="tools_workspace_source_overridden">%1$s（同目录指令已覆盖）</string>
+    <string name="tools_workspace_source_unreadable">%1$s（不可读取、为空或超限）</string>
+    <string name="tools_workspace_source_limit">%1$s（引用达到上限）</string>
+</resources>

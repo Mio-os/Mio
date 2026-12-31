@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="dir_browser_back">返回</string>
+    <string name="dir_browser_new_folder">新建文件夹</string>
+    <string name="dir_browser_new_folder_label">文件夹名称</string>
+    <string name="dir_browser_refresh">刷新</string>
+    <string name="dir_browser_confirm">确定</string>
+    <string name="dir_browser_cancel">取消</string>
+    <string name="dir_browser_grant_storage">去授权</string>
+    <string name="dir_browser_project_badge">项目</string>
+</resources>

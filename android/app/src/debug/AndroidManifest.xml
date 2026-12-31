@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug 变体专属清单（只进 debug 构建；release 不合并 = 组件不存在，比「注册了再静默 return」更净）。
+     KernelDebugReceiver：ADB 直接调内核的调试广播入口。exported=true 是 `adb shell am broadcast`
+     的前提（shell 非 app 自身进程，非导出收不到）；debug 构建不外发、风险面 = 本机调试，
+     故 lint 点名静默 ExportedReceiver（2026-11-13 自主清单迁出，lint 债就地清偿、不扩基线）。 -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <receiver
+            android:name=".debug.KernelDebugReceiver"
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
+            <intent-filter>
+                <action android:name="com.mine.mio.DEBUG_LIST_ASSISTANTS" />
+                <action android:name="com.mine.mio.DEBUG_LIST_SESSIONS" />
+                <action android:name="com.mine.mio.DEBUG_GET_TIMELINE" />
+                <action android:name="com.mine.mio.DEBUG_CREATE_SESSION" />
+                <action android:name="com.mine.mio.DEBUG_SEND_MESSAGE" />
+                <action android:name="com.mine.mio.DEBUG_CANCEL" />
+                <action android:name="com.mine.mio.DEBUG_STATUS" />
+                <action android:name="com.mine.mio.DEBUG_RUNS" />
+                <action android:name="com.mine.mio.DEBUG_DELETE_SESSION" />
+                <action android:name="com.mine.mio.DEBUG_SET_GOAL" />
+                <action android:name="com.mine.mio.DEBUG_SET_TEMPERATURE" />
+                <action android:name="com.mine.mio.DEBUG_RUST_SMOKE" />
+                <action android:name="com.mine.mio.DEBUG_VIRTUAL_DISPLAY_SMOKE" />
+                <action android:name="com.mine.mio.DEBUG_SET_CLIPBOARD" />
+                <action android:name="com.mine.mio.DEBUG_SEED_MOCK" />
+                <action android:name="com.mine.mio.DEBUG_HARNESS_INFO" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

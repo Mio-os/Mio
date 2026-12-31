@@ -1,0 +1,54 @@
+package com.mine.mio.navigation
+
+import androidx.compose.runtime.DisposableEffect
+import androidx.navigation3.runtime.EntryProviderScope
+import androidx.navigation3.runtime.NavBackStack
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.ui.NavDisplay
+import com.mine.mio.feature.datadetails.GalleryImagePreviewScreen
+import com.mine.mio.feature.datadetails.ImageGalleryScreen
+import com.mine.mio.feature.datadetails.navigation.GalleryImagePreviewRoute
+import com.mine.mio.feature.datadetails.navigation.ImageGalleryRoute
+
+@androidx.compose.runtime.Composable
+internal fun CreationHomeSlot(inset: androidx.compose.ui.unit.Dp, navigate: (NavKey) -> Unit) {
+    com.mine.mio.feature.creation.CreationLibraryScreen(inset, open = { navigate(GalleryImagePreviewRoute(it)) })
+}
+
+internal fun EntryProviderScope<NavKey>.imageGalleryEntries(
+    backStack: NavBackStack<NavKey>,
+    slots: DetailSnapshotSlots,
+) {
+    entry<ImageGalleryRoute> { key ->
+        SharedTransitionBridge {
+            ImageGalleryScreen(
+                onBack = { backStack.popIfTop(key) },
+                onImageClick = { snapshot ->
+                    if (backStack.lastOrNull() == key) {
+                        slots.galleryImage.value = snapshot
+                        backStack.add(GalleryImagePreviewRoute(snapshot.reference))
+                    }
+                },
+            )
+        }
+    }
+    entry<GalleryImagePreviewRoute>(
+        metadata = NavDisplay.transitionSpec { NavTransitions.Fade } +
+            NavDisplay.popTransitionSpec { NavTransitions.Fade } +
+            NavDisplay.predictivePopTransitionSpec { NavTransitions.Fade },
+    ) { route ->
+        val snapshot = slots.galleryImage.value?.takeIf { it.reference == route.reference }
+        DisposableEffect(snapshot) {
+            onDispose {
+                if (slots.galleryImage.value === snapshot) slots.galleryImage.value = null
+            }
+        }
+        SharedTransitionBridge {
+            GalleryImagePreviewScreen(
+                reference = route.reference,
+                snapshot = snapshot,
+                onBack = { backStack.popIfTop(route) },
+            )
+        }
+    }
+}

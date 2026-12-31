@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Mio 动态启动屏矢量动画（Android 12+ 系统 SplashScreen 直接在冷启动期播放，不阻塞首帧时长）：
+     0ms 起即发力——外层主四芒星顺时针旋 180° + 内层辅四芒星逆时针交错旋 90°；
+     主标题轻浮舒展、水面倒影顺势漾开、副标微浮淡入；任意时刻加载完毕均可直接切入退场。 -->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/ic_splash_wordmark">
+
+    <!-- 1. 外层主四芒星：0ms 起顺时针旋转 180°（正立落位）+ 轻幅绽放 -->
+    <target android:name="star_outer">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:propertyName="rotation"
+                    android:duration="650"
+                    android:valueFrom="0"
+                    android:valueTo="180"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:duration="340"
+                    android:valueFrom="0.72"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="340"
+                    android:valueFrom="0.72"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <!-- 2. 内层辅四芒星：0ms 起逆时针交错旋 90°（45° → -45°）+ 舒展 -->
+    <target android:name="star_inner">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:propertyName="rotation"
+                    android:duration="650"
+                    android:valueFrom="45"
+                    android:valueTo="-45"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:duration="380"
+                    android:valueFrom="0.6"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="380"
+                    android:valueFrom="0.6"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <!-- 3. 主标题 All That Is , Mine：微幅上浮 + 呼吸舒展 -->
+    <target android:name="wordmark_title">
+        <aapt:attr name="android:animation">
+            <set android:ordering="together">
+                <objectAnimator
+                    android:propertyName="translateY"
+                    android:duration="360"
+                    android:valueFrom="14"
+                    android:valueTo="0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:duration="360"
+                    android:valueFrom="0.95"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="360"
+                    android:valueFrom="0.95"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <!-- 4. 水面倒影：0..30ms 锁定收拢初态（杜绝首帧闪现终态），再从字底顺势向下漾开 -->
+    <target android:name="wordmark_reflection">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="30"
+                    android:valueFrom="-0.25"
+                    android:valueTo="-0.25"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="380"
+                    android:valueFrom="-0.25"
+                    android:valueTo="-1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <!-- 5. 副标 所见皆属我 Mio：0..50ms 锁定初态防首帧闪跳，随后微幅上浮 + 柔光淡入 -->
+    <target android:name="wordmark_subtitle">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:propertyName="translateY"
+                    android:duration="50"
+                    android:valueFrom="10"
+                    android:valueTo="10"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:propertyName="translateY"
+                    android:duration="340"
+                    android:valueFrom="10"
+                    android:valueTo="0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="subtitle_cn">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:propertyName="fillAlpha"
+                    android:duration="50"
+                    android:valueFrom="0.25"
+                    android:valueTo="0.25"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:propertyName="fillAlpha"
+                    android:duration="340"
+                    android:valueFrom="0.25"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+    <target android:name="subtitle_en">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <objectAnimator
+                    android:propertyName="fillAlpha"
+                    android:duration="50"
+                    android:valueFrom="0.25"
+                    android:valueTo="0.25"
+                    android:valueType="floatType" />
+                <objectAnimator
+                    android:propertyName="fillAlpha"
+                    android:duration="340"
+                    android:valueFrom="0.25"
+                    android:valueTo="1.0"
+                    android:valueType="floatType"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+
+</animated-vector>

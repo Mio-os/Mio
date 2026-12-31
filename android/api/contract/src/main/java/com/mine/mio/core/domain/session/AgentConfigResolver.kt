@@ -1,0 +1,129 @@
+package com.mine.mio.core.domain.session
+
+import com.mine.mio.core.model.ChatSession
+import com.mine.mio.core.model.AutomationTask
+import com.mine.mio.core.domain.tool.SCHEDULE_TOOL_ID
+import com.mine.mio.core.model.AgentConfigBaseline
+import com.mine.mio.core.model.AgentConfigOverrides
+import com.mine.mio.core.model.AgentConfigScope
+import com.mine.mio.core.model.AgentConfigSource
+import com.mine.mio.core.model.FrozenAgentConfig
+import com.mine.mio.core.model.SessionConfig
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
+
+object AgentConfigResolver {
+    private val json = Json { encodeDefaults = true; ignoreUnknownKeys = true }
+    private val bindingKeys = setOf(
+        SessionConfig::chatModelId.name,
+        SessionConfig::presetId.name,
+        SessionConfig::compressModelId.name,
+        SessionConfig::knowledgeBaseId.name,
+        SessionConfig::containerId.name,
+        SessionConfig::workspaceId.name,
+        SessionConfig::defaultAssistantId.name,
+        SessionConfig::imageModelId.name,
+        SessionConfig::advancedImageProfileId.name,
+        SessionConfig::videoProfileId.name,
+        SessionConfig::workspaceBindingId.name,
+        SessionConfig::memoryExtractModelId.name,
+        SessionConfig::memoryExtractPresetId.name,
+    )
+
+    val builtin: AgentConfigBaseline = SessionConfig().let { defaults ->
+        AgentConfigBaseline(
+            values = defaults,
+            sources = fieldsOf(defaults).keys.associateWith { AgentConfigSource(AgentConfigScope.BUILTIN) },
+        )
+    }
+
+    /** 全局和助手传入实时父级，主会话、Fork 和子代理传入出生时直接父级的生效值。 */
+    fun resolve(
+        parent: AgentConfigBaseline,
+        source: AgentConfigSource,
+        overrides: AgentConfigOverrides,
+    ): AgentConfigBaseline {
+        val patch = overrides.fields
+        if (patch.isEmpty()) return parent
+        val known = fieldsOf(parent.values)
+        val fields = patch.filterKeys { it in known }.mapValues { (key, value) ->
+            if (value == JsonNull && key in bindingKeys) JsonPrimitive("") else value
+        }
+        if (fields.isEmpty()) return parent
+        return AgentConfigBaseline(
+            values = json.decodeFromJsonElement<SessionConfig>(JsonObject(known + fields)),
+            sources = parent.sources + fields.keys.associateWith { source },
+        )
+    }
+
+    fun session(owner: SessionConfigOwner, config: FrozenAgentConfig): AgentConfigBaseline =
+        resolve(config.baseline, AgentConfigSource(AgentConfigScope.SESSION, requireNotNull(owner.sessionId)), config.overrides)
+
+    /** 任务从范围确定的默认层叠加显式覆盖。 */
+    fun automation(
+        defaultSource: AgentConfigBaseline,
+        taskId: String,
+        overrides: AgentConfigOverrides,
+    ): AgentConfigBaseline = resolve(defaultSource, AgentConfigSource(AgentConfigScope.AUTOMATION, taskId), overrides)
+
+    private val automationBindingKeys = setOf(
+        SessionConfig::presetId.name,
+        SessionConfig::regexGroupIds.name,
+        SessionConfig::imageModelId.name,
+        SessionConfig::advancedImageProfileId.name,
+        SessionConfig::videoProfileId.name,
+        SessionConfig::compressModelId.name,
+        SessionConfig::knowledgeBaseId.name,
+        SessionConfig::containerId.name,
+    )
+
+    fun normalizeAutomationBindings(overrides: AgentConfigOverrides): AgentConfigOverrides =
+        AgentConfigOverrides(JsonObject(overrides.fields.filterNot { (key, value) ->
+            key in automationBindingKeys && (value == JsonNull || value == JsonPrimitive("") ||
+                value is JsonArray && value.isEmpty())
+        }))
+
+    fun explicitAutomationValues(overrides: AgentConfigOverrides): SessionConfig =
+        automation(builtin, "", overrides).values
+
+    /** 会话已解析的配置优先；未创建会话或无快照时回落全局默认。 */
+    fun sessionSnapshot(stored: SessionConfig?, global: SessionConfig = SessionConfig()): SessionConfig =
+        stored ?: global
+
+    fun storedValue(key: String, value: kotlinx.serialization.json.JsonElement): kotlinx.serialization.json.JsonElement =
+        if (key in bindingKeys && value == JsonPrimitive("")) JsonNull else value
+
+    fun patchField(overrides: AgentConfigOverrides, key: String, values: SessionConfig?): AgentConfigOverrides {
+        val fields = if (values == null) overrides.fields - key else {
+            val normalized = values.copy(
+                regexGroupIds = values.regexGroupIds.distinct(),
+            )
+            overrides.fields + (key to storedValue(key, fieldsOf(normalized).getValue(key)))
+        }
+        return AgentConfigOverrides(JsonObject(fields))
+    }
+
+    fun forSession(session: ChatSession, global: SessionConfig = SessionConfig()): SessionConfig {
+        val config = sessionSnapshot(session.config, global)
+        val modelId = session.modelId?.takeIf(String::isNotBlank) ?: return config
+        return if (config.chatModelId == modelId) config else config.copy(chatModelId = modelId)
+    }
+
+    fun forDelegation(config: SessionConfig, modelId: String? = null): SessionConfig =
+        config.copy(chatModelId = modelId?.takeIf(String::isNotBlank) ?: config.chatModelId)
+
+    fun forAutomation(task: AutomationTask): AgentConfigBaseline {
+        val base = task.resolvedConfig ?: builtin.copy(values = SessionConfig(
+            chatModelId = task.modelId, presetId = task.presetId, localTools = task.toolGroups,
+        ))
+        return base.copy(values = forDelegation(base.values).copy(localTools = base.values.localTools - SCHEDULE_TOOL_ID))
+    }
+
+    private fun fieldsOf(config: SessionConfig): JsonObject = json.encodeToJsonElement(config).jsonObject
+}
